@@ -1,0 +1,103 @@
+/* Meeting-detection popup (src/domain/meeting-detect/prompt.ts): one compact capsule at the top centre of the
+   screen, one button on it (the safe answer is the ✕). It carries the Gomnote icon + name, so the user sees whose question this is while a call app is in front.
+   The bar sizes itself to its text; prompt.ts measures it and main shrinks the window to it (promptSize),
+   so the window is never bigger than what is drawn — a transparent margin would swallow clicks meant for
+   the call app behind it. For the same reason the capsule has **no** box-shadow of its own: it would be drawn
+   outside the capsule, where the window ends, and show up as a dark rim along the two rounded ends.
+   The drop shadow is the window's (`hasShadow`, macOS shapes it from what is drawn). */
+:root {
+  --card: rgba(255, 255, 255, 0.98);
+  --card-2: rgba(248, 248, 250, 0.98);
+  --line: rgba(0, 0, 0, 0.12);
+  --fg: #1d1d1f;
+  --fg-2: #3a3a3f;
+  --muted: #6e6e73;
+  --faint: #aeaeb2;
+  --btn: #ececf0;
+  --btn-hover: #e0e0e5;
+  --accent: #2f2f33;
+  --accent-hover: #1d1d1f;
+  --on-accent: #ffffff;
+  --brand: #c9771b;
+  --rec: #ff3b30;
+  --track-line: rgba(0, 0, 0, 0.22);
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --card: rgba(48, 48, 52, 0.98);
+    --card-2: rgba(38, 38, 42, 0.98);
+    --line: rgba(255, 255, 255, 0.14);
+    --fg: #f2f2f5;
+    --fg-2: #e3e3e6;
+    --muted: #a1a1a6;
+    --faint: #76767c;
+    --btn: #45454c;
+    --btn-hover: #51515a;
+    --accent: #e9e6df;
+    --accent-hover: #f6f4ef;
+    --on-accent: #1d1d1f;
+    --brand: #eeac52;
+    --track-line: rgba(255, 255, 255, 0.3);
+    color-scheme: dark;
+  }
+}
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: transparent; overflow: hidden; }
+body {
+  display: flex; justify-content: center; align-items: flex-start;
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; color: var(--fg); user-select: none;
+}
+
+/* No max-width: the bar keeps its natural width whatever the window is, so measuring it is reliable. */
+.card {
+  position: relative; overflow: hidden; flex: none;
+  width: max-content; display: flex; align-items: center; gap: 11px; padding: 9px 13px 9px 11px;
+  background: linear-gradient(180deg, var(--card), var(--card-2));
+  border: 1px solid var(--line); border-radius: 999px;
+  -webkit-app-region: drag;
+}
+
+/* App icon, same artwork as assets/icon.png. */
+.logo { flex: none; width: 32px; height: 32px; border-radius: 10px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28); }
+.logo svg { display: block; width: 100%; height: 100%; }
+
+.text { flex: none; margin-right: 8px; }
+.meta { display: flex; align-items: center; gap: 5px; margin-top: 1px; font-size: 11px; line-height: 1.2; }
+.name { color: var(--brand); font-weight: 700; letter-spacing: 0.01em; }
+.sep { width: 3px; height: 3px; border-radius: 50%; background: var(--faint); }
+.badge { color: var(--muted); font-weight: 500; }
+/* Red dot while recording, like the app's recording pill. */
+.dot { display: none; width: 6px; height: 6px; border-radius: 50%; background: var(--rec); animation: pulse 1.4s ease-in-out infinite; }
+.card.stop .dot { display: block; }
+@keyframes pulse { 50% { opacity: 0.35; } }
+.title { font-size: 13.5px; font-weight: 600; letter-spacing: -0.005em; white-space: nowrap; }
+
+.actions { flex: none; display: flex; align-items: center; gap: 4px; -webkit-app-region: no-drag; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px; white-space: nowrap;
+  height: 32px; padding: 0 15px; border: 0; border-radius: 999px;
+  background: var(--btn); color: var(--fg-2); font: inherit; font-size: 12.5px; cursor: default;
+}
+.btn:hover { background: var(--btn-hover); }
+.btn.primary { background: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.primary:hover { background: var(--accent-hover); }
+.card.stop .btn.primary { background: var(--rec); color: #fff; }
+.card.stop .btn.primary:hover { filter: brightness(1.08); }
+.btn:focus-visible { outline: 2px solid var(--brand); outline-offset: 1px; }
+/* The safe answer: quiet, so the bar reads as one button (its label is the tooltip). */
+.close { position: relative; width: 32px; padding: 0; background: transparent; color: var(--muted); }
+.close:hover { color: var(--fg-2); }
+.close .x { width: 13px; height: 13px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+
+/* Countdown to the automatic safe answer, as a ring around the ✕; paused while the pointer is on the bar.
+   r=12.6 → circumference 79.2, so the dash offset runs 0 → 79. */
+.ring { position: absolute; inset: 0; width: 100%; height: 100%; fill: none; }
+.ring circle { stroke: var(--track-line); stroke-width: 1.7; stroke-dasharray: 79; transform: rotate(-90deg); transform-origin: 50% 50%; }
+.ring circle.run { stroke: var(--brand); animation: countdown linear forwards; }
+.card.stop .ring circle.run { stroke: var(--rec); }
+.card:hover .ring circle.run { animation-play-state: paused; }
+@keyframes countdown { from { stroke-dashoffset: 0; } to { stroke-dashoffset: 79; } }
+/* Record = a red dot (as in the app), stop = a square. */
+.glyph { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--rec); }
+.card.stop .glyph { border-radius: 2px; background: #fff; }

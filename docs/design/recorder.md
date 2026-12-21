@@ -1,0 +1,38 @@
+# Recorder (step 2)
+
+Recording 2 Opus tracks, capture sources, audio-mock. Protocol: CLAUDE.md "Recorder protocol".
+
+Design notes: how this part works, why, and the measurements so far.
+"not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
+
+## Modules
+
+- `src/adapters/recorder/` (+ `domain/recorder/aligner.ts`) — step 2 does not depend on Electron: `session.ts` (`RecordingSession` = RecorderSink; the session folder
+  and `session.json` are read/written through `adapters/storage/sessions.ts`), `opus-writer.ts` (Ogg Opus, 1 page/second + fsync), `aligner.ts` (pad/drop by `ms`),
+  `join.ts` (stitches `me.N.opus` at packet level), `native-helper/jsonl.ts` (transport for a future native helper),
+  `desktop-capturer/` (`DesktopCaptureSource`: the real source via the capture window; the only adapter that imports `electron`, used only by `electron/`),
+  `mock/` (audio-mock). The source interface `RecorderSource` is in `core/recorder.ts`; the audio level (`levelOf`) is in `domain/recorder/level.ts`.
+
+## Sources
+
+- `core/recorder.ts` (`RecorderSource`) + `adapters/recorder/mock/mock-source.ts` (audio-mock, `recordMock`).
+
+## The `ms` clock (renderer `capture.ts`)
+
+- `ms` = the audio clock anchored to **`Date.now()`**, the same clock as main's `startEpochMs`. Do not use
+  `performance.timeOrigin + performance.now()`: on macOS that clock stops while the machine sleeps. Seen with that clock: app opened at 17:10,
+  machine slept ~3h, the 2 meetings after that (1h05' and 31s) had negative `ms` for the whole meeting → the aligner dropped 100% (`align.*.drops` ≈ 10 × seconds),
+  the files held only silence, the notes said "No speech was recognized.". The audio was lost for good, not recoverable.
+  How to recognize it: `dropSamples` ≈ meeting length × 16000.
+- Large pads must be fast: `stop()` → `padTo` writes the silence fill × 2 tracks synchronously on main (a mid-meeting pad after sleep does the same).
+  `OpusTrackWriter` reuses the silence packet when the encoder produces 2 identical packets in a row (from the 3rd frame; dropped once real audio arrives),
+  `OggOpusFile` fsyncs at most 2 times per real-clock second (during normal recording still every page). Measured (M1, 1 track, 3944 s of silence): 0.06 s.
+  Encoding every frame + fsync on every page took 55 s (fsync ~19 s): pressing Stop **froze the app for ~2 minutes**.
+
+## audio-mock
+
+**audio-mock.** `MockFileSource` (`adapters/recorder/mock/mock-source.ts`) implements `RecorderSource` and plays a WAV/Opus/m4a file instead of a device:
+1 file → track `them` (track `me` is digital silence), `me=…,them=…`, or a session folder for replay. Selected with
+`GOMNOTE_AUDIO_MOCK` (app; requires `GOMNOTE_RECORDINGS_DIR` too, so it never mixes into real meetings) or
+`record --mock` (CLI). Tests and CI go through it: the same recorder → aligner → opus → session path as a real meeting.
+The app gets its source through `RecorderSource` and does not know whether it is desktopCapturer or a file.

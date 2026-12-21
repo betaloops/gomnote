@@ -1,0 +1,24 @@
+name: Feature request
+description: A feature idea or change
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Read "Out of scope for v1" and docs/decisions/ first: changing a settled decision needs measurements.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem
+      description: What is hard for you when using it? (Not the solution.)
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposal
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Measurements / examples
+      description: If it changes ASR/summary quality, a sample meeting and before/after results.

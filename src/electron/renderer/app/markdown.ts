@@ -1,0 +1,194 @@
+/**
+ * Mini markdown for the summary (and its action items: owners, ticks). Built as strings, not with `html`:
+ * `inline` escapes the text first and then turns markdown marks into tags with regexes. `markdown` hands
+ * the result over as trusted markup; every piece of summary text in it went through `inline` (or `esc`).
+ */
+import { S } from "./state.js";
+import { esc, trusted, type Html } from "./html.js";
+import { ICON, tr } from "./ui.js";
+
+// ───────────────────────── mini markdown (summary) ─────────────────────────
+
+export const TS_RE = /\[(\d{1,2}:)?(\d{1,2}):(\d{2})\]/g;
+
+export function inline(s: string): string {
+  let h = esc(s);
+  h = h.replace(/`([^`]+)`/g, "<code>$1</code>");
+  h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
+  h = h.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+  // [hh:mm:ss] or [mm:ss] → jump into the transcript
+  h = h.replace(TS_RE, (_m, hh: string | undefined, mm: string, ss: string) => {
+    const sec = (hh ? parseInt(hh, 10) * 3600 : 0) + parseInt(mm, 10) * 60 + parseInt(ss, 10);
+    return `<button class="ts" data-action="jump" data-t="${sec}">${hh ? hh : ""}${mm}:${ss}</button>`;
+  });
+  return h;
+}
+
+export interface TodoOwner {
+  /** Filter key: lower-cased name; the user is one person whether written "Tôi" or by name. */
+  key: string;
+  label: string;
+  /** Written as "Tôi" (or the user's name). */
+  me: boolean;
+  /** Where "Tôi" sits in the item text, to show the user's name instead; null otherwise. */
+  toi: { at: number; len: number } | null;
+}
+
+/**
+ * Owner of "<Tên> <việc>": a known name (this meeting's speakers, saved voices, "Tôi", the user's
+ * name) at the start, optionally bold or after "Anh/Chị/…", followed by a space or ":".
+ * Otherwise a leading run of capitalized words that the note also writes capitalized mid-sentence
+ * (`midNames`): "Nam cho team…" is Nam's when "…nói với Nam" is in the note, while "Kiểm tra…"
+ * stays without an owner ("kiểm tra" is lower-case mid-sentence). A trailing "(?)" is dropped.
+ */
+export function todoOwner(text: string, people: string[], midNames: Set<string> = new Set()): TodoOwner | null {
+  const myName = S.st?.profileName.trim() ?? "";
+  const names = [...new Set(["Tôi", ...(myName ? [myName] : []), ...people].filter(Boolean))].sort((a, b) => b.length - a.length);
+  const m = /^(\*\*)?((?:anh|chị|em|bạn|cô|chú|bác|sếp)\s+)?/iu.exec(text)!;
+  const rest = text.slice(m[0].length);
+  for (const n of names) {
+    if (rest.slice(0, n.length).toLocaleLowerCase("vi") !== n.toLocaleLowerCase("vi")) continue;
+    const after = rest.slice(n.length);
+    if (after && !/^(\*\*)?[\s:,–-]/u.test(after)) continue;
+    // "Anh Tôi" is not the user; an honorific before "Tôi" means something else.
+    const me = n === "Tôi" ? !m[2] : !!myName && n.toLocaleLowerCase("vi") === myName.toLocaleLowerCase("vi");
+    if (n === "Tôi" && !me) continue;
+    const label = me ? myName || tr("Me") : n;
+    const toi = n === "Tôi" && myName ? { at: m[0].length, len: n.length } : null;
+    return { key: me ? "@me" : n.toLocaleLowerCase("vi"), label, me, toi };
+  }
+  const words = /^(\p{Lu}\p{Ll}*(?:\s+\p{Lu}\p{Ll}*){0,2})/u.exec(rest)?.[1]?.split(/\s+/) ?? [];
+  let k = 0;
+  while (k < words.length && midNames.has(words[k]!)) k++;
+  if (!k) return null;
+  const name = words.slice(0, k).join(" ");
+  const after = rest.slice(rest.indexOf(words[k - 1]!) + words[k - 1]!.length);
+  if (after && !/^(\*\*)?(\s+\(\?\))?[\s:,–-]/u.test(after)) return null;
+  const me = !!myName && name.toLocaleLowerCase("vi") === myName.toLocaleLowerCase("vi");
+  return { key: me ? "@me" : name.toLocaleLowerCase("vi"), label: me ? myName : name, me, toi: null };
+}
+
+/** Capitalized words the note writes mid-sentence (after a lower-case word, a digit or a comma): names. */
+function midSentenceNames(md: string): Set<string> {
+  const out = new Set<string>();
+  for (const m of md.matchAll(/[\p{Ll}\d,] +(\p{Lu}\p{Ll}+)/gu)) out.add(m[1]!);
+  return out;
+}
+
+export function markdown(md: string, people: string[] = []): Html {
+  const out: string[] = [];
+  const lines = md.replace(/\r/g, "").split("\n");
+  let list: "ul" | "ol" | null = null;
+  let todoIndex = 0;
+  const TODO_LINE = /^\s*[-*•]\s+\[([ xX])\]\s+(.*)$/;
+  const mid = midSentenceNames(md);
+  const allTodos = lines.flatMap((l) => {
+    const t = TODO_LINE.exec(l);
+    return t ? [{ done: t[1] !== " ", owner: todoOwner(t[2]!, people, mid) }] : [];
+  });
+  // Filter chips: everyone, each owner in order of first appearance, then items without one.
+  const owners = new Map<string, string>();
+  for (const t of allTodos) if (t.owner && !owners.has(t.owner.key)) owners.set(t.owner.key, t.owner.label);
+  const noOwner = allTodos.some((t) => !t.owner);
+  const who = S.todoWho && (owners.has(S.todoWho) || (S.todoWho === "?" && noOwner)) ? S.todoWho : "";
+  const shown = (o: TodoOwner | null) => !who || (who === "?" ? !o : o?.key === who);
+  const todoLines = allTodos.filter((t) => shown(t.owner));
+  const todoDone = todoLines.filter((t) => t.done).length;
+  // Filter: one small menu button on the heading line (the menu lists each owner with a count).
+  const count = (k: string) => allTodos.filter((t) => (!k ? true : k === "?" ? !t.owner : t.owner?.key === k)).length;
+  S.todoOwners = owners.size
+    ? [["", tr("All")] as [string, string], ...owners, ...(noOwner ? [["?", tr("Unassigned")] as [string, string]] : [])].map(
+        ([k, label]) => ({ key: k, label, n: count(k) }),
+      )
+    : [];
+  const filterBtn = () => {
+    if (!S.todoOwners.length) return "";
+    const cur = S.todoOwners.find((o) => o.key === who)!;
+    return `<button class="todo-who${who ? " on" : ""}" data-action="todoWhoMenu" aria-haspopup="menu" title="${tr("Filter action items by person")}">${esc(cur.label)}${ICON.caret}</button>`;
+  };
+  const closeList = () => {
+    if (list) out.push(`</${list}>`);
+    list = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    let m: RegExpExecArray | null;
+    if (/^\s*\|/.test(line)) {
+      closeList();
+      const rows: string[][] = [];
+      while (i < lines.length && /^\s*\|/.test(lines[i]!)) {
+        const cells = lines[i]!.trim()
+          .replace(/^\||\|$/g, "")
+          .split("|")
+          .map((c) => c.trim());
+        if (!cells.every((c) => /^:?-{2,}:?$/.test(c))) rows.push(cells);
+        i++;
+      }
+      i--;
+      const [head, ...body] = rows;
+      if (head) {
+        out.push(`<table><thead><tr>${head.map((c) => `<th>${inline(c)}</th>`).join("")}</tr></thead><tbody>`);
+        for (const r of body) out.push(`<tr>${r.map((c) => `<td>${inline(c)}</td>`).join("")}</tr>`);
+        out.push("</tbody></table>");
+      }
+    } else if ((m = /^(#{1,4})\s+(.*)$/.exec(line))) {
+      closeList();
+      const level = Math.min(3, Math.max(2, m[1]!.length));
+      // The action items heading carries the filter and the count: "VIỆC CẦN LÀM   [Tất cả ▾]  3/18".
+      const isTodos = todoLines.length > 0 && /^vi[eệ]c c[aầ]n l[aà]m/i.test(m[2]!.trim());
+      const progress = isTodos
+        ? `${filterBtn()}<span class="todo-progress${todoDone === todoLines.length ? " full" : ""}" title="${tr(
+            "{done}/{total} items done",
+            {
+              done: todoDone,
+              total: todoLines.length,
+            },
+          )}">${todoDone}/${todoLines.length}</span>`
+        : "";
+      out.push(`<h${level}${progress ? ' class="has-progress"' : ""}><span>${inline(m[2]!)}</span>${progress}</h${level}>`);
+    } else if ((m = /^(\s*)[-*•]\s+(.*)$/.exec(line))) {
+      if (list !== "ul") {
+        closeList();
+        out.push("<ul>");
+        list = "ul";
+      }
+      const sub = m[1]!.length >= 2 ? " sub" : "";
+      // "- [ ] việc [hh:mm:ss]" (action items): click to tick, saved to the note (domain/output/todos.ts).
+      // The index counts items in order, as setTodo does. Timestamps move to the right edge.
+      const todo = /^\[([ xX])\]\s+(.*)$/.exec(m[2]!);
+      if (todo) {
+        const owner = todoOwner(todo[2]!, people, mid);
+        const i = todoIndex++;
+        if (!shown(owner)) continue;
+        // "Tôi …" reads as the user's own name once it is set (Cài đặt → Hồ sơ).
+        const raw = todo[2]!;
+        const text = owner?.toi ? raw.slice(0, owner.toi.at) + owner.label + raw.slice(owner.toi.at + owner.toi.len) : raw;
+        const stamps = text.match(TS_RE) ?? [];
+        const what = text
+          .replace(TS_RE, "")
+          .replace(/\s{2,}/g, " ")
+          .trim();
+        const done = todo[1] !== " ";
+        out.push(
+          `<li class="todo${sub}${done ? " done" : ""}" data-action="todo" data-i="${i}" role="checkbox" aria-checked="${done}" tabindex="0"` +
+            ` title="${done ? tr("Mark as not done") : tr("Mark as done")}"><span class="box" aria-hidden="true">${ICON.check}</span>` +
+            `<span class="what">${inline(what)}</span>${inline(stamps.join(" "))}</li>`,
+        );
+      } else out.push(`<li class="${sub.trim()}">${inline(m[2]!)}</li>`);
+    } else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {
+      if (list !== "ol") {
+        closeList();
+        out.push("<ol>");
+        list = "ol";
+      }
+      out.push(`<li>${inline(m[1]!)}</li>`);
+    } else if (!line.trim()) {
+      closeList();
+    } else {
+      closeList();
+      out.push(`<p>${inline(line)}</p>`);
+    }
+  }
+  closeList();
+  return trusted(out.join("\n"));
+}

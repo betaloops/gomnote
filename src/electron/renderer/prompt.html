@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'">
+<title></title>
+<link rel="stylesheet" href="prompt.css">
+</head>
+<body>
+  <div class="card" id="card">
+    <!-- The app icon (assets/icon.png) as SVG: the popup must be recognizable as Gomnote over the call app. -->
+    <span class="logo"><svg viewBox="100 100 824 824" aria-hidden="true">
+      <defs>
+        <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stop-color="#3a3b42"/><stop offset=".55" stop-color="#24272c"/><stop offset="1" stop-color="#383c44"/>
+        </linearGradient>
+        <linearGradient id="coral" gradientUnits="userSpaceOnUse" x1="296" y1="296" x2="728" y2="728">
+          <stop offset="0" stop-color="#ffb08f"/><stop offset="1" stop-color="#ee6446"/>
+        </linearGradient>
+      </defs>
+      <rect x="100" y="100" width="824" height="824" rx="221" fill="url(#bg)"/>
+      <path d="M658 296H424A128 128 0 0 0 296 424V600A128 128 0 0 0 424 728H600A128 128 0 0 0 728 600V512" fill="none" stroke="url(#coral)" stroke-width="96"/>
+      <g fill="#fdfbf5">
+        <rect x="476" y="477" width="38" height="70" rx="19"/><rect x="534" y="437" width="38" height="150" rx="19"/>
+        <rect x="592" y="402" width="38" height="220" rx="19"/><rect x="650" y="452" width="38" height="120" rx="19"/>
+      </g>
+    </svg></span>
+    <div class="text">
+      <div class="title" id="title"></div>
+      <div class="meta"><span class="name" id="appName"></span><span class="sep"></span><span class="dot"></span><span class="badge" id="badge"></span></div>
+    </div>
+    <div class="actions">
+      <button type="button" class="btn primary" id="primary"><span class="glyph"></span><span id="primaryLabel"></span></button>
+      <!-- The safe answer ("Bỏ qua" / "Tiếp tục ghi"), as an ✕ so the bar keeps one button only; its label is the tooltip.
+           The ring around it is the countdown to that same answer. -->
+      <button type="button" class="btn close" id="secondary">
+        <svg class="ring" viewBox="0 0 32 32" aria-hidden="true"><circle id="bar" cx="16" cy="16" r="12.6"/></svg>
+        <svg class="x" viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>
+      </button>
+    </div>
+  </div>
+<script src="prompt.js"></script>
+</body>
+</html>

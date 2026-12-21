@@ -1,0 +1,744 @@
+/**
+ * The use cases of src/app/ (and the tray template of src/electron/main/), without Electron: each takes its
+ * dependencies (store, child processes, windows, file locations) from the caller.
+ */
+import { EventEmitter } from "node:events";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { APP } from "../../src/core/app.js";
+import { defaultConfig } from "../../src/core/config.js";
+import type { DetectEvent } from "../../src/domain/meeting-detect/detector.js";
+import type { MicWatchHandlers } from "../../src/adapters/meeting-detect/watch.js";
+import type { RecorderSource } from "../../src/core/recorder.js";
+import { readSession } from "../../src/adapters/storage/sessions.js";
+import type { AppState } from "../../src/electron/ipc/views.js";
+import type { ProcessingRun } from "../../src/core/data.js";
+import { AiSettingsService } from "../../src/app/ai-settings.js";
+import { CliRunner } from "../../src/app/cli-runner.js";
+import { MeetingDetectController, type Watch } from "../../src/app/meeting-detect.js";
+import { LiveWorker, type WorkerProcess } from "../../src/app/live.js";
+import { clock, trayMenuTemplate, trayTitle } from "../../src/electron/main/menus.js";
+import { BOUNDS_V, PrefsFile, windowBounds } from "../../src/app/prefs.js";
+import { ProcessingQueue } from "../../src/app/queue.js";
+import { RecordingController } from "../../src/app/recording.js";
+import { Store } from "../../src/app/store.js";
+import type { Prompt } from "../../src/domain/meeting-detect/prompt.js";
+
+const initial = (): AppState => ({
+  appName: "X",
+  recording: null,
+  busy: null,
+  processing: null,
+  queue: [],
+  llm: { kind: "none", label: "" },
+  asr: { cloud: false, name: "" },
+  lastError: null,
+  profileName: "",
+  profileAbout: "",
+  language: "en",
+  folders: [],
+  templates: [],
+  meetingDetect: { enabled: true, error: null, webError: null, holding: [] },
+  onboarding: false,
+  download: null,
+  queueWait: null,
+  termsPending: 0,
+  update: null,
+});
+
+/** A store that counts pushes. */
+const counted = () => {
+  const store = new Store(initial());
+  const pushes: AppState[] = [];
+  store.subscribe((s) => pushes.push(structuredClone(s)));
+  return { store, pushes };
+};
+
+let tmp: string;
+beforeEach(() => {
+  tmp = fs.mkdtempSync(path.join(os.tmpdir(), "main-ctl-"));
+});
+afterEach(() => {
+  vi.useRealTimers();
+  fs.rmSync(tmp, { recursive: true, force: true });
+});
+
+describe("Store", () => {
+  it("tells every subscriber, until unsubscribed", () => {
+    const s = new Store(initial());
+    let a = 0;
+    let b = 0;
+    const off = s.subscribe(() => a++);
+    s.subscribe(() => b++);
+    s.changed();
+    off();
+    s.changed();
+    expect([a, b]).toEqual([1, 2]);
+  });
+});
+
+describe("prefs (app-state.json) and window bounds", () => {
+  it("merges writes, and dev runs never write", () => {
+    const f = path.join(tmp, "sub", "app-state.json");
+    const p = new PrefsFile(f, false);
+    expect(p.read()).toEqual({});
+    p.write({ onboarding: "pending" });
+    p.write({ systemAudioAsked: true });
+    expect(p.read()).toEqual({ onboarding: "pending", systemAudioAsked: true });
+    new PrefsFile(f, true).write({ onboarding: "done" });
+    expect(p.read().onboarding).toBe("pending");
+  });
+
+  const screens = { workAreaOf: () => ({ x: 0, y: 25, width: 1440, height: 875 }), primary: { x: 0, y: 25, width: 1440, height: 875 } };
+  it("restores saved bounds still on a screen, clipped to it", () => {
+    const bounds = { x: 100, y: 100, width: 2000, height: 700 };
+    expect(windowBounds({ bounds, boundsV: BOUNDS_V }, screens)).toEqual({ x: 100, y: 100, width: 1440, height: 700 });
+  });
+  it("drops bounds off screen, from an older layout, or in dev runs", () => {
+    const def = { width: 956, height: 683 }; // 78% of 875, ×1.4
+    expect(windowBounds({ bounds: { x: 5000, y: 100, width: 900, height: 600 }, boundsV: BOUNDS_V }, screens)).toEqual(def);
+    expect(windowBounds({ bounds: { x: 100, y: 100, width: 900, height: 600 }, boundsV: 1 }, screens)).toEqual(def);
+    expect(windowBounds({ bounds: { x: 100, y: 100, width: 900, height: 600 }, boundsV: BOUNDS_V }, screens, false)).toEqual(def);
+  });
+});
+
+describe("tray", () => {
+  it("shows the recording timer, paused, processing; the mark only without an icon image", () => {
+    const s = initial();
+    expect(trayTitle(s, true).title).toBe("");
+    expect(trayTitle(s, false).title).toBe(" ◎");
+    s.processing = { id: "m", stage: "", phase: null, steps: [] };
+    expect(trayTitle(s, true)).toMatchObject({ title: " …" });
+    expect(trayTitle(s, true).tooltip).toMatch(/processing/);
+    s.recording = { id: "m", startedAt: 0, paused: false, warnings: [], live: { mode: "off" } };
+    expect(trayTitle(s, true, 65_000).title).toBe(" ● 01:05");
+    s.recording.paused = true;
+    expect(trayTitle(s, true, 3_725_000).title).toBe(" ❚❚ 1:02:05");
+    expect(clock(59_999)).toBe("00:59");
+  });
+
+  it("offers stop while recording, start otherwise (not while busy)", () => {
+    const noop = () => {};
+    const a = {
+      show: noop,
+      newRecording: noop,
+      stop: noop,
+      togglePause: noop,
+      quit: noop,
+      settings: noop,
+      models: noop,
+      welcome: noop,
+      openNotes: noop,
+      openRecordings: noop,
+      update: noop,
+    };
+    const s = initial();
+    s.busy = "starting";
+    const idle = trayMenuTemplate(s, a);
+    expect(idle[2]).toMatchObject({ label: "Start recording", enabled: false });
+    expect(idle[3]).toMatchObject({ enabled: false });
+    s.busy = null;
+    s.recording = { id: "m", startedAt: 0, paused: true, warnings: [], live: { mode: "off" } };
+    const rec = trayMenuTemplate(s, a);
+    expect(rec[2]).toMatchObject({ label: "Stop and create notes" });
+    expect(rec[3]).toMatchObject({ label: "Resume", enabled: true });
+    // Model downloads: one line under "Open", opening Cài đặt → Models.
+    s.download = {
+      state: "paused",
+      done: 1,
+      total: 10,
+      pct: 10,
+      current: "Whisper Large v3",
+      left: 2,
+      etaSec: null,
+      retryAt: null,
+      error: null,
+    };
+    const dl = trayMenuTemplate(s, a);
+    expect(dl[1]).toMatchObject({ label: "Model download paused while recording", click: noop });
+    expect(dl[3]).toMatchObject({ label: "Stop and create notes" });
+    // A newer version: one line after the downloads, opening its page.
+    s.update = { version: "0.2.0", notes: "" };
+    const up = trayMenuTemplate(s, a);
+    expect(up[2]).toMatchObject({ label: "New version 0.2.0 available…", click: noop });
+  });
+});
+
+describe("ProcessingQueue", () => {
+  it("runs one meeting at a time, in order, with stages and results", async () => {
+    const { store, pushes } = counted();
+    const order: string[] = [];
+    const done: [string, boolean][] = [];
+    let running = 0;
+    let maxRunning = 0;
+    const runs: [string, ProcessingRun][] = [];
+    const q = new ProcessingQueue({
+      store,
+      run: async (id, o) => {
+        running++;
+        maxRunning = Math.max(maxRunning, running);
+        order.push(`${id}${o.mode === "fresh" ? "*" : o.mode === "summary" ? "~" : ""}`);
+        o.event({ t: "asr", cloud: true, name: `asr ${id}` });
+        o.event({ t: "transcribe", track: "me", done: 1, total: 2 });
+        await new Promise((r) => setTimeout(r, 5));
+        running--;
+        return id === "b" ? 1 : 0;
+      },
+      saveRun: (id, run) => runs.push([id, run]),
+      mayRun: () => true,
+      done: (id, ok) => done.push([id, ok]),
+      meetingsChanged: () => {},
+      stopping: () => false,
+    });
+    q.enqueue("a");
+    q.enqueue("b", { mode: "fresh" });
+    q.enqueue("b"); // already waiting
+    q.enqueue("c", { mode: "summary" });
+    await q.whenIdle();
+    expect(order).toEqual(["a", "b*", "c~"]);
+    expect(maxRunning).toBe(1);
+    expect(done).toEqual([
+      ["a", true],
+      ["b", false],
+      ["c", true],
+    ]);
+    expect(pushes.some((s) => s.processing?.stage === "Connecting to asr a…")).toBe(true);
+    expect(runs.map(([id, r]) => [id, r.mode, r.ok, r.steps.map((x) => `${x.key}:${x.state}`).join()])).toEqual([
+      ["a", "normal", true, "asr:done,transcribe-me:done"],
+      ["b", "fresh", false, "asr:done,transcribe-me:failed"],
+      ["c", "summary", true, "asr:done,transcribe-me:done"],
+    ]);
+    expect(store.state).toMatchObject({ queue: [], processing: null });
+  });
+
+  it("waits while whisper belongs to the recording, and drops meetings moved to the Trash", async () => {
+    const { store } = counted();
+    let may = false;
+    const ran: string[] = [];
+    const q = new ProcessingQueue({
+      store,
+      run: async (id) => {
+        ran.push(id);
+        return 0;
+      },
+      mayRun: () => may,
+      done: () => {},
+      meetingsChanged: () => {},
+      stopping: () => false,
+      waitMs: 5,
+    });
+    q.enqueue("a");
+    q.enqueue("b");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ran).toEqual([]);
+    q.remove("a");
+    may = true;
+    await q.whenIdle();
+    expect(ran).toEqual(["b"]);
+  });
+
+  it("waits for a model the note needs that is still downloading, and says so", async () => {
+    const { store } = counted();
+    let wait: string | null = "waiting for Qwen3.5 9B to download";
+    const ran: string[] = [];
+    const q = new ProcessingQueue({
+      store,
+      run: async (id) => {
+        ran.push(id);
+        return 0;
+      },
+      mayRun: () => true,
+      waitFor: () => wait,
+      done: () => {},
+      meetingsChanged: () => {},
+      stopping: () => false,
+      waitMs: 5,
+    });
+    q.enqueue("a");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(ran).toEqual([]);
+    expect(store.state.queueWait).toBe("waiting for Qwen3.5 9B to download");
+    wait = null;
+    await q.whenIdle();
+    expect(ran).toEqual(["a"]);
+    expect(store.state.queueWait).toBeNull();
+  });
+
+  it("a runner that throws counts as a failed note, the queue goes on", async () => {
+    const { store } = counted();
+    const done: [string, boolean][] = [];
+    const q = new ProcessingQueue({
+      store,
+      run: async (id) => {
+        if (id === "a") throw new Error("spawn");
+        return 0;
+      },
+      mayRun: () => true,
+      done: (id, ok) => done.push([id, ok]),
+      meetingsChanged: () => {},
+      stopping: () => false,
+    });
+    q.enqueue("a");
+    q.enqueue("b");
+    await q.whenIdle();
+    expect(done).toEqual([
+      ["a", false],
+      ["b", true],
+    ]);
+  });
+});
+
+class FakeProc extends EventEmitter implements WorkerProcess {
+  exitCode: number | null = null;
+  signalCode: NodeJS.Signals | null = null;
+  kills: string[] = [];
+  kill(sig?: NodeJS.Signals): boolean {
+    this.kills.push(sig ?? "SIGTERM");
+    if (sig === "SIGTERM") setTimeout(() => this.exit(0), 1);
+    return true;
+  }
+  exit(code: number): void {
+    this.exitCode = code;
+    this.emit("exit");
+  }
+}
+
+const recordingState = (): AppState["recording"] => ({ id: "m", startedAt: 0, paused: false, warnings: [], live: { mode: "off" } });
+
+describe("LiveWorker", () => {
+  const make = (enabled = true, missingModels = false) => {
+    const { store, pushes } = counted();
+    store.state.recording = recordingState();
+    const sent: unknown[] = [];
+    const procs: { p: FakeProc; onExit: (c: WorkerProcess) => void }[] = [];
+    const w = new LiveWorker({
+      store,
+      enabled: () => enabled,
+      missingModels: () => missingModels,
+      spawn: (_dir, _part, h) => {
+        const p = new FakeProc();
+        procs.push({ p, onExit: h.onExit });
+        p.on("exit", () => h.onExit(p));
+        return p;
+      },
+      sendSegments: (s) => sent.push(["live", s]),
+      sendPartial: (p) => sent.push(["partial", p]),
+      log: () => {},
+    });
+    return { w, store, pushes, sent, procs };
+  };
+
+  it("off in config: says so, spawns nothing", () => {
+    const { w, store, procs } = make(false);
+    w.start("/d", 1);
+    expect(procs).toEqual([]);
+    expect(store.state.recording!.live).toEqual({ mode: "off", reason: "live.enabled=false" });
+  });
+
+  it("speech recognition not downloaded yet: no worker, the window says the transcript comes later", () => {
+    const { w, store, procs } = make(true, true);
+    w.start("/d", 1);
+    expect(procs).toEqual([]);
+    expect(store.state.recording!.live).toEqual({ mode: "off", reason: "models" });
+  });
+
+  it("keeps segments and tentative text for the window, and the worker's status", () => {
+    const { w, store, pushes, sent } = make();
+    w.start("/d", 1);
+    const seg = { id: "1", track: "them", start: 0, end: 1, text: "chào" } as never;
+    w.onEvent({ t: "segments", segments: [seg], latencyMs: 900 });
+    w.onEvent({ t: "partial", track: "me", start: 2, text: "đang" });
+    const pushesBeforeEmpty = pushes.length;
+    w.onEvent({ t: "partial", track: "me", start: 2, text: "" });
+    expect(pushes.length).toBe(pushesBeforeEmpty); // partials go straight to the window
+    w.onEvent({ t: "state", mode: "realtime", asr: { cloud: true, name: "Soniox" } } as never);
+    expect(w.segments).toEqual([seg]);
+    expect(w.partials).toEqual({});
+    expect(store.state.recording!.live).toEqual({
+      mode: "realtime",
+      reason: undefined,
+      latencyMs: 900,
+      recoversAt: undefined,
+      asr: { cloud: true, name: "Soniox" },
+    });
+    expect(sent.map((x) => (x as unknown[])[0])).toEqual(["live", "partial", "partial"]);
+  });
+
+  it("a worker that dies shows as off; stop sends SIGTERM and waits for the exit", async () => {
+    const { w, store, procs } = make();
+    w.start("/d", 1);
+    procs[0]!.p.exit(1);
+    expect(store.state.recording!.live).toEqual({ mode: "off", reason: "worker exited" });
+    w.start("/d", 2);
+    store.state.recording!.live = { mode: "near-live" };
+    await w.stop();
+    expect(procs[1]!.p.kills).toEqual(["SIGTERM"]);
+    // Its exit after stop is not "worker exited": it was asked to go.
+    expect(store.state.recording!.live.mode).toBe("near-live");
+  });
+
+  it("stop forgets the meeting's text: the next recording's window never gets it before start()", async () => {
+    const { w } = make();
+    w.start("/a", 0);
+    w.onEvent({ t: "segments", segments: [{ id: "1", track: "them", start: 0, end: 1, text: "cũ" } as never], latencyMs: 1 });
+    w.onEvent({ t: "partial", track: "me", start: 2, text: "đang" });
+    await w.stop();
+    expect(w.segments).toEqual([]);
+    expect(w.partials).toEqual({});
+  });
+});
+
+describe("RecordingController", () => {
+  const source = (o: { fail?: boolean } = {}) => {
+    const s = { label: "fake", started: 0, stopped: 0 } as RecorderSource & { started: number; stopped: number };
+    s.start = async () => {
+      s.started++;
+      if (o.fail) throw new Error("no capture");
+    };
+    s.stop = async () => {
+      s.stopped++;
+    };
+    return s;
+  };
+
+  const make = (src = source()) => {
+    const { store } = counted();
+    store.state.folders = [{ id: "f1", name: "Vận hành" }];
+    const calls: string[] = [];
+    const c = new RecordingController({
+      store,
+      live: { start: (_d, part) => calls.push(`live:${part}`), stop: async () => void calls.push("live:stop") },
+      root: () => tmp,
+      makeSource: () => src,
+      askMic: async () => {},
+      levels: () => {},
+      meetingsChanged: () => {},
+      started: () => calls.push("started"),
+      stopped: () => calls.push("stopped"),
+      enqueue: (id) => calls.push(`enqueue:${id}`),
+      log: () => {},
+      tickMs: 60_000,
+    });
+    return { c, store, calls, src };
+  };
+
+  it("start → session on disk, state, live worker; stop → queue", async () => {
+    const { c, store, calls, src } = make();
+    const r = await c.start({ title: " Họp ", folder: "f1" });
+    expect(r.ok).toBe(true);
+    const dir = c.session!.dir;
+    expect(readSession(dir)).toMatchObject({ title: "Họp", folder: "f1", terms: [], status: "recording" }); // terms come from what is said
+    expect(store.state.recording).toMatchObject({ id: r.id, paused: false });
+    expect(store.state.busy).toBeNull();
+    expect(await c.start()).toMatchObject({ ok: false });
+    c.togglePause();
+    expect(store.state.recording!.paused).toBe(true);
+    expect(await c.stop()).toBe(dir);
+    expect(src).toMatchObject({ started: 1, stopped: 1 });
+    expect(calls).toEqual(["started", "live:0", "live:stop", "stopped", `enqueue:${r.id}`]);
+    expect(store.state.recording).toBeNull();
+    expect(readSession(dir).status).toBe("stopped");
+    expect(await c.stop()).toBeNull();
+  });
+
+  it("an unknown folder is dropped; stop without processing does not queue", async () => {
+    const { c, calls } = make();
+    await c.start({ folder: "gone" });
+    expect(readSession(c.session!.dir).folder).toBeUndefined();
+    await c.stop({ process: false });
+    expect(calls.some((x) => x.startsWith("enqueue"))).toBe(false);
+  });
+
+  it("a source that cannot start: session marked failed, error shown, nothing left running", async () => {
+    const { c, store, calls } = make(source({ fail: true }));
+    const r = await c.start();
+    expect(r).toEqual({ ok: false, error: "no capture" });
+    expect(store.state).toMatchObject({ recording: null, busy: null });
+    expect(store.state.lastError).toMatch(/no capture/);
+    expect(c.session).toBeNull();
+    const [dir] = fs.readdirSync(tmp);
+    expect(readSession(path.join(tmp, dir!))).toMatchObject({ status: "failed", error: "no capture" });
+    expect(calls).toContain("live:stop");
+  });
+});
+
+describe("MeetingDetectController", () => {
+  const make = (o: { quiet?: boolean } = {}) => {
+    const { store } = counted();
+    const shown: (Prompt | null)[] = [];
+    const calls: string[] = [];
+    const watches: { h: MicWatchHandlers; stopped: boolean; holding: { app: string; since: number; confirmed: boolean }[] }[] = [];
+    const cfg = defaultConfig();
+    const tabs: Record<string, { ok: true; urls: string[] } | { ok: false; denied: boolean; error: string }> = {};
+    const d = new MeetingDetectController({
+      store,
+      config: () => cfg.meetingDetect,
+      micWatchBin: () => "/nope",
+      createWatch: (_bin, _opts, h) => {
+        const w = { h, stopped: false, holding: [] as { app: string; since: number; confirmed: boolean }[] };
+        watches.push(w);
+        const watch: Watch = { detector: { holding: () => w.holding }, start: () => {}, stop: () => void (w.stopped = true) };
+        return watch;
+      },
+      readTabs: async (id) => tabs[id] ?? { ok: true, urls: [] },
+      appRunning: async (id) => id in tabs,
+      ui: { show: (p) => shown.push(p), hide: () => shown.push(null) },
+      quiet: !!o.quiet,
+      record: () => calls.push("record"),
+      stopRecording: () => calls.push("stop"),
+      log: () => {},
+    });
+    return { d, store, shown, calls, watches, cfg, tabs };
+  };
+  const ev = (type: DetectEvent["type"], app = "Microsoft Teams") => ({ type, app, since: 0 }) as DetectEvent;
+
+  it("asks to record when a call starts; the answer goes to the callbacks", () => {
+    const { d, shown, calls, watches } = make();
+    d.start();
+    watches[0]!.h.onEvent(ev("start"));
+    expect(d.prompt).toEqual({ kind: "start", app: "Microsoft Teams" });
+    d.answer("record");
+    expect(calls).toEqual(["record"]);
+    expect(shown.at(-1)).toBeNull();
+    d.answer("record"); // nothing on screen any more
+    expect(calls).toEqual(["record"]);
+  });
+
+  it("asks to stop when the call ends while recording; a recording stopped otherwise hides it", () => {
+    const { d, store, calls, watches } = make();
+    d.start();
+    store.state.recording = recordingState();
+    watches[0]!.h.onEvent(ev("end"));
+    expect(d.prompt?.kind).toBe("stop");
+    d.recordingStarted(); // not its question
+    expect(d.prompt?.kind).toBe("stop");
+    d.recordingStopped();
+    expect(d.prompt).toBeNull();
+    watches[0]!.h.onEvent(ev("end"));
+    d.answer("stop");
+    expect(calls).toEqual(["stop"]);
+  });
+
+  it("dev runs detect but never ask; a replaced watch is ignored; helper errors show in Cài đặt", () => {
+    const quiet = make({ quiet: true });
+    quiet.d.start();
+    quiet.watches[0]!.h.onEvent(ev("start"));
+    expect(quiet.d.prompt).toBeNull();
+
+    const { d, store, watches } = make();
+    d.start();
+    d.start();
+    expect(watches[0]!.stopped).toBe(true);
+    watches[0]!.h.onEvent(ev("start"));
+    watches[0]!.h.onError("old");
+    expect(d.prompt).toBeNull();
+    expect(store.state.meetingDetect.error).toBeNull();
+    watches[1]!.holding = [{ app: "Zoom", since: 1, confirmed: true }];
+    watches[1]!.h.onChange();
+    expect(store.state.meetingDetect.holding).toEqual([{ app: "Zoom", since: 1, confirmed: true }]);
+    watches[1]!.h.onError("helper missing");
+    expect(store.state.meetingDetect).toMatchObject({ enabled: true, error: "helper missing", holding: [] });
+  });
+
+  it("the switch: off stops; on asks the browsers first and keeps a denial", async () => {
+    const { d, store, watches, cfg, tabs } = make();
+    const chrome = cfg.meetingDetect.browsers.find((b) => b.name.includes("Chrome"))!;
+    tabs[chrome.app] = { ok: false, denied: true, error: "-1743" };
+    await d.setEnabled(true);
+    expect(watches).toHaveLength(1);
+    expect(store.state.meetingDetect.webError).toMatch(/Automation/);
+    expect((await d.browserAccess()).find((b) => b.browser === chrome.name)).toEqual({ browser: chrome.name, ok: false, denied: true });
+    await d.setEnabled(false);
+    expect(watches[0]!.stopped).toBe(true);
+    expect(store.state.meetingDetect).toEqual({ enabled: false, error: null, webError: null, holding: [] });
+  });
+});
+
+describe("AiSettingsService", () => {
+  /** Reversible stand-in for safeStorage. */
+  const cipher = {
+    isEncryptionAvailable: () => true,
+    encryptString: (s: string) => Buffer.from(`enc:${s}`),
+    decryptString: (b: Buffer) => b.toString().replace(/^enc:/, ""),
+  };
+  const make = (env: NodeJS.ProcessEnv = {}, listModels?: (p: string, k: string) => Promise<string[]>) => {
+    const cfg = defaultConfig();
+    cfg.paths.llamaServer = path.join(tmp, "none");
+    cfg.llm.provider = "local";
+    const changes: unknown[] = [];
+    const s = new AiSettingsService({
+      cfg,
+      configFile: path.join(tmp, "config.json"),
+      secretsFile: path.join(tmp, "secrets.json"),
+      cipher,
+      ready: () => true,
+      env,
+      lang: () => "vi",
+      changed: (v) => changes.push(v),
+      listModels,
+    });
+    return { s, cfg, changes };
+  };
+
+  it("keys saved in the app win over the shell's, reach children by env only, and stay encrypted on disk", () => {
+    const { s, cfg } = make({ OPENAI_API_KEY: "sk-shell-0000000000000000" });
+    expect(s.settings().apis.openai.key.source).toBe("env");
+    const r = s.setKey("openai", "sk-app-11111111111111111111");
+    expect(r.ok).toBe(true);
+    expect(s.settings().apis.openai.key.source).toBe("app");
+    const env = s.childEnv();
+    expect(env.OPENAI_API_KEY).toBe("sk-app-11111111111111111111");
+    expect(env[`${APP.envPrefix}_UI_LANG`]).toBe("vi");
+    expect(fs.readFileSync(path.join(tmp, "secrets.json"), "utf8")).not.toContain("sk-app-1111");
+    expect(fs.existsSync(path.join(tmp, "config.json"))).toBe(false); // keys never go to config
+    s.setSonioxKey("a".repeat(64));
+    expect(s.childEnv()[cfg.asr.soniox.apiKeyEnv]).toBe("a".repeat(64));
+    expect(s.setKey("openai", "")).toMatchObject({ ok: true });
+    expect(s.childEnv().OPENAI_API_KEY).toBe("sk-shell-0000000000000000");
+  });
+
+  it("refuses bad arguments; a bad key is an error result, not a throw", () => {
+    const { s } = make();
+    expect(() => s.setProvider("gemini")).toThrow(/bad provider/);
+    expect(() => s.setKey("gemini", "x")).toThrow(/bad provider/);
+    expect(() => s.setAsrEngine("kaldi")).toThrow(/bad asr engine/);
+    expect(s.setKey("openai", "not a key")).toMatchObject({ ok: false });
+  });
+
+  it("provider, model and engine go to config.json and to the running config, and the window hears of it", () => {
+    const { s, cfg, changes } = make();
+    s.setProvider("openai");
+    expect(s.setModel("openai", "gpt-x")).toMatchObject({ ok: true });
+    s.setAsrEngine("soniox");
+    expect(cfg.llm.provider).toBe("openai");
+    expect(cfg.llm.openai.model).toBe("gpt-x");
+    expect(cfg.asr.engine).toBe("soniox");
+    const file = JSON.parse(fs.readFileSync(path.join(tmp, "config.json"), "utf8"));
+    expect(file).toMatchObject({ llm: { provider: "openai", openai: { model: "gpt-x" } }, asr: { engine: "soniox" } });
+    expect(changes.at(-1)).toMatchObject({ llm: { kind: "none" }, asr: { cloud: true } });
+  });
+
+  it("meeting language: saved, applied to the running config, and it decides the models compared", () => {
+    const { s, cfg } = make();
+    expect(s.settings().asr).toMatchObject({ language: "vi", languages: ["vi", "en"] });
+    expect(s.settings().asr.picks.map((p) => p.id)).toEqual(["large-v3", "large-v3-turbo", "soniox"]);
+    const en = s.setMeetingLanguage("en").asr;
+    expect(en.picks.find((p) => p.recommended)?.id).toBe("large-v3-turbo");
+    expect(cfg.asr.language).toBe("en");
+    expect(JSON.parse(fs.readFileSync(path.join(tmp, "config.json"), "utf8"))).toEqual({ asr: { language: "en" } });
+    expect(() => s.setMeetingLanguage("auto")).toThrow(/bad meeting language/);
+  });
+
+  it("connectKey: a key is saved only after the service accepts it; removing the key in use goes back to the local model", async () => {
+    let answer: () => Promise<string[]> = async () => {
+      throw Object.assign(new Error("nope"), { status: 401 });
+    };
+    const { s, cfg } = make({}, () => answer());
+    const key = "sk-ant-api03-xxxxxxxxxxxx";
+    expect(await s.connectKey("anthropic", "nonsense")).toMatchObject({ ok: false });
+    expect(await s.connectKey("anthropic", key)).toMatchObject({ ok: false, error: expect.stringMatching(/invalid or has been revoked/) });
+    expect(s.appKey("anthropic")).toBeNull();
+    answer = async () => ["claude-x"];
+    expect(await s.connectKey("anthropic", key)).toMatchObject({ ok: true });
+    expect(s.settings().apis.anthropic).toMatchObject({ key: { source: "app" } });
+    expect(cfg.llm.provider).toBe("local"); // connecting does not switch by itself
+    answer = async () => {
+      throw Object.assign(new Error("nope"), { status: 401 });
+    };
+    await s.connectKey("anthropic", "sk-ant-api03-yyyyyyyyyyyy");
+    expect(s.appKey("anthropic")).toBe(key); // a wrong key never replaces a good one
+    s.setProvider("anthropic");
+    expect(s.setKey("anthropic", null).settings.provider).toBe("local");
+    expect(JSON.parse(fs.readFileSync(path.join(tmp, "config.json"), "utf8")).llm.provider).toBe("local");
+    s.setSonioxKey("a".repeat(64));
+    s.setAsrEngine("soniox");
+    expect(s.setSonioxKey(null).settings.asr.engine).toBe("whisper-local");
+    await expect(s.connectKey("gemini", "x")).rejects.toThrow(/bad provider/);
+  });
+
+  it("Kiểm tra: adds no models to the list, warns when the chosen one is missing, explains HTTP errors", async () => {
+    let answer: () => Promise<string[]> = async () => ["claude-sonnet-5-5", "claude-x"];
+    const { s } = make({ ANTHROPIC_API_KEY: "sk-ant-api03-xxxxxxxxxxxx" }, () => answer());
+    expect(await s.testKey("anthropic")).toMatchObject({ ok: true });
+    expect(s.settings().apis.anthropic.models).toEqual(["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]);
+    answer = async () => ["claude-x"];
+    expect((await s.testKey("anthropic")).error).toMatch(/does not list the model claude-sonnet-5-5/);
+    answer = async () => {
+      throw Object.assign(new Error("nope"), { status: 401 });
+    };
+    expect((await s.testKey("anthropic")).error).toMatch(/invalid or has been revoked/);
+    expect((await s.testKey("openai")).error).toBe("No key yet.");
+  });
+});
+
+describe("CliRunner", () => {
+  /** A stand-in CLI: prints its arguments, emits pipeline events on fd 3, live events on stdout. */
+  const fakeCli = () => {
+    const f = path.join(tmp, "cli.mjs");
+    fs.writeFileSync(
+      f,
+      `import fs from "node:fs";
+const args = process.argv.slice(2);
+console.log("args " + JSON.stringify(args) + " key=" + (process.env.K ?? ""));
+if (args[0] === "run") {
+  fs.writeSync(3, JSON.stringify({ t: "hello", v: 1 }) + "\\n" + JSON.stringify({ t: "speakers" }) + "\\n");
+  process.exit(0);
+}
+if (args[0] === "live") {
+  process.stdout.write('{"t":"lag","latencyMs":5}\\nnot json\\n{"t":"lag",');
+  process.stdout.write('"latencyMs":7}\\n');
+  console.error("worker log line");
+  process.exit(0);
+}
+console.log("[12:00:00] Error: no audio in session");
+process.exit(3);
+`,
+    );
+    return f;
+  };
+  const runner = (config?: string) => {
+    const logs: string[] = [];
+    const r = new CliRunner({
+      execPath: process.execPath,
+      cliEntry: fakeCli(),
+      configFile: () => config,
+      childEnv: () => ({ ...process.env, K: "secret" }),
+      plainEnv: () => ({ ...process.env }),
+      log: (m) => logs.push(m),
+    });
+    return { r, logs };
+  };
+
+  it("pipeline: arguments, keys by env, progress events from fd 3, log to pipeline.log", async () => {
+    const { r } = runner(path.join(tmp, "config.json"));
+    const events: unknown[] = [];
+    expect(await r.pipeline(tmp, "/out/x.md", { mode: "fresh", onEvent: (e) => events.push(e) })).toBe(0);
+    expect(events).toEqual([{ t: "hello", v: 1 }, { t: "speakers" }]);
+    const log = fs.readFileSync(path.join(tmp, "pipeline.log"), "utf8");
+    expect(log).toContain(
+      JSON.stringify(["run", "--session", tmp, "-o", "/out/x.md", "--no-live", "--config", path.join(tmp, "config.json")]),
+    );
+    expect(log).toContain("key=secret");
+  });
+
+  it("job: no keys, the last output line is the error text", async () => {
+    const { r } = runner();
+    const res = await r.job(["export-audio", "--session", tmp], path.join(tmp, "job.log"));
+    expect(res).toEqual({ code: 3, lastLine: "no audio in session" });
+    expect(fs.readFileSync(path.join(tmp, "job.log"), "utf8")).toContain("key=\n");
+  });
+
+  it("live: JSON lines across chunks, other output skipped, stderr to live.log, exit reported", async () => {
+    const { r } = runner();
+    const events: unknown[] = [];
+    await new Promise<void>((res) => r.live(tmp, 2, { onEvent: (e) => events.push(e), onExit: () => res() }));
+    expect(events).toEqual([
+      { t: "lag", latencyMs: 5 },
+      { t: "lag", latencyMs: 7 },
+    ]);
+    await new Promise((res) => setTimeout(res, 20)); // log stream flush
+    expect(fs.readFileSync(path.join(tmp, "live.log"), "utf8")).toContain("worker log line");
+  });
+});

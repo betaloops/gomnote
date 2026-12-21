@@ -1,0 +1,364 @@
+/**
+ * Use cases on meetings, with the rules that depend on what the app is doing: the meeting being recorded
+ * (its session.json belongs to the recorder) or processed, the processing queue, the window to refresh.
+ * Reading and editing the files themselves is ./meetings.ts. No Electron: electron/main/ipc-handlers.ts asks
+ * the user (dialogs) and calls these.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import type { SummaryTemplate } from "../core/data.js";
+import { t } from "../core/i18n/index.js";
+import type { TranscriptDiff } from "../domain/output/diff.js";
+import { deleteFolder, setFolderTemplate } from "../domain/folders/folders.js";
+import { knownTemplate, meetingTemplate } from "./templates.js";
+import { deleteVoice, editVoice } from "../domain/speaker/voices.js";
+import { readSession, SessionRepo } from "../adapters/storage/sessions.js";
+import type { VoiceRepo } from "../adapters/storage/voices.js";
+import type { AiSettingsService } from "./ai-settings.js";
+import type { CliRunner } from "./cli-runner.js";
+import type { FolderService } from "./folders.js";
+import {
+  compareMeetingTranscript,
+  renameContactInNotes,
+  getMeeting,
+  listMeetings,
+  meetingFiles,
+  nameSpeaker,
+  renameMeeting,
+  selectMeetingSummary,
+  setMeetingFolder,
+  setMeetingTemplate,
+  dismissTemplateSuggest,
+  setMeetingTodo,
+  speakerClipFile,
+  voiceClip,
+  writeMyNotes,
+  type MeetingDetail,
+  type MeetingItem,
+} from "./meetings.js";
+import type { ProcessingQueue } from "./queue.js";
+import type { RecordingController } from "./recording.js";
+import type { Store } from "./store.js";
+
+export interface MeetingServiceDeps {
+  root: () => string;
+  store: Store;
+  recording: Pick<RecordingController, "session">;
+  queue: Pick<ProcessingQueue, "enqueue" | "remove">;
+  folders: Pick<FolderService, "has" | "list" | "edit">;
+  ai: Pick<AiSettingsService, "llmInfo">;
+  cli: Pick<CliRunner, "job">;
+  voices: () => VoiceRepo;
+  /** The user's own summary templates (none when left out). */
+  templates?: () => readonly SummaryTemplate[];
+  /** The meeting list or a meeting changed on disk: the window reloads it. */
+  changed: () => void;
+}
+
+export type Outcome = { ok: true } | { ok: false; error: string };
+
+/** A saved voice as the app shows it. */
+export interface VoiceInfo {
+  id: string;
+  name: string;
+  /** Job title; "" = none. */
+  title: string;
+  sec: number;
+  updatedAt: string;
+}
+
+/** What "Tóm tắt lại" / "Tạo lại ghi chú" will do, for the question asked first (null: no note yet, nothing to ask). */
+export interface ReprocessPlan {
+  title: string;
+  /** LLM label (`local:<model>` for this Mac), or null when no model is available (then `reason`). */
+  model: string | null;
+  reason: string;
+  /** A summary by the same model and template exists and will be replaced. */
+  replaces: boolean;
+  /** Template id the notes will be made with. */
+  template: string;
+}
+
+export interface ExportPlan {
+  dir: string;
+  /** File name without extension, safe for macOS. */
+  name: string;
+  ext: string;
+  /** Imported meeting: its source file is copied as it is. */
+  imported: boolean;
+}
+
+const attempt = (f: () => void): Outcome => {
+  try {
+    f();
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, error: (e as Error).message };
+  }
+};
+
+export class MeetingService {
+  constructor(private readonly d: MeetingServiceDeps) {}
+
+  private get sessions(): SessionRepo {
+    return new SessionRepo(this.d.root());
+  }
+
+  private get state() {
+    return this.d.store.state;
+  }
+
+  private isRecording(id: string): boolean {
+    return this.state.recording?.id === id;
+  }
+
+  private isProcessing(id: string): boolean {
+    return this.state.processing?.id === id;
+  }
+
+  list(): MeetingItem[] {
+    return listMeetings(this.d.root());
+  }
+
+  get(id: string): MeetingDetail | null {
+    return getMeeting(this.d.root(), id);
+  }
+
+  // ── notes ──
+
+  /** Null when the meeting has no note yet (the first run asks nothing) or is being recorded. */
+  /** `template`: the one the user picked for this run; unset = the meeting's now (its own, else its folder's). */
+  reprocessPlan(id: string, template?: string): ReprocessPlan | null {
+    const m = this.get(id);
+    if (!m?.notePath) return null;
+    const llm = this.d.ai.llmInfo();
+    const model = llm.kind === "none" ? null : llm.label;
+    const tpl =
+      template ?? meetingTemplate({ template: m.template ?? undefined, folder: m.folder ?? undefined }, this.d.folders.list, this.own()).id;
+    const replaces = !!model && m.summaries.some((v) => v.hasSummary && v.llmModel === model && v.template === tpl);
+    return { title: m.title, model, reason: llm.label, replaces, template: tpl };
+  }
+
+  /**
+   * Make the notes again. `fresh` ("Tạo lại ghi chú"): from the recording, ASR included. `summary` ("Tóm tắt lại"):
+   * only the summary, from the transcript of the version shown (needs a note). False while it is being recorded.
+   */
+  reprocess(id: string, mode: "fresh" | "summary" = "fresh"): boolean {
+    if (this.isRecording(id)) return false;
+    if (mode === "summary" && !this.get(id)?.notePath) return false;
+    this.sessions.update(id, { status: "stopped", error: undefined });
+    this.d.queue.enqueue(id, { mode });
+    this.d.changed();
+    return true;
+  }
+
+  rename(id: string, title: string): void {
+    const text = title.trim().slice(0, 200);
+    const rec = this.d.recording.session;
+    if (rec && this.isRecording(id)) rec.setTitle(text || undefined);
+    else renameMeeting(this.d.root(), id, text);
+    this.d.changed();
+  }
+
+  /** "Ghi chú của tôi", saved as the user types. No refresh: it would re-render the editor under the caret. */
+  saveMyNotes(id: string, text: string): void {
+    writeMyNotes(this.d.root(), id, text);
+  }
+
+  nameSpeaker(id: string, speakerId: string, name: string): Outcome {
+    if (this.isProcessing(id)) return { ok: false, error: t("The meeting is being processed.") };
+    const r = attempt(() => nameSpeaker(this.d.root(), id, speakerId, name, this.d.voices()));
+    if (r.ok) this.d.changed();
+    return r;
+  }
+
+  /** Allowed while the meeting is being (re)processed: the pipeline carries ticks over when it writes. */
+  setTodo(id: string, index: number, done: boolean): Outcome {
+    return attempt(() => setMeetingTodo(this.d.root(), id, index, done));
+  }
+
+  /** Which summary version to show (one per LLM model). */
+  selectSummary(id: string, index: number): Outcome {
+    const r = attempt(() => selectMeetingSummary(this.d.root(), id, index));
+    if (r.ok) this.d.changed();
+    return r;
+  }
+
+  compare(id: string, other: number): { ok: true; diff: TranscriptDiff } | { ok: false; error: string } {
+    try {
+      return { ok: true, diff: compareMeetingTranscript(this.d.root(), id, other) };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  // ── audio ──
+
+  /** A speaker's voice sample. Null while recording: playback would be captured by loopback (quy tắc #2). */
+  speakerClip(id: string, speakerId: string): Uint8Array<ArrayBuffer> | null {
+    if (this.state.recording) return null;
+    const f = speakerClipFile(this.d.root(), id, speakerId);
+    return f ? new Uint8Array(fs.readFileSync(f)) : null;
+  }
+
+  /** Danh bạ: the newest sample of a saved voice and its meeting. Null when none is left, and while recording (quy tắc #2). */
+  contactClip(voiceId: string): { bytes: Uint8Array<ArrayBuffer>; title: string; createdAt: string } | null {
+    if (this.state.recording) return null;
+    const c = voiceClip(this.d.root(), voiceId);
+    return c ? { bytes: new Uint8Array(fs.readFileSync(c.file)), title: c.title, createdAt: c.createdAt } : null;
+  }
+
+  /** What exporting the recording would write, or why it cannot. */
+  exportPlan(id: string): { ok: true; plan: ExportPlan } | { ok: false; error: string } {
+    if (this.isRecording(id)) return { ok: false, error: t("The meeting is being recorded.") };
+    const m = this.get(id);
+    if (!m?.audio.length) return { ok: false, error: t("This meeting has no recording.") };
+    const dir = this.sessions.dir(id);
+    const source = readSession(dir).source;
+    const name =
+      m.title
+        .replace(/[/\\:*?"<>|\u0000-\u001f]+/g, "-")
+        .replace(/^[\s.]+|[\s.]+$/g, "")
+        .slice(0, 120) || id;
+    return { ok: true, plan: { dir, name, ext: source ? path.extname(source).slice(1).toLowerCase() : "m4a", imported: !!source } };
+  }
+
+  /** The full recording as one file (me + them mixed to .m4a; imported: the source file). ~10s an hour, in the CLI. */
+  async exportAudio(plan: ExportPlan, out: string): Promise<{ ok: true; path: string } | { ok: false; error: string }> {
+    const res = await this.d.cli.job(["export-audio", "--session", plan.dir, "-o", out], path.join(plan.dir, "pipeline.log"));
+    if (res.code !== 0)
+      return { ok: false, error: t("Could not export: {error}", { error: res.lastLine || t("error code {code}", { code: res.code }) }) };
+    return { ok: true, path: out };
+  }
+
+  // ── trash ──
+
+  /** Not while it is recorded or processed. */
+  canTrash(id: string): boolean {
+    return !this.isRecording(id) && !this.isProcessing(id);
+  }
+
+  /** Files that make up the meeting (session folder, note files). */
+  files(id: string): string[] {
+    return meetingFiles(this.d.root(), id);
+  }
+
+  /** After its files went to the Trash. */
+  trashed(id: string): void {
+    this.d.queue.remove(id);
+    this.d.changed();
+  }
+
+  // ── folders ──
+
+  /** Move a meeting to a folder (null = "Chưa phân loại"). */
+  setFolder(id: string, folder: string | null): Outcome {
+    if (folder !== null && !this.d.folders.has(folder)) return { ok: false, error: t("Folder not found (just deleted?).") };
+    const rec = this.d.recording.session;
+    if (rec && this.isRecording(id)) {
+      // Recording: the recorder owns session.json.
+      rec.setFolder(folder ?? undefined);
+    } else setMeetingFolder(this.d.root(), id, folder);
+    this.d.changed();
+    return { ok: true };
+  }
+
+  // ── summary template ──
+
+  private own(): readonly SummaryTemplate[] {
+    return this.d.templates?.() ?? [];
+  }
+
+  /** The meeting's own summary template (null = the folder's, else general). Used by the next "Tóm tắt lại" / run. */
+  setTemplate(id: string, template: string | null): Outcome {
+    if (!knownTemplate(template, this.own())) return { ok: false, error: t("This summary template no longer exists.") };
+    const rec = this.d.recording.session;
+    if (rec && this.isRecording(id)) rec.setTemplate(template ?? undefined);
+    else setMeetingTemplate(this.d.root(), id, template);
+    this.d.changed();
+    return { ok: true };
+  }
+
+  /** Close the meeting's template suggestion (it is not offered again for this meeting). */
+  dismissTemplateSuggest(id: string): Outcome {
+    const rec = this.d.recording.session;
+    if (rec && this.isRecording(id)) {
+      const s = rec.templateSuggest;
+      if (s) rec.setTemplateSuggest({ ...s, dismissed: true });
+    } else dismissTemplateSuggest(this.d.root(), id);
+    this.d.changed();
+    return { ok: true };
+  }
+
+  /** A folder's default summary template, for its meetings without one of their own (null = general). */
+  setFolderTemplate(folderId: string, template: string | null): Outcome {
+    if (!knownTemplate(template, this.own())) return { ok: false, error: t("This summary template no longer exists.") };
+    const r = this.d.folders.edit((list) => setFolderTemplate(list, folderId, template));
+    return r.ok ? { ok: true } : r;
+  }
+
+  inFolder(folderId: string): number {
+    return this.list().filter((m) => m.folder === folderId).length;
+  }
+
+  /** Delete a folder; its meetings go back to "Chưa phân loại" (none is deleted). */
+  deleteFolder(folderId: string): boolean {
+    const r = this.d.folders.edit((list) => deleteFolder(list, folderId));
+    if (!r.ok) return false;
+    // The meeting being recorded: its session.json belongs to the recorder.
+    const rec = this.d.recording.session;
+    if (rec && readSession(rec.dir).folder === folderId) rec.setFolder(undefined);
+    this.sessions.unfile(folderId, rec?.id);
+    this.d.changed();
+    return true;
+  }
+
+  // ── voices ──
+
+  listVoices(): VoiceInfo[] {
+    return this.d
+      .voices()
+      .load()
+      .voices.map((x) => ({ id: x.id, name: x.name, title: x.title ?? "", sec: Math.round(x.sec), updatedAt: x.updatedAt }));
+  }
+
+  /** Danh bạ: every saved voice as a contact, A→Z. */
+  listContacts(): VoiceInfo[] {
+    return this.listVoices().sort((a, b) => a.name.localeCompare(b.name, "vi", { sensitivity: "base" }));
+  }
+
+  /**
+   * Danh bạ: change a contact's name and/or title. A new name also replaces the old one in the notes that name
+   * this voice (except a meeting being recorded or processed). An unreadable voices.json throws (never saved over).
+   */
+  editContact(voiceId: string, patch: { name?: string; title?: string }): Outcome & { renamed?: number } {
+    const repo = this.d.voices();
+    const store = repo.loadForWrite();
+    const r = editVoice(store, voiceId, patch);
+    if (!r.ok) {
+      const error =
+        r.error === "empty"
+          ? t("The name is empty.")
+          : r.error === "taken"
+            ? t("Another contact is already named “{name}”.", { name: patch.name?.trim() ?? "" })
+            : t("Contact not found.");
+      return { ok: false, error };
+    }
+    repo.save(store);
+    let renamed = 0;
+    if (r.renamedFrom !== null) {
+      renamed = renameContactInNotes(this.d.root(), voiceId, r.voice.name, (id) => this.isRecording(id) || this.isProcessing(id));
+      this.d.changed();
+    }
+    return { ok: true, renamed };
+  }
+
+  /** False when there is no such voice. An unreadable voices.json throws (never saved over). */
+  deleteVoice(voiceId: string): boolean {
+    const repo = this.d.voices();
+    const store = repo.loadForWrite();
+    if (!deleteVoice(store, voiceId)) return false;
+    repo.save(store);
+    return true;
+  }
+}

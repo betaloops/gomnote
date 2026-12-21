@@ -1,0 +1,62 @@
+{
+  "name": "gomnote",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Meeting notes for Vietnamese–English code-switched meetings (local ASR).",
+  "license": "MIT",
+  "author": "betaloop <hello@gomnote.app>",
+  "homepage": "https://gomnote.app",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/betaloops/gomnote.git"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "os": [
+    "darwin"
+  ],
+  "cpu": [
+    "arm64"
+  ],
+  "bin": {
+    "gomnote": "dist/cli/index.js"
+  },
+  "scripts": {
+    "postinstall": "[ -n \"$ELECTRON_SKIP_BINARY_DOWNLOAD\" ] || install-electron",
+    "cli": "tsx src/cli/index.ts",
+    "build": "npm run build:app",
+    "build:app": "tsc -p tsconfig.json && tsc -p tsconfig.renderer.json && cp src/electron/renderer/*.html src/electron/renderer/*.css dist/electron/renderer/",
+    "app": "./scripts/bootstrap.sh && npm run build:app && ./scripts/run-app.sh",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.renderer.json --noEmit && tsc -p tsconfig.test.json",
+    "lint": "biome lint --error-on-warnings",
+    "format": "biome format --write",
+    "format:check": "biome format",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "setup:whisper": "./scripts/setup-whisper.sh",
+    "licenses": "node scripts/licenses.mjs",
+    "prebuild": "npm run licenses",
+    "setup:llama": "./scripts/setup-llama.sh",
+    "release": "./scripts/release.sh",
+    "backup": "./scripts/backup.sh",
+    "restore": "./scripts/restore.sh"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "1.14.0",
+    "commander": "15.1.0",
+    "onnxruntime-node": "1.31.1",
+    "opusscript": "0.1.1",
+    "zod": "4.6.7"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.10",
+    "@types/node": "^24.0.0",
+    "electron": "45.2.3",
+    "tsx": "4.23.15",
+    "typescript": "7.0.2",
+    "vitest": "5.1.2"
+  },
+  "main": "dist/electron/main.js"
+}

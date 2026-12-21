@@ -1,0 +1,11 @@
+{
+  // Typecheck of the tests (vitest runs them without checking types). renderer-modules.test.ts is left to vitest:
+  // it imports renderer code, which needs lib DOM, and lib DOM changes the main-process types (WebSocket, fetch).
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src/**/*.ts", "src/**/*.cts", "test/**/*.ts", "vitest.config.ts"],
+  "exclude": ["src/electron/renderer/**", "test/electron/renderer-modules.test.ts"]
+}

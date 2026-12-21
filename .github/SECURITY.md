@@ -1,0 +1,42 @@
+# Security
+
+## Reporting a vulnerability
+
+**Don't open a public issue.** Use *Report a vulnerability* in the repo's **Security** tab on GitHub (private vulnerability
+reporting), or email **hello@gomnote.app**. Include the version/commit, how to reproduce, and the impact. The project has a single maintainer: we aim to respond
+within 7 days and will credit you when the fix is published, if you wish.
+
+Scope: code in this repo (app, CLI, scripts). Vulnerabilities in whisper.cpp, llama.cpp, Electron or API services should be reported to
+those projects; if Gomnote uses them in a way that makes the vulnerability worse, report it here.
+
+## Where data goes
+
+Gomnote records meetings, so most of its data is sensitive. By default everything stays on the machine.
+
+| Data | Where | Leaves the machine when |
+|---|---|---|
+| Audio (`me.opus`, `them.opus`) | `~/Library/Application Support/gomnote/recordings/` | Only when you choose a cloud ASR engine (Soniox, OpenAI-compatible) |
+| Transcript, "My notes" | `.md` / `.note.json` / `notes.md` | Sent to the chosen LLM API (Anthropic, OpenAI) for refine and summary; not if you choose the "On-device" LLM |
+| Voice features (`voices.json`) | `data/`, mode 0600, no audio | Never (biometric data; not included in the dataset) |
+| Dataset (audio + transcript of each layer) | `dataset/`, **off by default** (enable with `--dataset`) | Never |
+| API keys | `secrets.json` (0600), encrypted with the Keychain via `safeStorage` | Only to that provider itself |
+
+Soniox: the app deletes the file and the transcription on Soniox right after fetching the result (by default they keep them for 30 days). Real-time mode
+uploads no file, it only streams.
+
+## Related design
+
+- **API keys** are not in `config.json`, on the command line or in logs; they reach child processes only through environment variables. "Check" on a key only
+  calls `GET /models`, it sends no transcript/audio.
+- **Local models** (`whisper-server`, `llama-server`) listen on `127.0.0.1`, on a random port.
+- **The renderer** runs sandboxed, with `contextIsolation`, and a CSP that blocks inline scripts/styles. Markup is built with the `` html`…` `` tag: every inserted value
+  is escaped, except markup also built with that tag, so forgetting to escape is impossible (transcripts and summaries are untrusted data: speech in a meeting can contain HTML).
+- **IPC:** every command checks the calling window and validates its parameters with zod (`src/electron/ipc/`).
+- **Audio for the player** is served through a custom protocol (`meeting-audio://`): the meeting id and track name are checked against a pattern; paths are not accepted.
+- **Downloaded models** are verified with SHA-256 (`src/adapters/models/registry.ts`).
+- **System permissions:** Microphone, System Audio Recording; optionally Automation (reading the browser tab URL to recognize Google Meet). Meeting
+  detection reads *which process is using the mic* through CoreAudio; it does not open the mic.
+
+## What users should know
+
+Tell everyone in the meeting that you are recording. Voice is personal data (in Vietnam: Decree 13/2023/NĐ-CP).

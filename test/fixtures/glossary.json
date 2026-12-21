@@ -1,0 +1,53 @@
+{
+  "version": 1,
+  "promptTemplate": "Cuộc họp về {terms}.",
+  "tags": [
+    { "name": "core", "label": "Chung" },
+    { "name": "du-an", "label": "Dự án" },
+    { "name": "bao-cao", "label": "Báo cáo" },
+    { "name": "san-pham", "label": "Sản phẩm" },
+    { "name": "van-hanh", "label": "Vận hành" },
+    { "name": "ky-thuat", "label": "Kỹ thuật" }
+  ],
+  "terms": [
+    { "term": "project", "tags": ["core", "du-an"], "priority": 100 },
+    { "term": "KPI", "tags": ["core"], "priority": 95 },
+    { "term": "budget", "tags": ["core", "du-an"], "priority": 90 },
+    { "term": "deadline", "tags": ["core"], "priority": 88 },
+    { "term": "target", "tags": ["core"], "priority": 85 },
+    { "term": "insight", "tags": ["core", "san-pham"], "priority": 70 },
+    { "term": "brief", "tags": ["core", "san-pham"], "priority": 70 },
+
+    { "term": "SLA", "tags": ["du-an", "bao-cao"], "priority": 92 },
+    { "term": "go live", "tags": ["du-an"], "priority": 90 },
+    { "term": "OKR", "tags": ["du-an", "bao-cao"], "priority": 88 },
+    { "term": "SLO", "tags": ["du-an", "bao-cao"], "priority": 84 },
+    { "term": "SLI", "tags": ["du-an", "bao-cao"], "priority": 80 },
+    { "term": "MVP", "tags": ["du-an", "bao-cao"], "priority": 80 },
+    { "term": "CRM", "tags": ["du-an", "bao-cao"], "priority": 82 },
+    { "term": "forecast", "tags": ["du-an", "bao-cao"], "priority": 84 },
+    { "term": "team building", "tags": ["du-an", "ky-thuat"], "priority": 86 },
+    { "term": "roadmap", "tags": ["du-an", "san-pham"], "priority": 78 },
+    { "term": "stakeholder", "tags": ["du-an"], "priority": 76 },
+    { "term": "workshop", "tags": ["du-an"], "priority": 60 },
+    { "term": "onboarding", "tags": ["du-an"], "priority": 66 },
+    { "term": "ticket", "tags": ["du-an", "ky-thuat"], "priority": 55 },
+    { "term": "A/B test", "tags": ["du-an", "bao-cao", "ky-thuat"], "priority": 64 },
+    { "term": "scale", "tags": ["du-an"], "priority": 62 },
+    { "term": "pause", "tags": ["du-an"], "priority": 60 },
+    { "term": "sprint", "tags": ["du-an", "bao-cao"], "priority": 68 },
+    { "term": "milestone", "tags": ["du-an", "bao-cao"], "priority": 58 },
+
+    { "term": "ROI", "tags": ["bao-cao"], "priority": 74 },
+    { "term": "UAT", "tags": ["bao-cao", "ky-thuat"], "priority": 50 },
+    { "term": "SOP", "tags": ["ky-thuat", "san-pham"], "priority": 70 },
+
+    { "term": "content", "tags": ["san-pham", "van-hanh"], "priority": 72 },
+    { "term": "dashboard", "tags": ["san-pham", "van-hanh"], "priority": 66 },
+    { "term": "invoice", "tags": ["san-pham", "van-hanh"], "priority": 56 },
+    { "term": "CEO", "tags": ["van-hanh"], "priority": 70 },
+    { "term": "CFO", "tags": ["van-hanh"], "priority": 64 },
+    { "term": "TikTok", "tags": ["van-hanh", "du-an"], "priority": 72 },
+    { "term": "booking", "tags": ["van-hanh"], "priority": 60 }
+  ]
+}

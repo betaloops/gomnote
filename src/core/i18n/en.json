@@ -1,0 +1,62 @@
+{
+  "(transcript {n} minutes behind)": {
+    "one": "(transcript 1 minute behind)",
+    "other": "(transcript {n} minutes behind)"
+  },
+  "The {n} meetings in this folder move to “Unfiled”. No meeting is deleted.": {
+    "one": "The meeting in this folder moves to “Unfiled”. No meeting is deleted.",
+    "other": "The {n} meetings in this folder move to “Unfiled”. No meeting is deleted."
+  },
+  "{n} differences · {pct}% of words": {
+    "one": "1 difference · {pct}% of words",
+    "other": "{n} differences · {pct}% of words"
+  },
+  "{n} hr": {
+    "one": "1 hr",
+    "other": "{n} hr"
+  },
+  "{n} min": {
+    "one": "1 min",
+    "other": "{n} min"
+  },
+  "{n} passages": {
+    "one": "1 passage",
+    "other": "{n} passages"
+  },
+  "{n} seconds": {
+    "one": "1 second",
+    "other": "{n} seconds"
+  },
+  "{n} unnamed voices": {
+    "one": "1 unnamed voice",
+    "other": "{n} unnamed voices"
+  },
+  "~{n} seconds behind": {
+    "one": "~1 second behind",
+    "other": "~{n} seconds behind"
+  },
+  "and {n} other meetings": {
+    "one": "and 1 other meeting",
+    "other": "and {n} other meetings"
+  },
+  "{n} suggested terms waiting for review": {
+    "one": "1 suggested term waiting for review",
+    "other": "{n} suggested terms waiting for review"
+  },
+  "heard {n} times": {
+    "one": "heard once",
+    "other": "heard {n} times"
+  },
+  "{n} steps": {
+    "one": "{n} step",
+    "other": "{n} steps"
+  },
+  "Renamed. {n} meeting notes now use “{name}”.": {
+    "one": "Renamed. 1 meeting note now uses “{name}”.",
+    "other": "Renamed. {n} meeting notes now use “{name}”."
+  },
+  "Show {n} more models": {
+    "one": "Show 1 more model",
+    "other": "Show {n} more models"
+  }
+}

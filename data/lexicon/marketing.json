@@ -1,0 +1,29 @@
+{
+  "version": 1,
+  "_comment": "Bộ biến thể phiên âm cho thuật ngữ quảng cáo/marketing (tầng 3). Một bộ theo ngành như mọi bộ khác trong data/lexicon/: chỉ có tác dụng khi người dùng có các thuật ngữ này trong glossary. Thêm ngành mới = thêm một file cùng định dạng.",
+  "entries": [
+    { "term": "campaign", "variants": ["cam pên", "kem pên", "căm pên", "cam pai", "kam pên", "campain"] },
+    { "term": "CPA", "variants": ["xê pê a", "xi pi ây", "si pi ây", "xi pi a"], "exact": true },
+    { "term": "CPE", "variants": ["xê pê e", "xi pi i", "si pi i", "xi pi y"], "exact": true },
+    { "term": "CPC", "variants": ["xê pê xê", "xi pi xi", "si pi si"], "exact": true },
+    { "term": "CPM", "variants": ["xê pê em", "xi pi em", "si pi em"], "exact": true },
+    { "term": "CTR", "variants": ["xê tê e rờ", "xi ti a", "si ti a"], "exact": true },
+    { "term": "ROAS", "variants": ["rô át", "rô ás", "rốt át"], "exact": true },
+    { "term": "ad set", "variants": ["át xét", "ét xét", "át sét", "ạt sét", "adset"] },
+    { "term": "landing page", "variants": ["len đinh pết", "lan đinh pết", "lăn đinh pết", "len din pết", "len đinh pây"] },
+    { "term": "funnel", "variants": ["phăn nồ", "phắn nồ", "phăn nần"], "exact": true },
+    { "term": "retargeting", "variants": ["ri ta ghét tinh", "ri tát gờ tinh", "rì ta gét tinh", "ri ta get tinh"] },
+    { "term": "lookalike", "variants": ["lúc a lai", "lúc ờ lai", "luc a laik"] },
+    { "term": "audience", "variants": ["o đi ần", "ô đi ần", "o đi ừn", "au đi ần"] },
+    { "term": "creative", "variants": ["cờ ri ây típ", "cri ây típ", "cờ ri ê típ", "cờ ri ây tiv"] },
+    { "term": "conversion", "variants": ["con vớt sần", "côn vơ sần", "con vơ sần", "con vơ sừn"] },
+    { "term": "impression", "variants": ["im prét sần", "im pre sần", "im phét sần"] },
+    { "term": "engagement", "variants": ["en gết mần", "in gết mần", "en gết mừn"] },
+    { "term": "KOL", "variants": ["ca ô eo", "kê ô eo", "cây ô eo", "kây ô eo"], "exact": true },
+    { "term": "KOC", "variants": ["ca ô xê", "cây ô xi", "kây ô xi"], "exact": true },
+    { "term": "pixel", "variants": ["píc xồ", "pích xen", "pít xồ"], "exact": true },
+    { "term": "SEO", "variants": ["ét e ô", "ét i ô", "xê ô"], "exact": true },
+    { "term": "UTM", "variants": ["iu ti em", "u tê em", "diu ti em"], "exact": true },
+    { "term": "organic", "variants": ["o ga níc", "ọc ga níc", "o gan níc"] }
+  ]
+}

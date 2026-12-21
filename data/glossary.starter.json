@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "_comment": "Thuật ngữ khởi đầu: chép MỘT LẦN vào glossary của người dùng khi chưa có (lần đầu mở app), sau đó người dùng tự sửa/xoá trong app. Chỉ những từ mọi phòng ban hay nói. Priority thấp hơn thuật ngữ người dùng thêm (90) để nhường ngân sách prompt.",
+  "terms": [
+    { "term": "KPI", "tags": ["core"], "priority": 70 },
+    { "term": "deadline", "tags": ["core"], "priority": 68 },
+    { "term": "target", "tags": ["core"], "priority": 66 },
+    { "term": "budget", "tags": ["core"], "priority": 64 },
+    { "term": "feedback", "tags": ["core"], "priority": 62 },
+    { "term": "report", "tags": ["core"], "priority": 60 },
+    { "term": "review", "tags": ["core"], "priority": 60 },
+    { "term": "follow up", "tags": ["core"], "priority": 58 }
+  ]
+}
