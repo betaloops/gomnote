@@ -1,0 +1,55 @@
+name: Bug report
+description: Something works wrong (recording, transcript, summary, app)
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Security vulnerability: don't open an issue, see .github/SECURITY.md.
+        Don't attach audio or transcripts of real meetings unless everyone in them has agreed.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you expected, what you saw.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. npm run app
+        2. New recording …
+  - type: input
+    id: version
+    attributes:
+      label: Version / commit
+      placeholder: "git rev-parse --short HEAD"
+    validations:
+      required: true
+  - type: input
+    id: mac
+    attributes:
+      label: Machine and macOS
+      placeholder: "MacBook Air M1 16 GB, macOS 26.1"
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Recording (microphone / system audio)
+        - Transcript (whisper / Soniox)
+        - Speakers
+        - Summary (API / local)
+        - App UI
+        - CLI
+        - Other
+  - type: textarea
+    id: logs
+    attributes:
+      label: Log
+      description: "`pipeline.log` / `live.log` in the session folder (⋯ menu → View log). Remove sensitive content before pasting."
+      render: text

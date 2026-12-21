@@ -1,0 +1,91 @@
+/**
+ * Which LLM to use (llm.provider). Resolution never loads a model: the pipeline
+ * calls start() only after whisper is unloaded (RAM sequencing).
+ */
+import { modelGate } from "../models/ram.js";
+import fs from "node:fs";
+import path from "node:path";
+import type { Config } from "../../core/config.js";
+import { findModel } from "../models/registry.js";
+import { AnthropicProvider } from "./anthropic/anthropic.js";
+import { API_PROVIDER_IDS, API_PROVIDERS, apiModel, type ApiProviderId } from "./apis.js";
+import { LlamaLocalProvider } from "./llama-local/llama-local.js";
+import { chatModels, listModels, OpenAICompatProvider } from "./openai/openai.js";
+import Anthropic from "@anthropic-ai/sdk";
+import type { LLMProvider } from "../../core/llm.js";
+import { t as tr } from "../../core/i18n/index.js";
+
+export type LlmChoice =
+  | { kind: ApiProviderId; label: string }
+  | { kind: "local"; label: string; modelPath: string }
+  | { kind: "none"; reason: string };
+
+function localModelPath(cfg: Config): string {
+  const m = findModel(cfg.llm.local.model);
+  return m ? path.join(cfg.paths.modelsDir, m.file) : path.resolve(cfg.llm.local.model);
+}
+
+/** Why the local model cannot run (null = ready). */
+export function localMissing(cfg: Config): string | null {
+  if (!fs.existsSync(cfg.paths.llamaServer)) return tr("llama-server is not built (npm run setup:llama)");
+  if (!fs.existsSync(localModelPath(cfg)))
+    return tr("the model {model} is not downloaded (npm run cli -- models pull {model})", { model: cfg.llm.local.model });
+  return null;
+}
+
+/** Cheap, side-effect-free: used by the pipeline and by the app to show what will run. */
+export function resolveLlm(cfg: Config, env: NodeJS.ProcessEnv = process.env): LlmChoice {
+  const p = cfg.llm.provider;
+  // An explicit "anthropic" without a key still goes to the SDK (it has other credential sources).
+  if (p === "anthropic") return { kind: "anthropic", label: apiModel(cfg, "anthropic") };
+  if (p === "openai") {
+    // Not a throw: this runs after ASR, and the transcript must survive a missing key.
+    if (!env[API_PROVIDERS[p].env]) return { kind: "none", reason: tr("{env} is not set", { env: API_PROVIDERS[p].env }) };
+    return { kind: p, label: apiModel(cfg, p) };
+  }
+  if (p === "auto") {
+    const withKey = API_PROVIDER_IDS.find((id) => env[API_PROVIDERS[id].env]);
+    if (withKey) return { kind: withKey, label: apiModel(cfg, withKey) };
+  }
+  const missing = localMissing(cfg);
+  if (p === "local" && missing) throw new Error(tr("llm.provider=local but {reason}", { reason: missing }));
+  if (missing) return { kind: "none", reason: tr("no API key, and {reason}", { reason: missing }) };
+  return { kind: "local", label: `local:${cfg.llm.local.model}`, modelPath: localModelPath(cfg) };
+}
+
+/** One factory per API provider (apis.ts): adding a provider = an adapter, a row in API_PROVIDERS and one here. */
+const API_FACTORIES: Record<ApiProviderId, (cfg: Config, env: NodeJS.ProcessEnv) => LLMProvider> = {
+  anthropic: (cfg, env) => new AnthropicProvider(apiModel(cfg, "anthropic"), env[API_PROVIDERS.anthropic.env]),
+  openai: (cfg, env) => {
+    const c = cfg.llm.openai;
+    return new OpenAICompatProvider({
+      name: API_PROVIDERS.openai.name,
+      baseUrl: c.baseUrl,
+      model: c.model,
+      apiKey: env[API_PROVIDERS.openai.env] ?? "",
+      timeoutMs: c.timeoutMs,
+    });
+  },
+};
+
+export function createProvider(cfg: Config, choice: LlmChoice, env: NodeJS.ProcessEnv = process.env): LLMProvider | null {
+  if (choice.kind === "none") return null;
+  if (choice.kind !== "local") return API_FACTORIES[choice.kind](cfg, env);
+  const m = findModel(cfg.llm.local.model);
+  if (m && m.kind !== "llm") throw new Error(`${cfg.llm.local.model} is not an LLM model`);
+  const p = new LlamaLocalProvider(cfg.paths.llamaServer, choice.modelPath, choice.label, cfg.llm.local);
+  p.reserveRam = modelGate(cfg, "llm", cfg.llm.local.model, choice.modelPath);
+  // How the pipeline uses this model (provider.ts ProviderStages); API providers keep the defaults.
+  const l = cfg.llm.local;
+  p.stages = { refine: l.refine, ...(l.outline ? { outline: { effort: l.outlineEffort } } : {}) };
+  return p;
+}
+
+/** Models the provider offers for this key (GET /models; "Kiểm tra key" in the app). Chat models only for OpenAI. */
+export async function listApiModels(cfg: Config, p: ApiProviderId, key: string): Promise<string[]> {
+  if (p === "anthropic") {
+    const page = await new Anthropic({ apiKey: key, maxRetries: 0, timeout: 15_000 }).models.list({ limit: 100 });
+    return page.data.map((m) => m.id);
+  }
+  return chatModels(await listModels(cfg.llm.openai.baseUrl, key));
+}

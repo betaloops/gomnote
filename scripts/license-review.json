@@ -1,0 +1,17 @@
+{
+  "_doc": "Hand-reviewed results of scripts/licenses.mjs. Keys are name@version, so an upgrade forces a new review. 'flags' = regex hits that are false positives after reading the text; 'noFile' = packages shipping no license file, checked against the upstream file. Leave a package OUT of this file until its real license text has been read.",
+  "flags": {
+    "fast-sha256@1.3.0 LICENSE: non-commercial": "Unlicense (public domain dedication). The phrase is the grant 'for any purpose, commercial or non-commercial'. Production (via @anthropic-ai/sdk → standardwebhooks).",
+    "lightningcss@1.33.0 LICENSE: GPL family": "MPL-2.0; 'GNU' only appears in the MPL definition of 'Secondary License'. Dev only (vitest → vite), never shipped.",
+    "lightningcss-darwin-arm64@1.33.0 LICENSE: GPL family": "Same MPL-2.0 text as lightningcss. Dev only.",
+    "typescript@7.0.2 NOTICE.txt: GPL family": "Microsoft's standard NOTICE boilerplate (reverse-engineering clause for LGPL libraries). Apache-2.0 compiler. Dev only.",
+    "@typescript/typescript-darwin-arm64@7.0.2 NOTICE.txt: GPL family": "Same NOTICE as typescript. Dev only.",
+    "third_party/onnxruntime-1.31.1/ThirdPartyNotices.txt: non-commercial": "Only the grants 'for any purpose, commercial or non-commercial' of the Unlicense (G3log), SQLite (public domain) and CC0 sections. Read 2026-12-02.",
+    "third_party/onnxruntime-1.31.1/ThirdPartyNotices.txt: GPL family": "False positives, read 2026-12-02: the MPL-2.0 text (Eigen) defines 'Secondary License' as GNU GPL/LGPL/AGPL; Mbed TLS is 'Apache-2.0 OR GPL-2.0+' and ONNX Runtime states it uses it under Apache-2.0. No component of the notices is GPL/LGPL/AGPL-only."
+  },
+  "noFile": {
+    "standardwebhooks@1.3.0": "Upstream github.com/standard-webhooks/standard-webhooks libraries/LICENSE read 2026-11-26: plain MIT, Copyright (c) 2023 Svix. No added clauses. (Repo root LICENSE is Apache-2.0 and covers the spec, not the JS library.)",
+    "onnxruntime-common@1.31.1": "Upstream github.com/microsoft/onnxruntime returned 404 on 2026-12-02 (repo and API), so the text was read from Microsoft's PyPI release of the same version, onnxruntime-1.31.1-cp313-cp313-macosx_14_0_arm64.whl (sha256 e4ad067d…a11ee, matches PyPI): onnxruntime/LICENSE is plain MIT, Copyright (c) Microsoft Corporation, no added clauses. JS-only API package of the same repo (package.json: MIT, repository Microsoft/onnxruntime).",
+    "onnxruntime-node@1.31.1": "Upstream github.com/microsoft/onnxruntime returned 404 on 2026-12-02 (repo and API), so the text was read from Microsoft's PyPI release of the same version, onnxruntime-1.31.1-cp313-cp313-macosx_14_0_arm64.whl (sha256 e4ad067d…a11ee, matches PyPI): onnxruntime/LICENSE is plain MIT, Copyright (c) Microsoft Corporation, no added clauses. The package ships the native libonnxruntime dylib: the wheel's ThirdPartyNotices.txt was scanned too; the only GPL/non-commercial hits are false positives (MPL-2.0 'Secondary License' definition for Eigen, the 'commercial or non-commercial' grants of Unlicense/SQLite/CC0, and Mbed TLS used under Apache-2.0 of its Apache-2.0 OR GPL-2.0+ choice). No Commons Clause, BUSL, SSPL, Elastic or PolyForm."
+  }
+}

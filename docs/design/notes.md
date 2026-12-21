@@ -1,0 +1,93 @@
+# Meeting notes
+
+My notes, summary versions, transcript comparison, action items, playback, exporting recordings.
+
+Design notes: how this part works, why, and the measurements so far.
+"Not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
+
+## My notes
+
+**My notes**: `notes.md` in the session folder (not in session.json: that file belongs to the recorder while recording), written atomically,
+empty = delete the file, at most 200k characters (`writeMyNotes`, IPC `meetings:saveNotes`, does not emit `meetings` so the box being typed in is not redrawn).
+The renderer saves after 700ms without typing, and when leaving the box/changing page/closing the window. The box is not rebuilt when the recording state changes (`patchLive` only
+replaces `#liveTop` + the transcript card; when the whole view is rebuilt, `keepNotes` puts back the same old element) so the cursor/Vietnamese input method is not lost.
+After the meeting: a "My notes" tab next to "AI summary"; while processing, the box sits under the progress card.
+
+**Notes in the .md**: a `## Ghi chú của tôi` (My notes) section (verbatim) between the summary and `## Transcript`
+(`NoteMeta.myNotes`). Not stored in note.json: `notes.md` is the source, and the .md is re-rendered from note.json + notes.md when the notes
+are edited (`writeMyNotes` → `NoteRepo.rewriteMarkdown`), when ticking an action item / naming a speaker / switching version; notes edited while the notes are being created
+are rendered into the .md by the CLI at the end of the run. `parseNoteMarkdown` ends the summary part at this heading.
+
+**Notes in the summary prompt**: CLI `run --session` reads `notes.md` (`readUserNotes`; `--notes <file>`
+can replace it) → `summarize({ userNotes })` → a `<my_notes>` block (≤ 8000 characters, `notesBlock`) at the end of the user message, **only** in the
+write-up pass (the single API pass, pass 2 for local, the merge pass when split into parts; not in outline/per-part/missed topics), plus the `NOTES_RULE` rule in the
+system prompt. Without notes the prompt is **identical** to the measured version (`summarySystem(tags, false)`). Rules: a point in the notes that the transcript
+discusses must be in the write-up (timestamp from the transcript); an action item in the notes → "Action items"; names/numbers the user typed win over a transcript
+mishearing when it is clearly the same thing; a point only in the notes gets "(theo ghi chú)" (per my notes), no timestamp. The app saves the notes before stopping /
+creating / summarizing again. Notes are sent to the API together with the transcript (Settings says so).
+**Measured** (sample meeting built with TTS voices): Qwen3.5-9B local (outline, no thinking), a 2.5-minute meeting +
+3 lines of notes, one line only in the notes ("Báo sếp kế hoạch trước thứ 6", "tell the boss the plan before Friday"): that line was **lost 7/7 times** (4 times without thinking,
+2 times with thinking, 3 times with a rewritten `NOTES_RULE`); "chỉ ghi điều có trong transcript" (only write what is in the transcript) of `SUMMARY_HEAD`/`outlineMessage`
+won. With `NOTES_REMINDER` after `</my_notes>` (the last sentence the model reads, only when there are notes): **3/3** had
+"Tôi · Báo sếp kế hoạch trước thứ 6 (theo ghi chú)" in Action items, other action items unchanged. Not measured again on the gomnote-lab sample set yet.
+
+## Playback and exporting recordings
+
+Playing back a recording: a player bar at the bottom of the transcript card
+(play/pause, seek, speed 1–2×, space bar). The segment being played is highlighted and auto-scrolled (following pauses for 4s after the user scrolls
+manually); clicking a word = play from there; clicking a timestamp in the summary = seek the player there. Highlights the whole segment + **the word being spoken** (CSS Custom
+Highlight API, the segment's HTML is unchanged). Per-word times: `wt` in note.json = start time of each `/\S+/` token of the
+**final** text; `domain/output/word-times.ts` aligns the raw ASR words (DTW / Soniox tokens, kept per id before layer 3) with the text after layer
+3/4 by LCS on normalized words; a rewritten stretch ("cam pên" → "campaign") takes the time of the raw stretch it replaces. Parts split by speaker
+keep their own words. Notes without `wt` estimate by text length. The 17-minute
+sample file (small): 134/136 segments have `wt`; note.json 261 → 357 KB with `wt`. Files are served via the protocol `meeting-audio://local/<id>/<track>` (`electron/media.ts`,
+with Range: without 206 Chromium cannot seek and does not know the Ogg file's duration). One `<audio>` per track (me + them play
+together, the longest track leads, the other is pulled back when off by > 0.15 s); multi-part sessions are joined as in the pipeline
+(`<track>.joined.opus`, via a temp file); imported sessions play `source.*`. **Mandatory technical rule #2** (CLAUDE.md): while recording, main returns 423
+and the renderer closes the player; the player bar is locked with the reason.
+
+Exporting a recording: Export menu → save dialog (default Downloads, name = meeting title) → CLI
+`export-audio` in a child process (`adapters/audio/export.ts`): me + them decoded block by block at 16 kHz, summed (clipped, not divided), temp WAV
+→ `afconvert` AAC 48 kbps .m4a (opens in QuickTime; Ogg Opus does not). Imported meetings: the original file is copied as is. Written to a temp
+file next to the target, then renamed. Measured: 69-minute meeting → 12 s, 25 MB. A file joined from several parts (`<track>.joined.opus`) is always written via a temp file
+and reused if newer than every part (`sessionAudioFile`, adapters/recorder/join.ts), shared by the pipeline, the player and export.
+
+## Action items
+
+- `src/domain/output/todos.ts` ticks "Action items": clicking in the app → `- [x]` written to note.json and the .md. "Summarize again" keeps
+  the tick for action items with the same content (ignoring timestamp/punctuation/case); an action item that is reworded loses its tick and the note gets a warning
+  "kept k/n". The action item text cannot be edited/deleted (no notes editor).
+
+  Filter by person: chips "All" (default, reset when switching meeting) / each name / "Unassigned",
+  renderer only (`todoOwner`), nothing written to disk. Names = the meeting's speaker names, saved voices, "Tôi" (Me), or a capitalized word at the start of
+  an action item that the notes also capitalize mid-sentence ("Nam cho…" when there is "…với Nam"); no further guessing ("Kiểm tra…" looks like "Tùng kiểm…").
+  Settings → Profile: `profile.name` in `config.json`; the app shows this name instead of "Tôi" in action items (does not change the .md/note.json).
+
+## Note versions and comparison
+
+- Note versions: "Summarize again" with a different LLM model or summary template **keeps the old version**, both summary and
+  transcript (layer 4 and a re-transcription make the transcripts differ). note.json: `summaries[]` = one version per run
+  (`id`, `llmModel`, `createdAt`, `summary` | null, `title`, `segments`, `speakers`, `asrModel`, `warnings`, `layers`, `clips`)
+  + `activeSummary`; the root fields are **a copy of the version being viewed**, so code that only reads the root still works (`domain/output/markdown.ts`:
+  `summaryVersions`, `addSummaryVersion`, `selectSummaryVersion`, `updateShown`). One version per **(model, summary template)** pair (the same pair replaces it,
+  [summary-templates.md](summary-templates.md));
+  a run that produced no summary becomes a "no summary" version, kept only when it is the newest. Each version's voice samples are in
+  `<note>.voices/<id>/`; when a version is replaced, its voice samples are deleted.
+  App: a row of "Version" chips above the tabs when there are ≥ 2 versions; picking a version → note.json, .md and `autoTitle` follow it (the choice is saved). Ticking action items
+  and naming speakers only change the version being viewed (other versions are other runs; "Người mới N" (new person N) may be a different person).
+
+  **Summarize again / Recreate notes**. Summarize again does not re-transcribe the recording (slow).
+  The ⋯ menu has two items. "Summarize again" (IPC `meetings:resummarize`, queue mode `summary`, CLI `run --session --summary-only`,
+  `resummarizePipeline` in pipeline/runner.ts): the transcript **of the version being viewed** (`shownTranscript`) → LLM phase → FINISH; no ASR,
+  no speaker separation, no layer 3. Layer 4 runs only when that transcript has not been refined (`layers.refine` false, e.g. made when there was no
+  LLM). My notes, folder terms (prompt context) and the profile are read as they are now; the version's `terms` follow the source version. The result is a
+  new version like a full run (same model replaces it), copying transcript + speakers, `clips` = the source version's voice sample folder
+  (shared: a replaced version deletes voice samples only when no version still uses them). `wt` is rebuilt into raw words and realigned after layer 4.
+  No dataset is written. "Recreate notes" (IPC `meetings:process`, mode `fresh`, `--no-live`) re-transcribes everything and then runs the whole pipeline. The "No summary yet" card uses
+  "Summarize again". Measured: note with 46 segments, `--no-llm`, 0.3 s (LLM time not counted).
+
+  Transcript comparison: a "Compare" button in the transcript column (when ≥ 2 versions have their own transcript) →
+  `domain/output/diff.ts`: word diff (Myers O(ND), linear memory; 12k words with 30% different < 1 s), the whole meeting as 1 word sequence because ids and segment
+  boundaries differ between runs. The comparison ignores case and punctuation at word edges, and **does** distinguish Vietnamese diacritics.
+  Computed in main (`meetings:compare`), the renderer only highlights: yellow = the viewed version differs, a bar = only the other version has it, tooltip = what the other version says;
+  ↑/↓ jump between differences. While comparing, the doubtful-word underline is off. Measured: whisper small vs large-v3 on 90 s: 43 places / 22% of words.

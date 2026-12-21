@@ -1,0 +1,36 @@
+# Typecheck, lint, format, unit tests and the license gate on every pull request, or by hand (Actions → CI → Run workflow).
+# Not on push to main: run the same commands locally before pushing.
+# macOS arm64 runner: package.json pins os=darwin / cpu=arm64, and tests use afconvert.
+# No models, no whisper/llama build: the tests are pure logic (see CLAUDE.md "Commands").
+name: CI
+
+on:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    env:
+      # The Electron binary is not needed to typecheck or test.
+      ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run licenses

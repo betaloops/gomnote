@@ -1,0 +1,166 @@
+/**
+ * App UI (design/App_UI.html): home = sidebar + meeting list; a meeting = full window,
+ * notes on the left and the transcript card on the right; settings = its own pane.
+ *
+ * Entry module of the app window (ES modules, no bundler: app.html loads it with type="module").
+ * The views live in app/ (one module each); their shared state is one object, `S` (app/state.ts).
+ * This module wires them up in order: each module's DOM listeners (install…), then main's events, then
+ * the first render. All data comes from main through window.bridge. Markup is built with the `html`
+ * tag, which escapes every value that is not markup itself (app/html.ts).
+ */
+import { $, B, S, WAVE, installState, levels } from "./app/state.js";
+import { installUi, toast } from "./app/ui.js";
+import { renderFoot, renderMain, renderSidebar, tick } from "./app/shell.js";
+import { patchModelProgress } from "./app/ai-models.js";
+import { startNew } from "./app/home.js";
+import { cmpTargets, loadCompare, requestStop, stopPlaying } from "./app/meeting.js";
+import { closePlayer, ensurePlayer, master, playerDur, seekPlayer } from "./app/player.js";
+import { renderTx } from "./app/transcript.js";
+import { drawWave, speakingNow } from "./app/live.js";
+import { go, installActions, loadDetail, loadMeetings } from "./app/actions.js";
+import { installKeyDialog } from "./app/key-dialog.js";
+import { installOnboarding, openOnboard, renderOnboard } from "./app/onboarding.js";
+
+// Listeners and setup of each module, in the order the single script had them.
+installState();
+installUi();
+installActions();
+installKeyDialog();
+installOnboarding();
+
+// ───────────────────────── events from main ─────────────────────────
+
+B.on("state", (s) => {
+  const prev = S.st;
+  S.st = s;
+  const statusChanged =
+    prev?.recording?.id !== s.recording?.id || prev?.processing?.id !== s.processing?.id || prev?.queue.join() !== s.queue.join();
+  if (prev?.recording?.id !== s.recording?.id) {
+    if (s.recording) {
+      stopPlaying();
+      closePlayer();
+    }
+    S.liveSegs = [];
+    S.livePartials = {};
+    levels.fill(0);
+    if (s.recording)
+      void Promise.all([B.getLive(), B.getPartials()]).then(([x, p]) => {
+        S.liveSegs = x;
+        S.livePartials = p;
+        renderMain(true);
+      });
+  }
+  if (s.onboarding && !S.ob) openOnboard();
+  else if (!s.onboarding && S.ob) {
+    S.ob = null;
+    renderOnboard();
+  }
+  // termsPending: the count on the settings button, and Cài đặt → Thuật ngữ reloads its queue.
+  if (statusChanged || prev?.termsPending !== s.termsPending || JSON.stringify(prev?.folders) !== JSON.stringify(s.folders)) {
+    renderSidebar();
+    void loadDetail().then(() => renderMain());
+  } else {
+    renderFoot();
+    renderMain();
+  }
+});
+
+B.on("toast", (m) => toast(m, 0));
+
+// Model downloads: states re-render the settings view (its key), progress is patched in place.
+B.on("models", (m) => {
+  S.models = m;
+  if (S.route.view !== "settings") return;
+  renderMain();
+  patchModelProgress();
+});
+
+B.on("partial", (p) => {
+  if (p.text) S.livePartials[p.track] = { start: p.start, text: p.text };
+  else delete S.livePartials[p.track];
+  const el = $("#txBody");
+  if (!el || !S.st?.recording || S.route.view !== "meeting" || S.route.id !== S.st.recording.id) return;
+  const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 40;
+  renderTx();
+  if (atBottom) el.scrollTop = el.scrollHeight;
+});
+
+B.on("live", (segs) => {
+  S.liveSegs.push(...segs);
+  const el = $("#txBody");
+  if (!el || !S.st?.recording || S.route.view !== "meeting" || S.route.id !== S.st.recording.id) return;
+  const atBottom = el.scrollTop + el.clientHeight >= el.scrollHeight - 40;
+  renderTx();
+  if (atBottom) el.scrollTop = el.scrollHeight;
+});
+
+B.on("levels", (l) => {
+  levels.push(Math.max(l.me, l.them));
+  levels.splice(0, levels.length - WAVE);
+  drawWave();
+  $("#lvMe")?.classList.toggle("on", l.me > 0.35);
+  $("#lvThem")?.classList.toggle("on", l.them > 0.35);
+  if (Math.max(l.me, l.them) > 0.35 && !S.st?.recording?.paused) S.lastSpeechAt = Date.now();
+  $("#txList.listening")?.classList.toggle("speaking", speakingNow());
+});
+
+B.on("meetings", () => {
+  void loadMeetings()
+    .then(loadDetail)
+    .then(() => renderMain());
+});
+
+// Meetings can appear from outside the app (cli `import`, a CLI run): refresh on focus.
+window.addEventListener("focus", () => {
+  void loadMeetings()
+    .then(loadDetail)
+    .then(() => renderMain());
+});
+
+B.on("nav", (n) => {
+  // "Cuộc họp mới" (⌘N, tray): record right away, like the button.
+  if (n.view === "new") void startNew();
+  else if (n.view === "onboarding") openOnboard(n.step);
+  // Tray "Dừng và tạo ghi chú": save the notes being typed, then stop (requestStop).
+  else if (n.view === "stop") void requestStop();
+  else if (n.view === "terms") {
+    S.setPane = "terms";
+    void go({ view: "settings" });
+  } else if (n.view === "settings") {
+    if (n.pane === "prefs" || n.pane === "models" || n.pane === "terms" || n.pane === "templates" || n.pane === "profile")
+      S.setPane = n.pane;
+    void go({ view: "settings" });
+  } else if (n.view === "contacts") {
+    void go({ view: "contacts" });
+  } else if (n.view === "home") {
+    // Dev screenshot "folder:<id>": that folder's page.
+    S.folderSel = n.folder ?? null;
+    void go({ view: "home" });
+  } else
+    void go({ view: "meeting", id: n.id }, { tab: n.tab === "speakers" ? "speakers" : n.tab === "notes" ? "notes" : undefined }).then(
+      () => {
+        // Dev screenshot "<id>:compare": the transcript compared with the newest other version.
+        const t = n.tab === "compare" && S.detail ? cmpTargets(S.detail) : [];
+        if (S.detail && t.length) void loadCompare(S.detail.id, t[t.length - 1]!);
+        // Dev screenshot "<id>:play": the player moved to 40% of the meeting (no sound), paragraph marked.
+        const p = n.tab === "play" && S.detail ? ensurePlayer(S.detail) : null;
+        if (p) master(p).addEventListener("loadedmetadata", () => seekPlayer(p, playerDur(p) * 0.4), { once: true });
+        // Dev screenshot "<id>:steps": the steps and context panel open.
+        if (n.tab === "steps" && S.detail) {
+          S.runOpen = S.detail.id;
+          renderMain(true);
+        }
+      },
+    );
+});
+
+setInterval(tick, 1000);
+
+void (async () => {
+  S.st = await B.getState();
+  document.title = S.st.appName;
+  if (S.st.recording) [S.liveSegs, S.livePartials] = await Promise.all([B.getLive(), B.getPartials()]);
+  await loadMeetings();
+  await go(S.st.recording ? { view: "meeting", id: S.st.recording.id } : { view: "home" });
+  if (S.st.onboarding) openOnboard();
+})();

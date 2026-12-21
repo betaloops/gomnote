@@ -1,0 +1,231 @@
+/** Shared state of the app window (one object, `S`), the bridge, small DOM helpers, theme. */
+import type { Player } from "./player.js";
+
+export const B = window.bridge;
+
+export const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
+
+export type Route = { view: "home" } | { view: "contacts" } | { view: "settings" } | { view: "meeting"; id: string };
+
+export type Tab = "summary" | "notes" | "speakers";
+
+export type Theme = "system" | "light" | "dark";
+
+export type SetPane = "prefs" | "models" | "terms" | "templates" | "profile";
+
+export type Status = { kind: "ok" | "bad" | "busy"; text: string };
+
+/** Recent input levels for the waveform (max of both tracks). */
+export const WAVE = 30;
+
+export const levels: number[] = new Array(WAVE).fill(0);
+
+// Per-viewer conveniences only (theme, sidebar): localStorage may be missing.
+export const pref = {
+  get(k: string): string | null {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set(k: string, v: string): void {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
+export function applyTheme(): void {
+  if (S.theme === "system") delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = S.theme;
+}
+
+/** Everything the views share and change. One object, so every module reads and writes the same values. */
+export interface State {
+  st: AppState | null;
+  meetings: MeetingItem[];
+  route: Route;
+  /** Where "back" from settings goes. */
+  before: Route;
+  detail: MeetingDetail | null;
+  tab: Tab;
+  /** Meeting whose "steps and context" panel (after the notes are made) is open; null = all collapsed. */
+  runOpen: string | null;
+  query: string;
+  /** Home list: folder shown (null = every meeting, "" = "Chưa phân loại", else a folder id). */
+  folderSel: string | null;
+  /** Sidebar: the "new folder" name field is open. */
+  addingFolder: boolean;
+  /** "Ghi âm mới" pressed, waiting for main to open the mic (one start at a time). */
+  starting: boolean;
+  renderedKey: string;
+  /** Near-live transcript of the meeting being recorded. */
+  liveSegs: Seg[];
+  /** Real-time (Soniox): tentative text per track, shown dimmed after the final text. */
+  livePartials: Record<string, { start: number; text: string }>;
+  /** Transcript segment highlighted by the last timestamp click (its start, seconds). */
+  activeAt: number | null;
+  /** Transcript card search (null = closed). */
+  txQuery: string | null;
+
+  /** Settings view: loaded when opened; the key status line under the key field. */
+  settings: AiSettings | null;
+  /** Per cloud service: result of the last check of its key. */
+  keyStatus: Partial<Record<KeyOwner, Status>>;
+  /** Provider whose model is being typed by hand ("Nhập tên khác…"). */
+  customModel: ApiProviderId | null;
+  /** Result line of the last choice of the notes model. */
+  modelStatus: Status | null;
+  /** Model AI pane: the full list under a comparison is open. */
+  allModels: { asr: boolean; llm: boolean };
+  /** The API key dialog (key-dialog.ts), null = closed. `choice`: the model to switch to once the key works. */
+  keyDlg: { owner: KeyOwner; choice: string | null } | null;
+  setPane: SetPane;
+  /** Cài đặt → Model AI: pushed by main while downloads run. */
+  models: ModelsView | null;
+  /** Result line of the last delete / choose on the Models pane. */
+  modelsStatus: Status | null;
+  /** Cài đặt → meeting detection being turned on: waiting for macOS's Automation questions. */
+  webAsking: boolean;
+  /** Hồ sơ pane: result line under the name field. */
+  profileStatus: { kind: "ok" | "bad"; text: string } | null;
+  aboutStatus: { kind: "ok" | "bad"; text: string } | null;
+  /** "Việc cần làm" filter: owner key (todoOwner), "?" = no owner, "" = everyone. Reset per meeting. */
+  todoWho: string;
+  /** Owners of the shown action items (from the last markdown render), for the filter menu. */
+  todoOwners: { key: string; label: string; n: number }[];
+  /** Transcript compared with another version of the note (index `with`); diff null while loading. */
+  txCmp: { with: number; diff: TranscriptDiff | null; error?: string; at: number } | null;
+  /** Mục "Thuật ngữ": loaded when opened, replaced by each edit's result. */
+  terms: TermsView | null;
+  /** Mục "Thuật ngữ": the "Đã bỏ qua" list is open. */
+  termsIgnoredOpen: boolean;
+  /** Mục "Thuật ngữ": the search typed (filters the library in place). */
+  termsQuery: string;
+  /** Mục "Mẫu tóm tắt": the template being edited (null = the list), as it was when opened (JSON: anything to lose?), its
+   * structure version (sections added / removed: re-render; text typed is not), what stopped the last save (`at` = id of the
+   * field, "" = the whole form), "Discard your changes?" shown, and the extra instructions unfolded. */
+  tplEdit: TemplateDraft | null;
+  tplRev: number;
+  tplStatus: { text: string; at: string } | null;
+  tplBase: string;
+  tplLeaving: boolean;
+  tplMore: boolean;
+  /** Saved voices (name suggestions when naming a speaker; count in the sidebar). */
+  voices: VoiceItem[];
+  /** Danh bạ page: loaded when opened, replaced after each edit. */
+  contacts: ContactItem[] | null;
+  /** Danh bạ: the search typed. */
+  contactsQuery: string;
+  /** Speaker sample being played (never while recording: loopback would capture it). */
+  playing: { audio: HTMLAudioElement; url: string; key: string } | null;
+  theme: Theme;
+  sideHidden: boolean;
+  // ───────────────────────── my notes ─────────────────────────
+
+  /** "Ghi chú của tôi" of the meeting shown: the text typed (source of truth while open) and its save state. */
+  notes: { id: string; text: string; dirty: boolean; savedAt: number | null; failed: boolean } | null;
+  notesTimer: number;
+  player: Player | null;
+  /** Segment ids highlighted as being heard. */
+  heard: Set<string>;
+  /** Last time the user scrolled the transcript by hand: following the audio waits a few seconds after it. */
+  userScrollAt: number;
+  playerRaf: number;
+  timingFor: MeetingDetail | null;
+  segById: Map<string, Seg>;
+  /** What the word highlight shows now ("<seg>:<word index>…"), and the paragraphs it is drawn on. */
+  wordKey: string;
+  wordEls: HTMLElement[];
+  /** Someone spoke within the last 1.5s (either track). */
+  lastSpeechAt: number;
+  /** An audio export is running (one at a time). */
+  exporting: boolean;
+  /** Where the last click was: "play from here" starts at the word clicked. */
+  lastClick: { x: number; y: number } | null;
+  /** Shown when non-null. `info` = permissions (null while loading). */
+  ob: {
+    step: number;
+    info: OnboardingInfo | null;
+    /** A permission being asked / checked right now ("mic", "audio", "browsers"). */
+    asking: string | null;
+    /** Browser tab permission (optional), once asked in this onboarding. */
+    browsers: BrowserAccess[] | null;
+    /** The model downloads were started from here (Continue on the first step). */
+    dlStarted: boolean;
+  } | null;
+  /** Name typed on the last step, kept across re-renders. */
+  obName: string | undefined;
+}
+
+export const S: State = {
+  st: null,
+  meetings: [],
+  route: { view: "home" },
+  before: { view: "home" },
+  detail: null,
+  tab: "summary",
+  runOpen: null,
+  query: "",
+  folderSel: null,
+  addingFolder: false,
+  starting: false,
+  renderedKey: "",
+  liveSegs: [],
+  livePartials: {},
+  activeAt: null,
+  txQuery: null,
+  settings: null,
+  keyStatus: {},
+  customModel: null,
+  modelStatus: null,
+  allModels: { asr: false, llm: false },
+  keyDlg: null,
+  setPane: "prefs",
+  models: null,
+  modelsStatus: null,
+  webAsking: false,
+  profileStatus: null,
+  aboutStatus: null,
+  todoWho: "",
+  todoOwners: [],
+  txCmp: null,
+  terms: null,
+  termsIgnoredOpen: false,
+  termsQuery: "",
+  tplEdit: null,
+  tplRev: 0,
+  tplStatus: null,
+  tplBase: "",
+  tplLeaving: false,
+  tplMore: false,
+  voices: [],
+  contacts: null,
+  contactsQuery: "",
+  playing: null,
+  theme: (["light", "dark"].includes(pref.get("theme") ?? "") ? pref.get("theme") : "system") as Theme,
+  sideHidden: pref.get("sideHidden") === "1",
+  notes: null,
+  notesTimer: 0,
+  player: null,
+  heard: new Set<string>(),
+  userScrollAt: 0,
+  playerRaf: 0,
+  timingFor: null,
+  segById: new Map<string, Seg>(),
+  wordKey: "",
+  wordEls: [],
+  lastSpeechAt: 0,
+  exporting: false,
+  lastClick: null,
+  ob: null,
+  obName: undefined,
+};
+
+/** DOM listeners and setup of this module; app.ts calls it once, in order. */
+export function installState(): void {
+  applyTheme();
+}

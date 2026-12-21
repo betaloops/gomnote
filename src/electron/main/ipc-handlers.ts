@@ -1,0 +1,451 @@
+/**
+ * Handlers of every call of the IPC contract (../ipc/contract.ts). App window only unless said otherwise;
+ * arguments are validated (../ipc/main.ts) before a handler runs, and its result is type-checked against the
+ * renderer's view. Handlers stay thin: they ask the user (dialogs), open Finder/the Trash, and call the use cases
+ * in src/app/.
+ */
+import fs from "node:fs";
+import path from "node:path";
+import {
+  app,
+  clipboard,
+  dialog,
+  ipcMain,
+  shell,
+  systemPreferences,
+  type BrowserWindow,
+  type IpcMainEvent,
+  type IpcMainInvokeEvent,
+} from "electron";
+import type { Config } from "../../core/config.js";
+import { dictOf, isLangPref, lang, t } from "../../core/i18n/index.js";
+import { isPromptAction } from "../../domain/meeting-detect/prompt.js";
+import type { RecorderMessage } from "../../core/recorder.js";
+import { SessionRepo } from "../../adapters/storage/sessions.js";
+import { createFolder, isFolderId, renameFolder } from "../../domain/folders/folders.js";
+import { REC_CHANNEL, type IpcMethod } from "../ipc/contract.js";
+import { handleIpc, installContractChannel, type Handler } from "../ipc/main.js";
+import { isMeetingId, meetingDir } from "../../app/meetings.js";
+import type { MeetingService } from "../../app/meeting-service.js";
+import {
+  normalizeProfileAbout,
+  normalizeProfileName,
+  writeMeetingDetect,
+  writeProfileAbout,
+  writeProfileName,
+  writeUiLanguage,
+} from "../../app/settings.js";
+import type { AiSettingsService } from "../../app/ai-settings.js";
+import type { ModelManager } from "../../app/models.js";
+import type { MeetingDetectController } from "../../app/meeting-detect.js";
+import type { FolderService } from "../../app/folders.js";
+import type { TemplateService } from "../../app/templates.js";
+import { builtInTemplate } from "../../domain/prompts/templates.js";
+import type { TermService } from "../../app/terms.js";
+import type { LiveTermSuggester } from "../../app/live-terms.js";
+import type { LiveContextGuesser } from "../../app/live-context.js";
+import type { LiveWorker } from "../../app/live.js";
+import type { PrefsFile } from "../../app/prefs.js";
+import type { ProcessingQueue } from "../../app/queue.js";
+import type { RecordingController } from "../../app/recording.js";
+import type { Store } from "../../app/store.js";
+import type { UpdateService } from "../../app/update.js";
+import type { Send } from "./windows.js";
+
+export interface IpcContext {
+  cfg: Config;
+  configFile: string;
+  store: Store;
+  root: () => string;
+  ai: AiSettingsService;
+  models: ModelManager;
+  recording: RecordingController;
+  live: LiveWorker;
+  queue: ProcessingQueue;
+  detect: MeetingDetectController;
+  folders: FolderService;
+  templates: TemplateService;
+  terms: TermService;
+  liveTerms: LiveTermSuggester;
+  liveContext: Pick<LiveContextGuesser, "choose">;
+  meetings: MeetingService;
+  prefs: PrefsFile;
+  update: UpdateService;
+  /** The windows calls may come from (null = not open). */
+  windows: { app: () => BrowserWindow | null; capture: () => BrowserWindow | null; prompt: () => BrowserWindow | null };
+  /** The meeting-detection popup measured the bar it drew: fit its window to it. */
+  promptSized: (width: number, height: number) => void;
+  send: Send;
+  meetingsChanged: () => void;
+  /** Language setting saved (config + state): apply it; menus and windows follow if the language in use changed. */
+  languageChanged: () => void;
+  onboarding: {
+    probeSystemAudio: () => Promise<"granted" | "denied" | "unknown">;
+    systemAudio: () => "granted" | "denied" | "unknown";
+  };
+  audioMock: boolean;
+  isolated: boolean;
+  log: (m: string) => void;
+}
+
+export function installIpc(c: IpcContext): void {
+  const { cfg, store } = c;
+  const state = store.state;
+  const root = c.root;
+  const sender = (w: () => BrowserWindow | null) => (e: IpcMainEvent | IpcMainInvokeEvent) => {
+    const win = w();
+    return !!win && e.sender.id === win.webContents.id;
+  };
+  const fromUi = sender(c.windows.app);
+  const fromCapture = sender(c.windows.capture);
+  const fromPrompt = sender(c.windows.prompt);
+  const handle = <K extends IpcMethod>(method: K, fn: Handler<K>) => handleIpc(method, fromUi, fn);
+  const win = () => c.windows.app()!;
+  const meeting = (id: unknown) => {
+    if (!isMeetingId(id)) throw new Error("bad id");
+    return id;
+  };
+  const recordingId = () => state.recording?.id;
+
+  installContractChannel();
+  ipcMain.on(REC_CHANNEL, (e, msg: RecorderMessage, pcm?: Float32Array) => {
+    if (fromCapture(e)) c.recording.onMessage(msg, pcm);
+  });
+
+  // Preload, synchronously at window start: the UI language and its dictionary.
+  ipcMain.on("i18n:get", (e) => {
+    e.returnValue = { lang: lang(), dict: dictOf(lang()) };
+  });
+
+  // ── state, settings ──
+  handle("setLanguage", (l) => {
+    if (!isLangPref(l)) throw new Error("bad language");
+    writeUiLanguage(c.configFile, l);
+    cfg.ui.language = l;
+    state.language = l;
+    c.languageChanged();
+  });
+  handle("getLive", () => (state.recording ? c.live.segments : []));
+  handle("getPartials", () => (state.recording ? c.live.partials : {}));
+  handle("getState", () => {
+    state.llm = c.ai.llmInfo(); // the model may have been installed since start
+    return state;
+  });
+  handle("getSettings", () => c.ai.settings());
+  handle("setProvider", (p) => c.ai.setProvider(p));
+  handle("setKey", (p, raw) => c.ai.setKey(p, raw));
+  handle("setModel", (p, raw) => c.ai.setModel(p, raw));
+  handle("connectKey", (p, raw) => c.ai.connectKey(p, raw));
+  handle("testKey", (p) => c.ai.testKey(p));
+  handle("setAsrEngine", (e) => c.ai.setAsrEngine(e));
+  handle("setMeetingLanguage", (l) => c.ai.setMeetingLanguage(l));
+  handle("setSonioxKey", (raw) => c.ai.setSonioxKey(raw));
+  handle("testSonioxKey", () => c.ai.testSonioxKey());
+
+  // ── models ──
+  handle("listModels", () => c.models.list());
+  handle("downloadModel", (id) => c.models.download(id));
+  handle("cancelDownload", (id) => c.models.cancel(id));
+  handle("deleteModel", (id) => c.models.remove(id));
+  // Dev runs (screenshots…) never start the real multi-GB download.
+  handle("ensureModels", () => (c.isolated ? c.models.list() : c.models.ensure()));
+  handle("selectModel", (kind, id) => ({ ...c.models.select(kind, id), settings: c.ai.settings() }));
+  handle("revealModels", async () => {
+    fs.mkdirSync(cfg.paths.modelsDir, { recursive: true });
+    await shell.openPath(cfg.paths.modelsDir);
+  });
+  handle("setProfileName", (raw) => {
+    try {
+      const name = normalizeProfileName(raw);
+      writeProfileName(c.configFile, name);
+      cfg.profile.name = name;
+      state.profileName = name;
+    } catch (e) {
+      return { ok: false, error: (e as Error).message, name: cfg.profile.name };
+    }
+    store.changed();
+    return { ok: true, name: cfg.profile.name };
+  });
+  handle("setProfileAbout", (raw) => {
+    try {
+      const about = normalizeProfileAbout(raw);
+      writeProfileAbout(c.configFile, about);
+      cfg.profile.about = about;
+      state.profileAbout = about;
+    } catch (e) {
+      return { ok: false, error: (e as Error).message, about: cfg.profile.about };
+    }
+    store.changed();
+    return { ok: true, about: cfg.profile.about };
+  });
+
+  // ── meeting detection ──
+  handleIpc("promptAnswer", fromPrompt, (a) => {
+    if (!isPromptAction(a)) throw new Error("bad action");
+    c.detect.answer(a);
+  });
+  handleIpc("promptSize", fromPrompt, (w, h) => c.promptSized(w, h));
+  handle("setMeetingDetect", async (on) => {
+    const enabled = on === true;
+    writeMeetingDetect(c.configFile, enabled);
+    cfg.meetingDetect.enabled = enabled;
+    await c.detect.setEnabled(enabled);
+    return state.meetingDetect;
+  });
+
+  // ── onboarding (../../app/onboarding.ts): what is missing, the permissions, the privacy panes, done ──
+  handle("onboardingInfo", () => ({
+    mic: c.audioMock ? "granted" : systemPreferences.getMediaAccessStatus("microphone"),
+    audio: c.audioMock ? "granted" : c.onboarding.systemAudio(),
+    // Meetings exist = recorded before = macOS has asked already.
+    audioAsked: !!c.prefs.read().systemAudioAsked || new SessionRepo(root()).list().length > 0,
+    modelBytes: c.models.pendingBytes(),
+  }));
+  handle("probeSystemAudio", () => c.onboarding.probeSystemAudio());
+  handle("askBrowsers", () => c.detect.browserAccess());
+  handle("askMic", async () => {
+    // Dev runs never trigger the macOS question (it would be attributed to whatever launched them).
+    if (!c.isolated && systemPreferences.getMediaAccessStatus("microphone") === "not-determined") {
+      const ok = await systemPreferences.askForMediaAccess("microphone");
+      c.log(`microphone access (onboarding): ${ok ? "granted" : "denied"}`);
+    }
+    return systemPreferences.getMediaAccessStatus("microphone");
+  });
+  handle("openPrivacy", (pane) => {
+    const anchor =
+      pane === "mic"
+        ? "Privacy_Microphone"
+        : pane === "audio"
+          ? "Privacy_ScreenCapture"
+          : pane === "automation"
+            ? "Privacy_Automation"
+            : null;
+    if (!anchor) throw new Error("bad pane");
+    return shell.openExternal(`x-apple.systempreferences:com.apple.preference.security?${anchor}`);
+  });
+  // The link main got from latest.json (https only, domain/update/release.ts), never one from the renderer.
+  handle("openUpdate", async () => {
+    const r = c.update.available;
+    if (r) await shell.openExternal(r.url);
+  });
+  handle("dismissUpdate", () => c.update.dismiss());
+  handle("finishOnboarding", () => {
+    c.prefs.write({ onboarding: "done" });
+    state.onboarding = false;
+    store.changed();
+    if (!c.isolated) c.models.ensure(); // skipped before the step that starts them: start now
+  });
+
+  // ── recording ──
+  handle("start", (o) => c.recording.start({ title: String(o?.title ?? ""), folder: isFolderId(o?.folder) ? o.folder : undefined }));
+  handle("stop", () => c.recording.stop());
+  handle("pause", () => c.recording.togglePause());
+
+  // ── meetings (../../app/meeting-service.ts; here: the questions asked first, Finder, Trash) ──
+  const ms = c.meetings;
+  handle("listMeetings", () => ms.list());
+  handle("getMeeting", (id) => ms.get(meeting(id)));
+  /**
+   * Ask before making a note's notes again. "summary" ("Tóm tắt lại"): only the summary, from the transcript it has;
+   * "fresh" ("Tạo lại ghi chú"): the whole ASR + summary. The first notes of a meeting ask nothing.
+   */
+  /**
+   * `template`: picked with "Tóm tắt lại" / "Tạo lại ghi chú" (unset = the meeting's now); it becomes the meeting's own
+   * only once the user confirms.
+   */
+  const rerun = async (id: unknown, mode: "fresh" | "summary", template?: string): Promise<boolean> => {
+    const m = meeting(id);
+    if (recordingId() === m) return false;
+    const useTemplate = () => !template || ms.setTemplate(m, template).ok;
+    const plan = ms.reprocessPlan(m, template);
+    if (!plan) return mode === "fresh" && useTemplate() && ms.reprocess(m);
+    const { model } = plan;
+    if (mode === "summary" && !model) {
+      await dialog.showMessageBox(win(), {
+        type: "info",
+        message: t("No language model to summarize with"),
+        detail: t("{reason}. Set one up in AI model settings, then summarize again.", { reason: plan.reason }),
+      });
+      return false;
+    }
+    const modelText = model?.startsWith("local:") ? t("{model} (on-device)", { model: model.slice(6) }) : model;
+    const detail = [
+      mode === "summary"
+        ? t("Summarizes the transcript the notes already have, without transcribing the recording again.")
+        : t("Transcribes the whole recording again, then summarizes it again; this can take a few minutes."),
+      !model
+        ? t("No language model ({reason}): only the transcript is recreated, without a summary.", { reason: plan.reason })
+        : plan.replaces
+          ? t(
+              "The current {model} summary with this template will be replaced by a new one (ticks on identical “Action items” are kept). Versions from other models or templates are kept.",
+              { model: modelText! },
+            )
+          : t("Summarize with {model}. Earlier versions are kept so you can switch back.", { model: modelText! }),
+      t("Template: {name}", { name: state.templates.find((x) => x.id === plan.template)?.name ?? plan.template }),
+    ].join("\n\n");
+    const { response } = await dialog.showMessageBox(win(), {
+      type: "question",
+      message:
+        mode === "summary"
+          ? t("Summarize “{title}” again?", { title: plan.title })
+          : t("Recreate the notes of “{title}”?", { title: plan.title }),
+      detail,
+      buttons: [mode === "summary" ? t("Summarize again") : t("Recreate notes"), t("Cancel")],
+      defaultId: 0,
+      cancelId: 1,
+    });
+    return response === 0 && useTemplate() && ms.reprocess(m, mode);
+  };
+  handle("process", (id, template) => rerun(id, "fresh", template));
+  handle("resummarize", (id, template) => rerun(id, "summary", template));
+  handle("rename", (id, title) => {
+    ms.rename(meeting(id), String(title ?? ""));
+    return true;
+  });
+  // "Ghi chú của tôi": typed by the user, saved as they type (debounced in the renderer).
+  handle("saveNotes", (id, text) => {
+    ms.saveMyNotes(meeting(id), String(text ?? ""));
+    if (state.recording?.id === id) c.liveTerms.update(); // a term typed in the notes is offered at once
+    return true;
+  });
+  // The context guessed from the first minutes: the user picks another one, or none.
+  handle("chooseAbout", (id, i) => (state.recording?.id === id ? c.liveContext.choose(i) : { ok: false, error: "not recording" }));
+  handle("trash", async (id) => {
+    const m = meeting(id);
+    if (!ms.canTrash(m)) return false;
+    const title = ms.get(m)?.title ?? m;
+    const { response } = await dialog.showMessageBox(win(), {
+      type: "warning",
+      message: t("Move “{title}” to the Trash?", { title }),
+      detail: t("This meeting's recording and notes will be moved to the macOS Trash. You can restore them from there."),
+      buttons: [t("Move to Trash"), t("Cancel")],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (response !== 0) return false;
+    for (const f of ms.files(m)) await shell.trashItem(f);
+    ms.trashed(m);
+    return true;
+  });
+  handle("openNote", (id) => {
+    const n = ms.get(meeting(id))?.notePath;
+    return n ? shell.openPath(n) : "";
+  });
+  handle("reveal", (id) => {
+    const d = ms.get(meeting(id));
+    shell.showItemInFolder(d?.notePath ?? path.join(meetingDir(root(), meeting(id)), "session.json"));
+  });
+  handle("openLog", (id) => shell.openPath(path.join(meetingDir(root(), meeting(id)), "pipeline.log")));
+  handle("nameSpeaker", (id, speakerId, name) => ms.nameSpeaker(meeting(id), String(speakerId), String(name ?? "")));
+  handle("setTodo", (id, index, done) => ms.setTodo(meeting(id), Number(index), done === true));
+  handle("selectSummary", (id, index) => ms.selectSummary(meeting(id), Number(index)));
+  handle("compare", (id, other) => ms.compare(meeting(id), Number(other)));
+  handle("speakerClip", (id, speakerId) => ms.speakerClip(meeting(id), String(speakerId)));
+  handle("exportAudio", async (id) => {
+    const p = ms.exportPlan(meeting(id));
+    if (!p.ok) return p;
+    const { plan } = p;
+    const r = await dialog.showSaveDialog(win(), {
+      title: t("Export recording"),
+      defaultPath: path.join(app.getPath("downloads"), `${plan.name}.${plan.ext}`),
+      filters: [{ name: plan.imported ? t("Audio") : t("AAC audio (.m4a)"), extensions: [plan.ext] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    c.send("toast", t("Exporting the recording…"));
+    return ms.exportAudio(plan, r.filePath);
+  });
+
+  // ── folders (teams / departments) ──
+  handle("createFolder", (name) => {
+    const r = c.folders.edit((list) => createFolder(list, String(name ?? "")));
+    return r.ok ? { ok: true, folder: r.value } : r;
+  });
+  handle("renameFolder", (id, name) => {
+    if (!isFolderId(id)) throw new Error("bad folder id");
+    const r = c.folders.edit((list) => renameFolder(list, id, String(name ?? "")));
+    return r.ok ? { ok: true } : r;
+  });
+  handle("deleteFolder", async (id) => {
+    if (!isFolderId(id)) throw new Error("bad folder id");
+    const f = c.folders.list.find((x) => x.id === id);
+    if (!f) return false;
+    const n = ms.inFolder(id);
+    const { response } = await dialog.showMessageBox(win(), {
+      type: "warning",
+      message: t("Delete the folder “{name}”?", { name: f.name }),
+      detail: n ? t("The {n} meetings in this folder move to “Unfiled”. No meeting is deleted.", { n }) : t("The folder is empty."),
+      buttons: [t("Delete folder"), t("Cancel")],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (response !== 0) return false;
+    return ms.deleteFolder(id);
+  });
+  handle("setFolder", (id, folder) => {
+    if (folder !== null && !isFolderId(folder)) return { ok: false, error: t("Folder not found (just deleted?).") };
+    const r = ms.setFolder(meeting(id), folder);
+    if (state.recording?.id === id) c.liveTerms.update(); // the folder name is a hint for the context guess
+    return r;
+  });
+
+  handle("setTemplate", (id, template) => ms.setTemplate(meeting(id), template));
+  handle("dismissTemplateSuggest", (id) => ms.dismissTemplateSuggest(meeting(id)));
+  handle("setFolderTemplate", (id, template) => {
+    if (!isFolderId(id)) throw new Error("bad folder id");
+    return ms.setFolderTemplate(id, template);
+  });
+
+  // ── the user's own summary templates ──
+  handle("getTemplate", (id, copy) => c.templates.draft(id, !!copy));
+  handle("saveTemplate", (draft) => {
+    const r = c.templates.save(draft, draft.id);
+    if (r.ok) c.meetingsChanged(); // template names in the meeting views
+    return r;
+  });
+  handle("deleteTemplate", async (id) => {
+    const tpl = c.templates.own.find((x) => x.id === id);
+    if (!tpl) return false;
+    const builtIn = !!builtInTemplate(id);
+    const { response } = await dialog.showMessageBox(win(), {
+      type: "warning",
+      message: builtIn
+        ? t("Restore the template “{name}” as the app made it?", { name: tpl.name })
+        : t("Delete the template “{name}”?", { name: tpl.name }),
+      detail: builtIn
+        ? t("Your changes to it are removed. Folders and meetings that use it keep it. Notes already made are kept.")
+        : t("Folders and meetings that use it go back to their default template. Notes already made are kept."),
+      buttons: [builtIn ? t("Restore") : t("Delete template"), t("Cancel")],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (response !== 0) return false;
+    const r = c.templates.delete(id);
+    if (!r.ok) {
+      void dialog.showMessageBox(win(), { type: "error", message: r.error });
+      return false;
+    }
+    c.meetingsChanged();
+    return true;
+  });
+
+  // ── voices ──
+  handle("listVoices", () => ms.listVoices());
+  handle("deleteVoice", (vid) => ms.deleteVoice(String(vid)));
+  handle("listContacts", () => ms.listContacts());
+  handle("contactClip", (vid) => ms.contactClip(vid));
+  handle("editContact", (vid, patch) => ms.editContact(String(vid), patch));
+  handle("copy", (text) => clipboard.writeText(String(text ?? "")));
+
+  // ── terms (mục "Thuật ngữ") ──
+  handle("getTerms", () => c.terms.view());
+  handle("addTerm", (term) => c.terms.addTerm(term));
+  handle("removeTerm", (term) => c.terms.removeTerm(term));
+  handle("acceptTerm", (key, term) => c.terms.accept(key, term));
+  handle("dismissTerm", (key, term) => c.terms.dismiss(key, term));
+  handle("confirmTermVariant", (key, term, like) => c.terms.confirmVariant(key, term, like));
+  handle("unignoreTerm", (term) => c.terms.unignore(term));
+  handle("useLiveTerm", (key) => c.liveTerms.use(key));
+  handle("dismissLiveTerm", (key) => c.liveTerms.dismiss(key));
+  handle("rejectLiveTerm", (key) => c.liveTerms.reject(key));
+  handle("laterLiveTerm", (key) => c.liveTerms.later(key));
+}

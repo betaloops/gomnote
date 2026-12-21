@@ -1,0 +1,69 @@
+# Changelog
+
+Notable changes to Gomnote. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release may change data formats (always with a migration).
+
+## [0.1.0] — 2026-12-20
+
+First release (pre-alpha, runs from source; no signed installer published yet).
+
+### Features
+- Desktop app (Electron): records 2 tracks `me` / `them` (mic + system audio, `desktopCapturer`), meeting list by folder,
+  AI notes + "My notes", transcript with playback, recording export (.m4a), English / Vietnamese UI, onboarding.
+- On-device speech recognition: whisper.cpp large-v3 + Metal, 25–30 s chunks cut by Silero VAD.
+  The meeting language is set, not detected: Vietnamese with English mixed in (default) or English. Each meeting keeps its language.
+  Cloud options: Soniox (async and real-time), OpenAI-compatible API.
+- Transcript during the meeting: near-live (40–60 s delay) with a latency safety valve; real-time with Soniox.
+- Four language layers for Vietnamese mixed with English terms: whisper prompt sentence, transcription fix table, LLM refine.
+- Topic-based summary + "Action items" as a checklist: Anthropic, OpenAI or local (llama.cpp + Qwen3.5-9B).
+  One note version per model; compare transcripts between versions.
+- Summary templates by meeting type: General, Daily stand-up, Weekly team meeting, 1:1, Review / feedback, Brainstorm,
+  Client meeting, Job interview, User interview. Pick per meeting or set as a folder default;
+  "Summarize again" with another template keeps the old version (one version per model + template). CLI: `--template` for `run`, `summarize`, `prompt`.
+  - Custom templates: Settings → Summary templates. Name, description, sections (heading, description, repeated section with one per person), own rules.
+    Can be duplicated from a built-in template. Stored in `templates.json`; CLI uses `--templates <file>`.
+  - Template suggestion, never applied on its own: from a recurring schedule (same weekday and time as an earlier meeting with a chosen template, or a stand-up at the same time every day), or
+    from the context guess at minute 4 (when an API is available).
+- "Summarize again" only reruns the summary from the existing transcript (no re-transcription, a few seconds to a few minutes);
+  "Recreate notes" re-transcribes the whole recording. CLI: `run --session <dir> --summary-only`.
+- Speaker separation by voice (CAM++): name a voice once, later meetings recognize it; provisional names by voice during recording.
+- Meeting detection (Teams, Zoom, Google Meet) by the app holding the mic: the popup only asks, never records on its own.
+- "Terms" section in Settings (the number of terms awaiting review shows on the Settings button): term library sorted A→Z (no groups), search and add boxes, a review queue of terms suggested from
+  meetings (they enter the library only when the user clicks "Add"), and an ignored list. Post-meeting term suggestions are on by default
+  (`llm.termHints`): only terms said ≥ 2 times; a suggestion close to an existing term asks "Is this “…”, misheard?", and on yes the misheard text
+  becomes a variant in the user's transcription fix table.
+- Term suggestions during recording (no LLM): new meetings start with no terms; library terms heard with certainty go straight into the whisper
+  prompt sentence, doubtful ones ask "Yes" / "No" (text that sounds close to a library term); new proper names/abbreviations only go to the queue
+  after the meeting. Terms ≤ 4 characters are not added during recording (lab measurements showed they make whisper repeat errors). After the meeting, the transcription fix table
+  also uses every library term said ≥ 2 times (`live.termHints`).
+- After the meeting, the opening part (before a context exists, up to 15 minutes) is re-transcribed with a context-aware prompt sentence.
+- Filter that drops segments where whisper copies the prompt sentence as speech, and the sentence "hãy đăng kí cho kênh …" ("subscribe to the channel …").
+- While notes are being created, the left column lists the steps (load model, transcribe each track, separate speakers, fix terms, refine,
+  summarize, save) with ✓ and each step's time, plus the guessed meeting context. When done it collapses to one line; click to see it again.
+- Automatic context guess during recording: at minutes 4, 6, 9, 12 and 15, until you pick one, an LLM pass (API) guesses what the meeting is about from
+  the transcript and your notes, and adds it to the whisper prompt sentence. The LLM returns JSON: 1–3 contexts with scores and the terms heard; the top-scoring one is used right away, and the user can pick
+  another or "None of these". No context input box. CLI: `run --about`, `prompt --about`.
+- CLI `live-context`: guesses the meeting context from the first few minutes (terms heard + 1 LLM pass) and prints the whisper prompt sentence
+  and each option (for the benchmark repo).
+- CLI `live-terms`: simulates term suggestions during recording on a transcript (for the benchmark repo).
+- Settings → AI models: choose the meeting language, compare the three best suited speech models side by side, with the full list below; the same
+  layout for proofreading and summary. Cost estimate per hour of meeting for the cloud models, from the providers' list prices.
+- API keys: all services and their state in one list. Choosing a cloud model without a key asks for it, and the current model stays until the key works.
+- Dataset (audio + transcript per layer, on the device only) **off by default**; enable with `--dataset` or `dataset.enabled` in config.
+- CLI: `run`, `import`, `record --mock`, `join`, `export-audio`, `models pull`, `prompt`, `config`, `summarize` (summary only from an existing transcript; `--trace` adds the prompt and output of each LLM call).
+- Notes are a markdown file (+ `.note.json`), in `notes/` in the app home by default; models in `models/` beside it.
+- The summary returns schema-checked JSON (title, action items, content sections); markdown is generated by code, rules are checked in code
+  (timestamps, assignees, duplicate items). `summarize` also prints `note` (structured data).
+- Update notice: the app reads `https://gomnote.app/latest.json` at launch and daily, shows a bar on the home page + a line in the tray menu
+  (clicking "Download" opens the download page; × = later, that version is not announced again). Never downloads or installs on its own. Off: `update.check: false`.
+
+### Infrastructure
+- `npm run release` builds a `.dmg` (signed + notarized with an Apple Developer account). An installed app keeps models and notes in
+  `~/Library/Application Support/gomnote`. whisper-server, llama-server and mic-watch run on macOS 14 or later, without Homebrew libraries.
+- Each meeting has a permanent unique id (`uid` in `session.json`), and the path to its notes is stored relative to the recording folder, so data can be
+  moved to another machine.
+- Source split into layers `core` ← `domain` ← `adapters` ← `pipeline` ← `app` ← `electron` / `cli`, with a test enforcing the dependency rules.
+- Every data file is read through zod, with `version` + migration; a corrupt file is never overwritten.
+- CI: typecheck (tests included), lint (no warnings), format (Biome), test, license check (blocks GPL/LGPL/AGPL and Commons Clause); CLA for PRs.
+- License check by a dedicated script (`scripts/licenses.mjs`); `LICENSES.txt` holds the full license text of each production package.
+- Adapter tests (Anthropic, local LLM, OpenAI-compatible ASR) against fake HTTP servers.

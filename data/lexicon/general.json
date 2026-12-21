@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "_comment": "Bộ biến thể phiên âm chung (tầng 3): thuật ngữ tiếng Anh nói ở nhiều ngành. Mọi file trong data/lexicon/ đều được nạp; một mục chỉ có tác dụng khi thuật ngữ đó có trong glossary của người dùng hoặc của buổi họp. Biến thể là cách whisper (language=vi) hay viết thuật ngữ tiếng Anh. So khớp bỏ dấu, fuzzy trừ khi exact=true.",
+  "entries": [
+    { "term": "ROI", "variants": ["rô ai", "a ô ai"], "exact": true },
+    { "term": "KPI", "variants": ["ka pê i", "kê pi ai", "cây pi ai", "kây pi ai"], "exact": true },
+    { "term": "budget", "variants": ["bát dét", "bắt dét", "bớt dét", "bá dét"] },
+    { "term": "A/B test", "variants": ["ây bi tét", "a bê tét", "ê bi tét", "ây bi test"] },
+    { "term": "deadline", "variants": ["đét lai", "đẹt lai", "đét lain", "dead lai", "đec lại", "đét lại"] },
+    { "term": "brief", "variants": ["bờ ríp", "bríp", "bờ rí"], "exact": true },
+    { "term": "insight", "variants": ["in sai", "in sait", "in xai"], "exact": true },
+    { "term": "TikTok", "variants": ["tích tốc", "tíc tóc", "tích tóc", "tik tok"] },
+    { "term": "target", "variants": ["ta ghét", "tát gét", "ta gét", "tạc gét"] },
+    { "term": "booking", "variants": ["bú king", "búc kinh", "bút kinh", "búc king"] },
+    { "term": "content", "variants": ["con ten", "côn tần", "con tần", "con tênh"] },
+    { "term": "scale", "variants": ["sờ kêu", "sì kên", "x kên", "sờ kên"], "exact": true },
+    { "term": "pause", "variants": ["pót", "pốt"], "exact": true }
+  ]
+}

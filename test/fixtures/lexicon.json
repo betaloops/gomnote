@@ -1,0 +1,24 @@
+{
+  "version": 1,
+  "_comment": "Lexicon cho test (tầng 3): dữ liệu mẫu trung tính, không phụ thuộc các bộ trong data/lexicon/ đi kèm app.",
+  "entries": [
+    { "term": "ROI", "variants": ["rô ai", "a ô ai"], "exact": true },
+    { "term": "KPI", "variants": ["ka pê i", "kê pi ai", "cây pi ai"], "exact": true },
+    { "term": "deadline", "variants": ["đét lai", "đẹt lai", "đét lain", "dead lai", "đec lại", "đét lại"] },
+    { "term": "budget", "variants": ["bát dét", "bắt dét", "bớt dét"] },
+    { "term": "target", "variants": ["ta ghét", "tát gét", "ta gét"] },
+    { "term": "project", "variants": ["prô dếch", "pờ rô dếch", "pro jếch", "projet"] },
+    { "term": "SLA", "variants": ["ét eo ây", "ét lờ a", "ét eo a"], "exact": true },
+    { "term": "SLO", "variants": ["ét eo âu", "ét lờ ô"], "exact": true },
+    { "term": "SLI", "variants": ["ét eo ai", "ét lờ i"], "exact": true },
+    { "term": "go live", "variants": ["gô lai", "gâu lai", "gô lái", "golive"] },
+    { "term": "team building", "variants": ["tim biu đinh", "tim bin đinh", "tim búi đinh"] },
+    { "term": "funnel", "variants": ["phăn nồ", "phắn nồ", "phăn nần"], "exact": true },
+    { "term": "sprint", "variants": ["sờ prin", "xờ prin", "sprin"], "exact": true },
+    { "term": "onboarding", "variants": ["on bo đinh", "ôn bô đing", "on bo ding"] },
+    { "term": "ticket", "variants": ["tích kít", "tíc kết"], "exact": true },
+    { "term": "roadmap", "variants": ["rốt máp", "rốt mắp"] },
+    { "term": "stakeholder", "variants": ["tếch hôn đờ", "sờ tếch hôn đơ"] },
+    { "term": "content", "variants": ["con ten", "côn tần", "con tần"] }
+  ]
+}

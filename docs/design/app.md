@@ -1,0 +1,130 @@
+# App: use-case layer, Electron, UI
+
+The `app/` layer, Electron main, IPC, renderer, UI language, onboarding, folders, new recordings.
+
+Design notes: how this part works, why, and the measurements we have.
+"Not measured yet" / "not tried yet" marks open work. Settled decisions: [../decisions/](../decisions/).
+
+## App layer
+
+- `src/app/` — the app's use cases, one controller/service per file taking its dependencies through the constructor, **no `electron` import**,
+  so tests need no Electron (`test/app/app-controllers.test.ts`, `test/app/meeting-service.test.ts`): `store.ts` (the single AppState;
+  controllers change it then call `changed()`, the window + tray title follow), `recording.ts` (RecordingSession + sources + live worker), `live.ts`
+  (near-live worker: segments, partial text, status), `queue.ts` (queue for creating notes, one session at a time, waits while the live worker holds
+  whisper), `cli-runner.ts` (runs the CLI with Electron's Node: `job` / `pipeline` (events on fd 3) / `live`), `meeting-detect.ts`
+  (mic-watch + popup), `ai-settings.ts` (provider, model, engine, Keychain key, `childEnv`), `models.ts` (download/delete/select models) + `model-picks.ts` (models compared per language) + `model-prices.ts` (cost estimate), all for Settings → AI models, + `settings.ts` (writes config.json,
+  `KeyStore`), `folders.ts`, `prefs.ts` (app-state.json + window size), `startup.ts` (at app launch: starter glossary,
+  provider `auto` → `local`, migrations, half-finished "processing"/"recording" sessions), `meetings.ts` (session.json + `<note>.note.json` →
+  list/detail, per-meeting edits), `meeting-service.ts` (rules by app state: no edits while recording/processing,
+  "Summarize again" / "Recreate notes" go to the queue, delete folder, export audio, voices), `onboarding.ts`, `stage.ts` (pipeline events → status line),
+  `term-queue.ts` + `terms.ts` (Settings → Terms: library, queue, ignore list; see [terms.md](terms.md)), `live-terms.ts`
+  (term suggestions while recording, the "Terms heard" card).
+
+## Electron and renderer
+
+- `src/electron/` — `main.ts` = composition root: reads env/test mode, builds the `app/` controllers, wires them to Electron (tray,
+  menu, capture permissions, audio playback protocol, crash recovery dialog, selftest/screenshot, app lifecycle). `main/`: `menus.ts`
+  (menu/tray templates), `windows.ts` (app/capture/popup windows), `ipc-handlers.ts` (every IPC command, thin: dialogs, Finder/Trash,
+  calls into `app/`). Next to `main.ts`: `preload.cts`, `media.ts` (serves audio with Range), `with-keys.ts` (`scripts/with-keys.sh`).
+  `renderer/`: `capture.*` (hidden window, capture only), `app.*` (UI following the App_UI design, not in the repo: Home = sidebar + list;
+  meeting = full window, notes on the left + transcript cards on the right; separate Settings. Parts of the design out of scope for v1 are not built:
+  sharing, note editor, profile (folders and the UI language choice do exist: see below and `src/core/i18n/`). CSP blocks `style=""` → everything that changes is a class; separate tsconfig
+  `tsconfig.renderer.json`; markup is built with the `` html`…` `` tag (`renderer/app/html.ts`): every interpolated value is escaped except `Html` built with that tag; it enters the page
+  only through `setHtml`/`replaceHtml`; `trusted()` only for code-generated markup (icons, `markdown.ts` escapes first, then adds tags).)
+  The app window is an **ES module without a bundler** (`<script type="module">`, relative imports `./x.js`, imports nothing outside
+  `renderer/`): `app.ts` = entry (calls each module's `install…()` in order, receives events from main, first render), `app/` = one
+  module per view (`home`, `meeting`, `transcript`, `player`, `live`, `settings`, `ai-models`, `key-dialog`, `onboarding`, `shell`, `markdown`, `actions`
+  = every user action) + `state.ts` (shared state = **one object `S`**; no module-level `let` anywhere else) +
+  `ui.ts` (`tr`, time formatting, icons, toast) + `search.ts` (every search box ignores case and finds marked Vietnamese typed
+  without marks; in the transcript, a query typed with marks finds only those marks, so "gặp" does not bring up "gấp"). Modules only declare; DOM listeners live in `install…()`.
+  `test/electron/renderer-modules.test.ts` enforces those rules. `capture.ts` / `prompt.ts` are still plain scripts (IIFE).
+  Closing the app window = hiding it; recording lives in the capture window, so it is not affected.
+
+## IPC
+
+- `src/electron/ipc/` — the main ↔ renderer IPC contract: `contract.ts` (every command: channel, params, result; events pushed by main), `views.ts`
+  (data types the renderer receives; `globals.d.ts` only aliases), `args.ts` (zod for params, checked
+  at runtime), `main.ts` (`handleIpc`: checks the calling window + params). Handler results are typechecked against `views.ts`. The sandboxed preload cannot
+  import, so it asks main for the channel table (`ipc:contract`, sendSync). Adding a command = 1 line in `IpcMethods` + `IPC_CHANNELS` + `IPC_ARGS`
+  + `handle(...)` in `main/ipc-handlers.ts`; the compiler and `test/electron/ipc.test.ts` point out what is missing. Never call `ipcMain.handle` directly.
+  `contract.ts` and `views.ts` import nothing but types (the renderer compiles them too; `tsconfig.renderer.json` has `rootDir: src/electron`).
+
+## UI language
+
+- `src/core/i18n/` UI language (**UI only**; the meeting language is a separate setting, summaries/.md/LLM
+  prompts stay Vietnamese). **English by default, English keys**. gettext style: the English string in
+  code **is the key** (`t("New recording")` in main, `tr(...)` in the renderer because `t` is a common local variable name in app.ts);
+  `vi.json` = key → Vietnamese (every key), `en.json` only holds singular/plural forms (key = the `other` form, `{one, other}` by `n`).
+  `{name}` for interpolation. A missing translation shows English. Settings → Preferences → "Interface language" (`ui.language`: `en` default /
+  `vi` / `system` = macOS's first language) → main rebuilds the menu and reloads the window (back to Settings). Preload fetches the dictionary
+  synchronously (`i18n:get`), the renderer translates the static text of `app.html` itself (`translateStatic`). A main module that never calls `setLang` (CLI,
+  tests) is English: tests compare errors against English text. **New UI text is written in English, goes through `t`/`tr` with
+  a string-literal key, and gets a Vietnamese entry in `vi.json`**; `test/core/i18n.test.ts` FAILS on a missing entry, a placeholder mismatch, or a
+  leftover key. The default title of an unnamed meeting (`defaultTitle`, display only, not saved) follows the UI language. Not translated: content (summaries, transcripts, speaker labels in note.json), regexes
+  matching Vietnamese content ("Việc cần làm" (action items heading), "Tôi" (Me) in action items, the pipeline's "tai nghe" (headphones) warning).
+  CLI/pipeline errors and warnings (`RamError`, `SlowLlmError`, API errors, warnings in note.json, the "no LLM" reason, Soniox status
+  while recording) also follow the UI language: the app passes `<PREFIX>_UI_LANG` to every child process (`AiSettingsService.childEnv`, `plainEnv` in main.ts),
+  `cli/index.ts` calls `setLang`; run from a terminal it is English. Text already written to disk (errors in session.json, warnings in
+  note.json) keeps the language of that run: the renderer detects the headphones warning with `/tai nghe|headphones/`. Backend modules import
+  `t as tr` (pipeline/runner.ts has a timing function named `t`); the test picks this name up from the import line. Not translated: LLM prompts (summarize,
+  refine, term-hints, layer 1 sentence), log lines (gomnote-lab reads them; progress for the app goes through a separate event channel, see `src/core/pipeline-events.ts`), the label "Người mới N" (New person N), the line "_Chưa có tóm tắt…_" (No summary yet…) in
+  the .md (meetings.ts looks for exactly this text). The "already in tag" error is compared via `TermExistsError`, not by text.
+
+## Folders and new recordings
+
+**Folder** = department/team,
+at most 1 per meeting (`session.json.folder` = id; none = "Unfiled"), one level, no nesting. `folders.json` in app
+support (`domain/folders/folders.ts`: id, name, **default group** (field `tags`)). Deleting a folder only moves its meetings back to "Unfiled".
+While recording, folder/term changes go through `RecordingSession` (it owns session.json); the live worker re-reads `terms` (and the glossary/
+lexicon mtime) at most once per 2 s (`pipeline/live/terms.ts`): later chunks use the new prompt sentence, and layer 3 on the text sent to the app follows too; Soniox real-time
+only changes context on the next stream it opens (context off by default). Already-recognized parts keep the old prompt; after the meeting layers 3/4 + summary use
+`terms` as of then. .md files still share 1 folder on disk (not split by app folder).
+
+**New recording**: the button, ⌘N and the tray start
+recording **immediately** (`startNew` in the renderer): folder = the folder open in the sidebar, terms = empty (the app adds them while recording, [terms.md](terms.md));
+terms are not carried over from the previous meeting, because there is no form to check them. Recording screen: pick a
+folder in place (only when folders exist) and the **context** card (no input field): after ~4 minutes the LLM offers 1–3 options with scores,
+the highest-scoring one is used right away and guessed again until minute 15 unless the user picks; "My notes" are read too; click another or "None of these" (IPC `chooseAbout`), the sentence sent to whisper shows below
+(details: [language-layers.md](language-layers.md); screenshot `GOMNOTE_SCREENSHOT_VIEW=live:context`). The "Terms heard" card: chips for terms added automatically (× = not this) +
+suggestions still asking ([terms.md](terms.md)). The headphones / tell-participants reminder sits at the bottom of the left column.
+Pressing stop (button, tray, detection popup) = save notes and stop at once (`requestStop`), no further questions.
+
+## Onboarding
+
+- Onboarding on first app launch: `app/onboarding.ts` (pure, tested) + the `#onboard` layer in the
+  renderer, 3 steps, short text (no step to pick an AI model or check installed models; models are
+  chosen in Settings): welcome + UI language → **permissions** (Superwhisper-style list: "Allow" → green tick; **Continue stays locked
+  until Microphone + System audio recording are granted**; Browser tabs/Automation optional, only when meeting detection is on, only asking about browsers
+  that are open) + 1 line reminding about headphones / telling participants
+  → name + meeting detection + 2 lines on how to record. Every choice goes through the Settings IPC (saved immediately). Who sees it: `app-state.json.onboarding`
+  ("pending" until finished/skipped, then "done"); with no value yet it is "pending" only when **there was no config.json before this launch and there are no
+  meetings yet** (existing users don't get it unexpectedly). Test mode never shows it unless forced (`<PREFIX>_ONBOARDING=1` / screenshot
+  `onboarding:N`). Changing the language in step 1 reloads the window; the current step is kept in sessionStorage. `<PREFIX>_HOME_DIR` without test
+  mode also moves `userData` to `<HOME_DIR>/electron` (separate single-instance lock) so `scripts/first-run.sh` can run next to the real app.
+  The "System audio recording" permission has **no public API**: the capture window opens loopback for ~0.7 s and closes it (`probeSystemAudio`, records
+  nothing); track `ended` = no permission yet (same sign as the `no-system-audio` warning). The first attempt makes macOS ask; later attempts are silent,
+  so the app checks by itself when the step opens / when the window regains focus if it has asked before (`app-state.json.systemAudioAsked` or there are
+  meetings already). The "granted" branch is tested on a real machine; **the denied branch / first prompt are not tried yet** (needs `tccutil reset`).
+- Onboarding starts downloading the needed models when leaving step 1, and the welcome step states the size up front. **No progress
+  bar in onboarding** (only at the bottom of the sidebar). Details: [models-ram.md](models-ram.md) "Downloading needed models automatically".
+
+## Update notice
+The app **only announces** a new version; it does not download or install it. Self-install needs the app
+signed + notarized (Developer ID, [release.md](release.md)), which we don't have yet.
+- Source: `https://<APP.domain>/latest.json` (`UPDATE_URL`, `core/app.ts`), a static file on the project's server, not the
+  GitHub Releases API (limit of 60 requests/hour/IP without a token, forces the repo to be public). Format:
+  `{"version":"0.2.0","url":"https://gomnote.app/download","notes":"…"}`. `version` x.y.z (leading "v" accepted), `url` **must be https**
+  (main opens it with `shell.openExternal`, the link comes from the file, not from the renderer), `notes` optional, ≤ 500 characters. Unknown fields are ignored.
+  A malformed file = no notice. Parsing: `domain/update/release.ts`; fetching: `adapters/update/latest.ts`.
+- The request carries only `User-Agent: Gomnote/<version>`, no cookies, no machine or user id.
+- `app/update.ts`: checks 20 s after launch, then every 24 hours. Network errors are only logged. A newer version → `AppState.update` → a bar on the
+  home page (Home, not inside a folder) + a "New version … available" line in the tray menu. "Later" (the × button) saves `app-state.json.updateSkipped`:
+  that version is not shown again, later versions still are.
+- Off: `"update": { "check": false }` in config.json. Isolated test runs (screenshot, selftest, audio-mock) never check,
+  unless `<PREFIX>_UPDATE_URL` is set (checks right at launch, to screenshot the banner).
+
+### main's stdout can break
+`scripts/run-app.sh` hands the tty of the terminal running it to `open` (`--stdout`/`--stderr`). When that terminal closes (or VS Code closes
+the terminal), every later write throws `EIO`. Unhandled, `console.log` in main's `log()` crashes the app ("A JavaScript error occurred
+in the main process", seen when pressing "Recreate notes"). `main/stdio.ts` `ignoreBrokenStdio()` (called at the top of `main.ts`): on an
+EIO/EPIPE/ENXIO/EBADF write error, that stream is dropped for good instead of throwing into the app. Pipeline logs are still in `pipeline.log` in the recording folder.

@@ -1,0 +1,39 @@
+node_modules/
+/dist/
+coverage/
+*.log
+.DS_Store
+
+# Built native deps and downloaded models — never committed; models are never shipped in the installer
+/vendor/
+/models/
+
+# Generated at build time
+LICENSES.txt
+/release/
+
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Personal Claude Code settings (shared settings in .claude/settings.json may be committed)
+.claude/settings.local.json
+
+# Private commercial data: full lexicon, dataset, fine-tuned models.
+# The repo ships only data/*.seed.json and data/glossary.starter.json.
+data/private/
+/dataset/
+
+# Local test recordings and outputs
+/samples/
+/out/
+/backup/
+*.wav
+*.m4a
+*.opus
+*.mp3
+
+
+# Test tool cache
+.vitest/

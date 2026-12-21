@@ -1,0 +1,48 @@
+# Gomnote documentation
+
+Read in this order if you are new to the project.
+
+| Doc | Contents |
+|---|---|
+| [architecture.md](architecture.md) | Overview: the processes, the layered `src/` layout, data on disk, where to change things when adding something |
+| [glossary.md](glossary.md) | Internal vocabulary (layers 1–4, near-live, track, session…) and where each lives in the code |
+| [decisions/](decisions/) | Settled architecture decisions (ADR). To change one: open an issue with measurements first |
+| [design/](#design-by-area) | Design by area: how it runs, why, measurements, what is not tried yet |
+
+Setting up the environment and review rules: [CONTRIBUTING.md](../.github/CONTRIBUTING.md). Reporting vulnerabilities: [SECURITY.md](../.github/SECURITY.md).
+
+## Design by area
+
+| Area | File |
+|---|---|
+| Order of the post-meeting steps, progress for the app, VAD | [design/pipeline.md](design/pipeline.md) |
+| Data files: schemas, repos, corrupt files are never overwritten | [design/data-files.md](design/data-files.md) |
+| Recorder: 2 Opus tracks, sources, audio-mock | [design/recorder.md](design/recorder.md) |
+| Speech recognition: engines, doubtful words, Soniox | [design/asr.md](design/asr.md) |
+| Near-live (whisper) and real-time (Soniox) | [design/near-live.md](design/near-live.md) |
+| Language layers 1/3/4 and whisper prompt A/B | [design/language-layers.md](design/language-layers.md) |
+| Terms, groups, suggestions | [design/terms.md](design/terms.md) |
+| LLM: providers, summary prompt, measurements | [design/llm.md](design/llm.md) |
+| Summary templates by meeting type | [design/summary-templates.md](design/summary-templates.md) |
+| Speakers: voices, voice library, provisional names | [design/speakers.md](design/speakers.md) |
+| Models and RAM | [design/models-ram.md](design/models-ram.md) |
+| Meeting detection | [design/meeting-detect.md](design/meeting-detect.md) |
+| App: use-case layer, Electron, IPC, UI, i18n, onboarding | [design/app.md](design/app.md) |
+| Notes: my notes, versions, action items, playback, audio export | [design/notes.md](design/notes.md) |
+| Release build (.dmg): signing, notarization, permissions across updates | [design/release.md](design/release.md) |
+
+## Writing docs
+
+- English, short sentences. Keep code names as they are (`SessionRepo`, `asr.engine`). Vietnamese speech, transcript and
+  prompt examples stay in Vietnamese (they are data).
+- The project README exists in two languages: [README.md](../README.md) (English) and [README.vi.md](../README.vi.md)
+  (Vietnamese). Change one, change the other in the same PR.
+- Describe the current state. Don't record a history of changed minds ("previously…", strikethrough, decision dates): history lives in git.
+  Lessons with measurements ("don't do X: measured Y") stay. Measurements: state the sample file, model, number of runs.
+- A measurement marked "gomnote-lab #N" is experiment number N in the private benchmark repo ([ADR 0013](decisions/0013-benchmark-in-lab.md)):
+  real meeting audio, so not public; the numbers and method are copied here.
+- Proper names (companies, products, people) and telltale in-house terms taken from real meetings are replaced with made-up or
+  neutral ones before going into docs or tests (SkyTalk, Nova Mobile, Lumen, onboarding…), also inside quoted prompt sentences.
+  Measurements stay as they are.
+- Anything not tried/not measured yet is marked clearly "not tried yet" / "not measured yet", so readers don't assume it's done.
+- Changing a settled decision: update the ADR in `decisions/` to match the new decision, with the reason.

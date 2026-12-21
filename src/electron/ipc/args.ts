@@ -1,0 +1,122 @@
+/**
+ * Run-time validation of the IPC contract's arguments (contract.ts): one schema per call. Pure (no
+ * Electron), so it is tested; ipc/main.ts runs it before every handler.
+ */
+import { z } from "zod";
+import type { IpcMethod, IpcMethods } from "./contract.js";
+
+const str = z.string().max(1_000_000);
+const id = z.string().min(1).max(200);
+const index = z.number().int().nonnegative();
+const api = z.enum(["anthropic", "openai"]);
+const none = z.tuple([]);
+
+/** Argument schemas; their output type must be exactly the contract's arguments (checked below). */
+export const IPC_ARGS = {
+  getState: none,
+  getLive: none,
+  getPartials: none,
+  start: z.tuple([z.object({ title: str, folder: z.string().nullable() })]),
+  stop: none,
+  pause: none,
+  listMeetings: none,
+  getMeeting: z.tuple([id]),
+  process: z.tuple([id, z.string().max(64).optional()]),
+  resummarize: z.tuple([id, z.string().max(64).optional()]),
+  rename: z.tuple([id, str]),
+  saveNotes: z.tuple([id, str]),
+  chooseAbout: z.tuple([id, z.number().int().min(-1).max(10)]),
+  trash: z.tuple([id]),
+  setFolder: z.tuple([id, z.string().nullable()]),
+  setTemplate: z.tuple([id, z.string().max(64).nullable()]),
+  openNote: z.tuple([id]),
+  reveal: z.tuple([id]),
+  openLog: z.tuple([id]),
+  nameSpeaker: z.tuple([id, id, str]),
+  setTodo: z.tuple([id, index, z.boolean()]),
+  selectSummary: z.tuple([id, index]),
+  compare: z.tuple([id, index]),
+  speakerClip: z.tuple([id, id]),
+  exportAudio: z.tuple([id]),
+  createFolder: z.tuple([str]),
+  renameFolder: z.tuple([id, str]),
+  setFolderTemplate: z.tuple([id, z.string().max(64).nullable()]),
+  deleteFolder: z.tuple([id]),
+  dismissTemplateSuggest: z.tuple([id]),
+  getTemplate: z.tuple([id, z.boolean().optional()]),
+  saveTemplate: z.tuple([
+    z.object({
+      id: z.string().max(64).nullable(),
+      name: z.string().max(1000),
+      hint: z.string().max(2000),
+      sections: z.array(z.object({ heading: z.string().max(1000), guide: z.string().max(4000), each: z.boolean() })).max(50),
+      rules: z.string().max(20_000),
+      other: z.boolean(),
+    }),
+  ]),
+  deleteTemplate: z.tuple([id]),
+  listVoices: none,
+  deleteVoice: z.tuple([id]),
+  listContacts: none,
+  contactClip: z.tuple([id]),
+  editContact: z.tuple([id, z.object({ name: z.string().max(200).optional(), title: z.string().max(200).optional() })]),
+  getTerms: none,
+  addTerm: z.tuple([str]),
+  removeTerm: z.tuple([str]),
+  acceptTerm: z.tuple([id, str]),
+  dismissTerm: z.tuple([id, str]),
+  useLiveTerm: z.tuple([id]),
+  dismissLiveTerm: z.tuple([id]),
+  rejectLiveTerm: z.tuple([id]),
+  laterLiveTerm: z.tuple([id]),
+  confirmTermVariant: z.tuple([id, str, str]),
+  unignoreTerm: z.tuple([str]),
+  copy: z.tuple([str]),
+  getSettings: none,
+  setProvider: z.tuple([z.enum(["auto", "anthropic", "openai", "local"])]),
+  setKey: z.tuple([api, str.nullable()]),
+  testKey: z.tuple([api]),
+  connectKey: z.tuple([z.union([api, z.literal("soniox")]), str]),
+  setModel: z.tuple([api, str]),
+  setAsrEngine: z.tuple([z.enum(["whisper-local", "soniox"])]),
+  setMeetingLanguage: z.tuple([z.enum(["vi", "en"])]),
+  setProfileName: z.tuple([str]),
+  setProfileAbout: z.tuple([str]),
+  setMeetingDetect: z.tuple([z.boolean()]),
+  setLanguage: z.tuple([z.enum(["vi", "en", "system"])]),
+  setSonioxKey: z.tuple([str.nullable()]),
+  testSonioxKey: none,
+  listModels: none,
+  downloadModel: z.tuple([id]),
+  cancelDownload: z.tuple([id]),
+  deleteModel: z.tuple([id]),
+  selectModel: z.tuple([z.enum(["whisper", "llm"]), id]),
+  revealModels: none,
+  ensureModels: none,
+  promptAnswer: z.tuple([z.enum(["record", "dismiss", "stop", "continue"])]),
+  promptSize: z.tuple([z.number().int().positive().max(2000), z.number().int().positive().max(600)]),
+  onboardingInfo: none,
+  askMic: none,
+  openPrivacy: z.tuple([z.enum(["mic", "audio", "automation"])]),
+  probeSystemAudio: none,
+  askBrowsers: none,
+  finishOnboarding: none,
+  openUpdate: none,
+  dismissUpdate: none,
+} satisfies Record<IpcMethod, z.ZodType>;
+
+// Compile-time: each schema yields exactly the contract's argument tuple.
+type Same<A, B> = (<T>() => T extends A ? 1 : 2) extends <T>() => T extends B ? 1 : 2 ? true : false;
+type ArgsMatch = { [K in IpcMethod]: Same<z.output<(typeof IPC_ARGS)[K]>, IpcMethods[K]["args"]> };
+const _argsMatch: { [K in IpcMethod]: true } = {} as ArgsMatch;
+void _argsMatch;
+
+/** Validate the raw arguments of a call; throws "bad arguments for <method>: <field>: <problem>". */
+export function parseArgs<K extends IpcMethod>(method: K, raw: unknown[]): IpcMethods[K]["args"] {
+  const r = IPC_ARGS[method].safeParse(raw);
+  if (!r.success) {
+    const i = r.error.issues[0]!;
+    throw new Error(`bad arguments for ${method}: ${i.path.join(".") || "(args)"}: ${i.message}`);
+  }
+  return r.data as IpcMethods[K]["args"];
+}

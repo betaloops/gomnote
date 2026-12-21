@@ -1,0 +1,62 @@
+/**
+ * Globals of the renderer scripts (capture.ts, app.ts, prompt.ts). They are plain scripts and cannot
+ * import, so the shared types (src/electron/ipc/: views and the IPC contract) are aliased here.
+ */
+
+type Track = import("../ipc/views.js").Track;
+type SegTrack = import("../ipc/views.js").SegTrack;
+type Warn = import("../ipc/views.js").Warn;
+type Msg = import("../ipc/views.js").Msg;
+type MeetingStatus = import("../ipc/views.js").MeetingStatus;
+type MeetingItem = import("../ipc/views.js").MeetingItem;
+type Seg = import("../ipc/views.js").Seg;
+type SpeakerView = import("../ipc/views.js").SpeakerView;
+type VoiceItem = import("../ipc/views.js").VoiceItem;
+type ContactItem = import("../ipc/views.js").ContactItem;
+type TermsView = import("../ipc/views.js").TermsView;
+type LiveTermView = import("../ipc/views.js").LiveTermView;
+type TranscriptDiff = import("../ipc/views.js").TranscriptDiff;
+type MeetingDetail = import("../ipc/views.js").MeetingDetail;
+type ProcessingStep = import("../ipc/views.js").ProcessingStep;
+type MeetingContext = import("../ipc/views.js").MeetingContextView;
+type LangPref = import("../ipc/views.js").LangPref;
+type I18nEntry = import("../ipc/views.js").I18nEntry;
+type I18n = import("../ipc/views.js").I18n;
+type LiveStatus = import("../ipc/views.js").LiveStatus;
+type AppState = import("../ipc/views.js").AppState;
+type MicAccess = import("../ipc/views.js").MicAccess;
+type SystemAudioAccess = import("../ipc/views.js").SystemAudioAccess;
+type BrowserAccess = import("../ipc/views.js").BrowserAccess;
+type OnboardingInfo = import("../ipc/views.js").OnboardingInfo;
+type PromptAction = import("../ipc/views.js").PromptAction;
+type PromptView = import("../ipc/views.js").PromptView;
+type MeetingDetectState = import("../ipc/views.js").MeetingDetectState;
+type Folder = import("../ipc/views.js").Folder;
+type TemplateItem = import("../ipc/views.js").TemplateItem;
+type TemplateDraft = import("../ipc/views.js").TemplateDraft;
+type Result = import("../ipc/views.js").Result;
+type Nav = import("../ipc/views.js").Nav;
+type Provider = import("../ipc/views.js").Provider;
+type ApiProviderId = import("../ipc/views.js").ApiProviderId;
+type KeyOwner = import("../ipc/views.js").KeyOwner;
+type ApiSettings = import("../ipc/views.js").ApiSettings;
+type AiSettings = import("../ipc/views.js").AiSettings;
+type AsrEngineId = import("../ipc/views.js").AsrEngineId;
+type LivePartial = import("../ipc/views.js").LivePartial;
+type AsrView = import("../ipc/views.js").AsrView;
+type ModelsView = import("../ipc/views.js").ModelsView;
+type DownloadSummary = import("../ipc/views.js").DownloadSummary;
+type MeetingLanguage = import("../ipc/views.js").MeetingLanguage;
+type ModelPick = import("../ipc/views.js").ModelPick;
+type ModelItem = import("../ipc/views.js").ModelItem;
+type Bridge = import("../ipc/contract.js").Bridge;
+
+interface Window {
+  bridge: Bridge;
+  i18n: I18n;
+  capture: {
+    start(startEpochMs: number): Promise<{ ok: boolean; error?: string }>;
+    stop(): Promise<void>;
+    probeSystemAudio(): Promise<"granted" | "denied">;
+  };
+}
