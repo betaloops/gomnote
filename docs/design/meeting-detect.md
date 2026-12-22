@@ -7,7 +7,7 @@ Design notes: how this part works, why, and the measurements so far.
 
 ## Building mic-watch
 
-`npm run app` (`scripts/bootstrap.sh`) builds it, but a failed build only warns: the app opens without meeting detection
+`npm run app` (`scripts/bootstrap.mjs`) builds it, but a failed build only warns: the app opens without meeting detection
 (`watch.ts` reports the missing binary in Settings). The compiler output goes to `vendor/mic-watch-build.log`; `scripts/swift-doctor.sh`
 prints the cause and the fix commands. Seen: a Command Line Tools update left the old `usr/include/swift/module.modulemap` next to the new
 `bridging.modulemap` → "redefinition of module 'SwiftBridging'", every `import Foundation` fails; also a compiler/SDK build mismatch

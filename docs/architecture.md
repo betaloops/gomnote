@@ -21,7 +21,7 @@ There are three groups of processes, one job each:
 
 | Process | What it does | Code |
 |---|---|---|
-| **main** | Windows, tray, menus, macOS permissions, owns the recording files, processing queue, settings + keys | `src/electron/main.ts`, `src/electron/main/`, `src/app/` |
+| **main** | Windows, tray, menus, system permissions, owns the recording files, processing queue, settings + keys | `src/electron/main.ts`, `src/electron/main/`, `src/app/` |
 | **renderer** | UI (app window), audio capture (hidden capture window), popup | `src/electron/renderer/` |
 | **child CLI** | Recognition, summary, near-live worker, audio export; runs on Electron's Node (`ELECTRON_RUN_AS_NODE`) | `src/cli/`, `src/pipeline*`, `src/pipeline/live/` |
 
@@ -52,7 +52,7 @@ src/
   app/         app use cases, no Electron: recording, queue (creating notes), live, live-terms + live-context (suggestions while recording),
                meeting-service + meetings (editing meetings), folders, templates, terms + term-queue, models (model downloads),
                model-picks (models compared per language), model-prices (cost estimate), ai-settings + settings, meeting-detect, startup, store (AppState), prefs, stage (progress), cli-runner, onboarding
-  electron/    main.ts (composition root) + main/ (windows, menus, ipc-handlers: dialogs + calls into app/), ipc/, renderer/
+  electron/    main.ts (composition root) + main/ (windows, menus, tray icon outside macOS, ipc-handlers: dialogs + calls into app/), ipc/, renderer/
   cli/
 test/          same layers as src/: core/, domain/, adapters/, pipeline/, app/, electron/ (tests for that layer's modules),
                architecture/ (dependency rules between layers), fixtures/

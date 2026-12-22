@@ -5,7 +5,7 @@
  *   prompt window   meeting-detection popup (detect.ts decides what it asks)
  */
 import path from "node:path";
-import { BrowserWindow, screen, systemPreferences } from "electron";
+import { BrowserWindow, nativeTheme as theme, screen, systemPreferences } from "electron";
 import { APP } from "../../core/app.js";
 import { promptView, type Prompt } from "../../domain/meeting-detect/prompt.js";
 import type { IpcEvent, IpcEvents } from "../ipc/contract.js";
@@ -37,8 +37,12 @@ const webPrefs = (dir: string) =>
   }) as const;
 
 function nativeTheme(): "dark" | "light" {
+  if (process.platform !== "darwin") return theme.shouldUseDarkColors ? "dark" : "light";
   return systemPreferences.getEffectiveAppearance?.() === "dark" ? "dark" : "light";
 }
+
+/** macOS: content under the title bar, traffic lights inset. Elsewhere the system title bar (with its window buttons). */
+const titleBar = process.platform === "darwin" ? ({ titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 } } as const) : {};
 
 export class AppWindow {
   private win: BrowserWindow | null = null;
@@ -75,8 +79,7 @@ export class AppWindow {
       minHeight: 500,
       show: false,
       title: APP.name,
-      titleBarStyle: "hiddenInset",
-      trafficLightPosition: { x: 16, y: 16 },
+      ...titleBar,
       backgroundColor: nativeTheme() === "dark" ? "#1a1a1c" : "#ffffff",
       webPreferences: webPrefs(this.o.dir),
     });

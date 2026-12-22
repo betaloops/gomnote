@@ -42,8 +42,13 @@ export function availableBytes(vm: ReturnType<typeof parseVmStat>): number {
  * "System-wide memory free percentage" (memory_pressure), which counts what it can reclaim
  * or compress without pressure. The vm_stat estimate is stricter (measured on M1 16 GB: it said
  * 3.7 GB while whisper large-v3 still loaded in 4 s) and is only the fallback.
+ *
+ * Windows: os.freemem() is GlobalMemoryStatusEx's ullAvailPhys, the "Available" of Task Manager
+ * (free + standby list, which Windows hands out without paging anything). Not measured against a
+ * real model load yet.
  */
 function systemAvailableBytes(): number {
+  if (process.platform === "win32") return os.freemem();
   try {
     const pct = Number(execFileSync("sysctl", ["-n", "kern.memorystatus_level"], { encoding: "utf8" }).trim());
     if (pct > 0 && pct <= 100) return Math.round((pct / 100) * os.totalmem());

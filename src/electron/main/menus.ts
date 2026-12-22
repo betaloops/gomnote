@@ -71,7 +71,7 @@ export function trayMenuTemplate(s: AppState, a: MenuActions): MenuItemConstruct
   ];
 }
 
-export function appMenuTemplate(a: MenuActions): MenuItemConstructorOptions[] {
+export function appMenuTemplate(a: MenuActions, mac = process.platform === "darwin"): MenuItemConstructorOptions[] {
   return [
     {
       label: APP.name,
@@ -81,9 +81,14 @@ export function appMenuTemplate(a: MenuActions): MenuItemConstructorOptions[] {
         { label: t("Settings…"), accelerator: "CmdOrCtrl+,", click: a.settings },
         { label: t("Welcome guide…"), click: a.welcome },
         { type: "separator" },
-        { role: "hide", label: t("Hide {app}", { app: APP.name }) },
-        { role: "hideOthers", label: t("Hide Others") },
-        { type: "separator" },
+        // Hiding the app is a macOS thing (no such role elsewhere).
+        ...(mac
+          ? ([
+              { role: "hide", label: t("Hide {app}", { app: APP.name }) },
+              { role: "hideOthers", label: t("Hide Others") },
+              { type: "separator" },
+            ] as const)
+          : []),
         { role: "quit", label: t("Quit {app}", { app: APP.name }) },
       ],
     },

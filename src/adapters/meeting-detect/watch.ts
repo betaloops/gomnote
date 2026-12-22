@@ -61,6 +61,11 @@ export class MicWatch {
   }
 
   start(): void {
+    // tools/mic-watch is Swift + CoreAudio; the Windows helper is not written yet.
+    if (process.platform !== "darwin") {
+      this.h.onError(tr("Meeting detection is not available on this system yet."));
+      return;
+    }
     if (!fs.existsSync(this.bin)) {
       this.h.onError(tr("The helper {bin} is missing: run ./tools/mic-watch/build.sh", { bin: this.bin }));
       return;

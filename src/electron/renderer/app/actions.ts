@@ -147,7 +147,7 @@ function moreMenu(anchor: HTMLElement, d: MeetingDetail): void {
         : html`<button data-action="process">${tr("Create notes")}</button>`,
     copy.length ? html`${busy ? "" : html`<hr>`}${copy}` : "",
     html`<hr><button data-action="moveMenu">${tr("Move to folder…")}</button>`,
-    html`<hr><button data-action="reveal">${tr("Show in Finder")}</button>`,
+    html`<hr><button data-action="reveal">${tr("Show in folder")}</button>`,
     html`<button data-action="openLog">${tr("View processing log")}</button>`,
     s === "processing" ? "" : html`<hr><button class="danger" data-action="trash">${tr("Move to Trash…")}</button>`,
   ]);
@@ -219,7 +219,7 @@ export function exportMenu(anchor: HTMLElement, d: MeetingDetail): void {
     d.audio.length && statusOf(d) !== "recording"
       ? html`<button data-action="exportAudio">${tr("Export recording")}${d.audio.includes("mixed") ? "" : " (.m4a)"}…</button>`
       : "",
-    html`<button data-action="reveal">${tr("Show in Finder")}</button>`,
+    html`<button data-action="reveal">${tr("Show in folder")}</button>`,
   ]);
 }
 

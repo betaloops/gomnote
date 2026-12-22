@@ -50,7 +50,7 @@ Built on one Mac, run on others: macOS **14.0** or later (`CMAKE_OSX_DEPLOYMENT_
 list need 14 too), and only system libraries. `release.sh` checks both for every binary. Without these flags the builds needed the macOS of the build machine,
 and `llama-server` was linked to Homebrew's OpenSSL.
 
-`release.sh` also refuses a binary not built from the version pinned in its script: `setup-whisper.sh` / `setup-llama.sh` write the tag
+`release.sh` also refuses a binary not built from the version pinned in its script: `scripts/setup-native.mjs` (whisper, llama) writes the tag
 they built next to the binary (`bin/*.tag`), mic-watch's `build.sh` writes the hash of its sources (`vendor/mic-watch.src`), and
 `--check` compares them (exit code only). It never builds on its own (checks first, nothing slow before they pass): it names the
 command to run. `npm run app` uses the same scripts with `--if-needed`, which rebuilds instead.

@@ -18,7 +18,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 repo="$PWD"
 
-MIN_MACOS="14.0" # same value as scripts/setup-*.sh and tools/mic-watch/build.sh
+MIN_MACOS="14.0" # same value as scripts/setup-native.mjs and tools/mic-watch/build.sh
 
 die() { echo "release: $*" >&2; exit 1; }
 say() { echo "── $*" >&2; }
@@ -62,8 +62,8 @@ whisper="vendor/whisper.cpp/build/bin/whisper-server"
 llama="vendor/llama.cpp/build/bin/llama-server"
 micwatch="vendor/mic-watch"
 # Missing, or built from another tag than the one pinned in its setup script (mic-watch: from other sources).
-./scripts/setup-whisper.sh --check || die "$whisper missing or not built from the pinned tag: npm run setup:whisper"
-./scripts/setup-llama.sh --check || die "$llama missing or not built from the pinned tag: npm run setup:llama"
+node scripts/setup-native.mjs whisper --check || die "$whisper missing or not built from the pinned tag: npm run setup:whisper"
+node scripts/setup-native.mjs llama --check || die "$llama missing or not built from the pinned tag: npm run setup:llama"
 ./tools/mic-watch/build.sh --check || die "$micwatch missing or not built from its current source: ./tools/mic-watch/build.sh"
 
 # A binary that runs here may not run elsewhere: linked to Homebrew, or built for this Mac's macOS only.

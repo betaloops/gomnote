@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { appSupportDir, env } from "./app.js";
+import { appSupportDir, env, exe } from "./app.js";
 import type { AsrEngineId, MeetingLanguage } from "./asr.js";
 import { ConfigSchema, fixConfigFile } from "./schema/config.js";
 import { parseWith, readJsonFile } from "./schema/data-file.js";
@@ -16,7 +16,7 @@ export interface Config {
   paths: {
     /** Downloaded models (whisper ggml, silero onnx). */
     modelsDir: string;
-    /** whisper-server binary built by scripts/setup-whisper.sh. */
+    /** whisper-server binary built by scripts/setup-native.mjs (`npm run setup:whisper`). */
     whisperServer: string;
     llamaServer: string;
     /** Glossary files, loaded in order; later entries override earlier ones by term. */
@@ -382,8 +382,8 @@ export function defaultConfig(): Config {
       // (writing into it breaks its signature), and deleting or cloning the repo again must not take notes with it.
       // Not ~/Documents: macOS would ask for one more permission.
       modelsDir: env("MODELS_DIR") ?? path.join(home, "models"),
-      whisperServer: env("WHISPER_SERVER") ?? path.join(repoRoot, "vendor/whisper.cpp/build/bin/whisper-server"),
-      llamaServer: env("LLAMA_SERVER") ?? path.join(repoRoot, "vendor/llama.cpp/build/bin/llama-server"),
+      whisperServer: env("WHISPER_SERVER") ?? path.join(repoRoot, "vendor/whisper.cpp/build/bin", exe("whisper-server")),
+      llamaServer: env("LLAMA_SERVER") ?? path.join(repoRoot, "vendor/llama.cpp/build/bin", exe("llama-server")),
       // Only the user's own glossary: tags and terms are created in the app,
       // no seed in the repo. A list so tests can still layer files.
       glossaryFiles: [path.join(home, "data/glossary.json")],
@@ -396,7 +396,7 @@ export function defaultConfig(): Config {
       // Not isolated per dev run on purpose: RAM is physical, the lock is machine-wide.
       runDir: path.join(home, "run"),
       voicesFile: env("VOICES_FILE") ?? path.join(home, "data/voices.json"),
-      micWatch: env("MIC_WATCH") ?? path.join(repoRoot, "vendor/mic-watch"),
+      micWatch: env("MIC_WATCH") ?? path.join(repoRoot, "vendor", exe("mic-watch")),
     },
     speakers: {
       enabled: true,

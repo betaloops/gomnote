@@ -389,7 +389,7 @@ function keysSec(s: AiSettings): Html {
     );
   };
   return html`
-    <div class="cmp-head"><h2>${tr("API keys")}</h2><small>${tr("Only cloud models need one. Keys are stored encrypted in the macOS Keychain.")}</small></div>
+    <div class="cmp-head"><h2>${tr("API keys")}</h2><small>${tr("Only cloud models need one. Keys are stored encrypted by the operating system.")}</small></div>
     <div class="group-card">${owners.map(keyRow)}</div>`;
 }
 
@@ -403,7 +403,7 @@ function storageSec(m: ModelsView): Html {
     <div class="group-card">
       ${m.items.filter((i) => i.required).map((i) => row(i.name, [], [i.blurb, `${gb(i.bytes)} · ${i.license}`, errorLine(i)], localAction(i, false)))}
       <div class="grow-row"><span class="label"><span data-models-disk>${diskText(m)}</span><small class="path">${m.dir}</small></span>
-      <button class="btn" data-action="revealModels">${tr("Open in Finder")}</button></div>
+      <button class="btn" data-action="revealModels">${tr("Open folder")}</button></div>
     </div>`;
 }
 

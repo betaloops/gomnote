@@ -20,10 +20,15 @@ npm run app                                 # first run: npm install + build whi
 npm run cli -- models pull small silero-vad # CLI only: a small model is enough to try things out (the app downloads its own)
 ```
 
-`npm run app` runs `scripts/bootstrap.sh` first: each step is skipped when done, and a binary is rebuilt when its pinned tag
-(`WHISPER_TAG` / `LLAMA_TAG` in `scripts/setup-*.sh`) or mic-watch's source changes. If mic-watch (Swift) fails to build, the app still
-opens without meeting detection, and the terminal prints the cause and the commands that fix it (usually a broken Xcode Command Line Tools install). Run the app with `npm run app` (through `scripts/run-app.sh`, **not** `electron .`: macOS grants the Microphone / System Audio
+`npm run app` runs `scripts/bootstrap.mjs` first: each step is skipped when done, and a binary is rebuilt when its pinned tag
+(`whisper` / `llama` in `scripts/setup-native.mjs`) or mic-watch's source changes. If mic-watch (Swift) fails to build, the app still
+opens without meeting detection, and the terminal prints the cause and the commands that fix it (usually a broken Xcode Command Line Tools install). Run the app with `npm run app` (on macOS through `scripts/run-app.sh`, **not** `electron .`: macOS grants the Microphone / System Audio
 Recording permissions to the `vendor/Gomnote.app` bundle; run from a terminal, the system audio track is silent with no error).
+
+On Windows (x64) the same `npm run app` works from source. Only Node.js ≥ 22 must be installed first (`winget install OpenJS.NodeJS.LTS Git.Git`
+gets it and git); `npm run app` then finds git, CMake, Visual Studio Build Tools (C++) and the Vulkan SDK, and offers to install what is
+missing with winget (`scripts/windows-tools.mjs`; without a terminal, only with `GOMNOTE_INSTALL_TOOLS=1`). With the Vulkan SDK and a Vulkan
+driver, whisper and llama are built for the GPU, otherwise for the CPU (`GOMNOTE_GGML_BACKEND=cpu|vulkan` forces one). Not there yet: meeting detection, importing m4a/mp3, exporting a recording, the release build.
 
 You don't need a microphone or a real meeting to try things:
 
