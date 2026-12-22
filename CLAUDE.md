@@ -319,8 +319,9 @@ Overview for contributors: [docs/README.md](docs/README.md).
   "System audio recording" permissions to the responsible process; when run from VS Code, VS Code must have the permission; without it
   the loopback track goes `ended` and **fails silently with no error**. The `no-system-audio` warning panel shows when this happens.
   The bundle opened is `vendor/<APP.name>.app` (`scripts/make-bundle.sh`): a copy of Electron.app with a changed Info.plist
-  (name, bundle id `local.<APP.id>`, Vietnamese permission-request strings) + `.icns` from `assets/icon.png`. Don't modify/re-sign the executable
-  (Electron's ad-hoc signature doesn't bind Info.plist). **Rebuild only when inputs change** (Electron version, icon, name/id, script):
+  (name, bundle id `local.<APP.id>`, Vietnamese permission-request strings) + `.icns` from `assets/icon.png`, executable renamed to `<APP.name>`
+  and the bundle re-signed ad-hoc with identifier `local.<APP.id>`: with Electron's own signature (`Identifier=Electron`, Info.plist not bound)
+  the macOS permission prompts say "Electron". **Rebuild only when inputs change** (Electron version, icon, name/id, script):
   the Microphone/System audio recording/Automation permissions are tied to the bundle. Menu bar icon: `assets/trayTemplate{,@2x}.png` (black + alpha).
 - `afconvert` sometimes outputs WAV `WAVE_FORMAT_EXTENSIBLE` (0xFFFE, when the source file has a channel layout, seen with m4a):
   the real format is in the SubFormat GUID. `adapters/audio/wav.ts` reads both.

@@ -5,8 +5,12 @@
 #
 # The bundle is rebuilt ONLY when its inputs change (Electron version, icon, name/id, this script):
 # macOS ties the Microphone / System Audio Recording / Automation permissions to the bundle, and a
-# rebuilt bundle may have to ask again. The main executable is not modified (Electron's ad-hoc
-# signature does not bind Info.plist), so no re-signing is needed.
+# rebuilt bundle may have to ask again.
+#
+# The main executable is renamed to <Name> and the bundle re-signed ad-hoc with identifier local.<id>:
+# Electron's own signature says Identifier=Electron and does not bind Info.plist, so macOS' permission
+# prompts (Microphone, System Audio Recording) named the app "Electron". Ad-hoc signing is
+# deterministic: same inputs, same hash, so permissions survive a rebuild with unchanged inputs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -40,6 +44,8 @@ setOrAdd() { pb "Set :$1 $2" 2>/dev/null || pb "Add :$1 string $2"; }
 setOrAdd CFBundleName "$name"
 setOrAdd CFBundleDisplayName "$name"
 setOrAdd CFBundleIdentifier "local.$id"
+setOrAdd CFBundleExecutable "$name"
+mv "$tmp/$name.app/Contents/MacOS/Electron" "$tmp/$name.app/Contents/MacOS/$name"
 setOrAdd LSApplicationCategoryType "public.app-category.productivity"
 setOrAdd NSMicrophoneUsageDescription "$name ghi âm giọng của bạn trong cuộc họp (track Tôi)."
 setOrAdd NSAudioCaptureUsageDescription "$name ghi âm thanh của cuộc họp phát ra loa (track Họ)."
@@ -57,6 +63,10 @@ if [[ -f "$icon" ]]; then
 else
   echo "warning: $icon missing, keeping Electron's icon" >&2
 fi
+
+# Last, after every change to the bundle: seals Info.plist and the icon. Helpers/frameworks keep Electron's signatures.
+codesign --force --sign - --identifier "local.$id" "$tmp/$name.app" 2>&1 | { grep -v 'replacing existing signature' || true; } >&2
+codesign --verify --strict "$tmp/$name.app"
 
 rm -rf "$bundle"
 mv "$tmp/$name.app" "$bundle"
