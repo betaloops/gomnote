@@ -1,6 +1,6 @@
 # Typecheck, lint, format, unit tests and the license gate on every pull request, or by hand (Actions → CI → Run workflow).
 # Not on push to main: run the same commands locally before pushing.
-# macOS arm64 runner: package.json pins os=darwin / cpu=arm64, and tests use afconvert.
+# macOS arm64 runner: tests use afconvert (macOS only). No Windows job yet: the Windows build is not tried in CI.
 # No models, no whisper/llama build: the tests are pure logic (see CLAUDE.md "Commands").
 name: CI
 
