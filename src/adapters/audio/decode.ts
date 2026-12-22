@@ -7,6 +7,9 @@
  *   opusscript (MIT; libopus BSD-3 compiled to WASM) → temp float WAV →
  *   afconvert to resample. (ogg-opus-decoder was rejected: its dependency
  *   codec-parser is LGPL-3.0.)
+ *
+ * Windows has no `afconvert`: .opus/.ogg are decoded by libopus at 16 kHz directly (opus.ts), and a WAV is
+ * read as is when it is already 16 kHz mono. Other formats (m4a, mp3…) are refused there for now.
  */
 import { execFile } from "node:child_process";
 import fs from "node:fs";
@@ -15,6 +18,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import OpusScript from "opusscript";
 import { oggPackets, parseOpusHead } from "./ogg.js";
+import { decodeOggOpusTo16k } from "./opus.js";
 import { decodeWav, encodeWavFloat32 } from "./wav.js";
 import type { Pcm } from "../../core/types.js";
 
@@ -83,9 +87,21 @@ async function decodeOggOpus(input: string): Promise<Pcm> {
   }
 }
 
+/** Windows: no system decoder/resampler is used yet (see the header). */
+function loadAudioWindows(input: string, ext: string): Pcm {
+  if (ext === ".opus" || ext === ".ogg") return { samples: decodeOggOpusTo16k(fs.readFileSync(input)), sampleRate: 16000 };
+  if (ext === ".wav") {
+    const { samples, sampleRate } = decodeWav(fs.readFileSync(input));
+    if (sampleRate === 16000) return { samples, sampleRate };
+    throw new Error(`${input}: ${sampleRate} Hz WAV; on Windows only 16 kHz mono WAV is read for now`);
+  }
+  throw new Error(`${input}: on Windows only .opus/.ogg and 16 kHz mono .wav are read for now`);
+}
+
 export async function loadAudio(input: string): Promise<Pcm> {
   if (!fs.existsSync(input)) throw new Error(`Audio file not found: ${input}`);
   const ext = path.extname(input).toLowerCase();
+  if (process.platform === "win32") return loadAudioWindows(input, ext);
   if (ext === ".opus" || ext === ".ogg") return decodeOggOpus(input);
   return afconvertTo16kMono(input);
 }

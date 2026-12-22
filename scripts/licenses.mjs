@@ -16,9 +16,10 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { spdxAllowed } from "./spdx.mjs";
 
-const root = path.resolve(path.dirname(new URL(import.meta.url).pathname), "..");
+const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const RESTRICTIVE = [
   [/commons\s+clause/i, "Commons Clause"],
   [/business\s+source\s+license/i, "BUSL"],

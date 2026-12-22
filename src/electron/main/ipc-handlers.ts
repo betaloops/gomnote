@@ -205,13 +205,19 @@ export function installIpc(c: IpcContext): void {
   handle("askBrowsers", () => c.detect.browserAccess());
   handle("askMic", async () => {
     // Dev runs never trigger the macOS question (it would be attributed to whatever launched them).
-    if (!c.isolated && systemPreferences.getMediaAccessStatus("microphone") === "not-determined") {
+    // Windows has no such question (askForMediaAccess is macOS only): the status comes from Privacy settings.
+    if (process.platform === "darwin" && !c.isolated && systemPreferences.getMediaAccessStatus("microphone") === "not-determined") {
       const ok = await systemPreferences.askForMediaAccess("microphone");
       c.log(`microphone access (onboarding): ${ok ? "granted" : "denied"}`);
     }
     return systemPreferences.getMediaAccessStatus("microphone");
   });
   handle("openPrivacy", (pane) => {
+    if (process.platform === "win32") {
+      // Only the microphone has a privacy switch on Windows: loopback needs no permission, and there is no Automation.
+      if (pane !== "mic" && pane !== "audio" && pane !== "automation") throw new Error("bad pane");
+      return pane === "mic" ? shell.openExternal("ms-settings:privacy-microphone") : undefined;
+    }
     const anchor =
       pane === "mic"
         ? "Privacy_Microphone"

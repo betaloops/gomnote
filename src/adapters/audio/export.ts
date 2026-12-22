@@ -3,7 +3,7 @@
  *
  * A recorded meeting is two Ogg Opus tracks (me.opus = mic, them.opus = system audio) in
  * meeting time; they are mixed into one mono track and encoded to AAC (.m4a) by macOS
- * `afconvert` (no ffmpeg, see decode.ts). Decoding and mixing stream block by block, so an
+ * `afconvert` (no ffmpeg, see decode.ts); not available on Windows yet. Decoding and mixing stream block by block, so an
  * hour-long meeting never sits in memory as PCM. An imported meeting is exported as its
  * source file, untouched.
  */
@@ -12,50 +12,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import OpusScript from "opusscript";
-import { oggPackets, parseOpusHead } from "./ogg.js";
+import { opusBlocks16k } from "./opus.js";
 import { t as tr } from "../../core/i18n/index.js";
 
 const run = promisify(execFile);
 const RATE = 16000;
 /** AAC bitrate: plenty for 16 kHz mono speech (~22 MB per hour). */
 const AAC_BPS = 48_000;
-
-/** 16 kHz mono samples of an Ogg Opus file, in blocks, with pre-skip dropped and the end trimmed. */
-function* opusBlocks16k(buf: Buffer): Generator<Float32Array> {
-  let lastGranule = -1n;
-  for (const p of oggPackets(buf)) if (p.lastInPage && p.granule >= 0n) lastGranule = p.granule;
-  const packets = oggPackets(buf);
-  const head = packets.next();
-  if (head.done) throw new Error("Empty Ogg file");
-  const { channels, preSkip } = parseOpusHead(head.value.data);
-  packets.next(); // OpusTags
-  // Granules count 48 kHz samples; this decoder runs at 16 kHz.
-  let skip = Math.round(preSkip / 3);
-  let left = lastGranule >= 0n ? Math.max(0, Math.floor((Number(lastGranule) - preSkip) / 3)) : Infinity;
-  const dec = new OpusScript(RATE, channels as 1 | 2, OpusScript.Application.VOIP);
-  try {
-    for (const pkt of packets) {
-      if (left <= 0) break;
-      const pcm = dec.decode(pkt.data); // int16 interleaved
-      const frames = pcm.length / 2 / channels;
-      const from = Math.min(skip, frames);
-      skip -= from;
-      const n = Math.min(frames - from, left);
-      if (n <= 0) continue;
-      const mono = new Float32Array(n);
-      for (let i = 0; i < n; i++) {
-        let s = 0;
-        for (let c = 0; c < channels; c++) s += pcm.readInt16LE(((from + i) * channels + c) * 2);
-        mono[i] = s / channels / 0x8000;
-      }
-      left -= n;
-      yield mono;
-    }
-  } finally {
-    dec.delete();
-  }
-}
 
 /** Pulls exactly n samples at a time from a block generator (zeros once it is done). */
 class Reader {
@@ -146,6 +109,8 @@ export async function exportMeetingAudio(src: { source: string } | { tracks: str
       return { seconds: null };
     }
     if (!src.tracks.length) throw new Error(tr("This meeting has no recording."));
+    // No AAC encoder without macOS afconvert (no ffmpeg: license policy). Windows: not built yet.
+    if (process.platform !== "darwin") throw new Error(tr("Exporting the recording is not available on this system yet."));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "export-"));
     try {
       const wav = path.join(dir, "mix.wav");

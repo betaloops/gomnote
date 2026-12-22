@@ -15,7 +15,7 @@ case "${1:-}" in
     ;;
 esac
 mkdir -p "$root/vendor"
-# macOS 14: bản cũ nhất app hỗ trợ (cùng giá trị trong scripts/setup-*.sh). Build ra file tạm rồi mv: app có thể đang chạy bản cũ.
+# macOS 14: bản cũ nhất app hỗ trợ (cùng giá trị trong scripts/setup-native.mjs). Build ra file tạm rồi mv: app có thể đang chạy bản cũ.
 tmp="$root/vendor/.mic-watch.$$"
 trap 'rm -f "$tmp"' EXIT
 swiftc -O -target arm64-apple-macos14.0 -o "$tmp" "$root/tools/mic-watch/main.swift"

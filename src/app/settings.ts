@@ -2,7 +2,7 @@
  * App settings for the AI provider and the ASR engine (thuần Node, có test): `llm.provider`, the
  * model of each API provider and `asr.engine` live in the user's config.json (the file the app
  * passes to the CLI with --config); API keys (Anthropic, OpenAI, Soniox) live encrypted
- * in secrets.json (Electron safeStorage = macOS Keychain), never in config.json, and reach the CLI
+ * in secrets.json (Electron safeStorage: Keychain on macOS, DPAPI on Windows), never in config.json, and reach the CLI
  * only through the child's environment (API_PROVIDERS[p].env, `asr.soniox.apiKeyEnv`).
  */
 import fs from "node:fs";
@@ -162,7 +162,7 @@ export class KeyStore {
   set(key: string | null): void {
     const data = readJson(this.file);
     if (key) {
-      if (!this.cipher.isEncryptionAvailable()) throw new Error(t("The macOS Keychain is not available; the key cannot be saved."));
+      if (!this.cipher.isEncryptionAvailable()) throw new Error(t("The system keychain is not available; the key cannot be saved."));
       data[this.field] = this.cipher.encryptString(key).toString("base64");
     } else {
       delete data[this.field];

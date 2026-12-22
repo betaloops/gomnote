@@ -14,6 +14,8 @@ export interface WorkerProcess {
   readonly signalCode: NodeJS.Signals | null;
   kill(sig?: NodeJS.Signals): boolean;
   once(ev: "exit", fn: () => void): unknown;
+  /** Closed to stop the worker on Windows (no SIGTERM there). */
+  readonly stdin?: { end(): unknown } | null;
 }
 
 export interface LiveDeps {
@@ -100,7 +102,7 @@ export class LiveWorker {
   }
 
   /**
-   * SIGTERM: the worker unloads whisper and exits; a chunk in flight is left to the pipeline.
+   * SIGTERM (Windows: stdin closed): the worker unloads whisper and exits; a chunk in flight is left to the pipeline.
    * Then forget its text: the next recording sets AppState.recording before start() runs (the capture
    * starts in between), and a window asking getLive then must not get the previous meeting's transcript.
    * Seen while the previous meeting was being processed: the queue's stage updates push state in that gap.
@@ -115,7 +117,10 @@ export class LiveWorker {
           clearTimeout(t);
           res();
         });
-        p.kill("SIGTERM");
+        // Windows has no SIGTERM: kill() ends the worker at once and leaves its whisper-server running (and
+        // holding RAM). Closing stdin is the worker's other way out (cli `live`), and it unloads whisper first.
+        if (process.platform === "win32") p.stdin?.end();
+        else p.kill("SIGTERM");
       });
     }
     this.segs = [];

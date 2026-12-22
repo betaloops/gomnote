@@ -124,7 +124,7 @@ signed + notarized (Developer ID, [release.md](release.md)), which we don't have
   unless `<PREFIX>_UPDATE_URL` is set (checks right at launch, to screenshot the banner).
 
 ### main's stdout can break
-`scripts/run-app.sh` hands the tty of the terminal running it to `open` (`--stdout`/`--stderr`). When that terminal closes (or VS Code closes
+On macOS, `scripts/run-app.sh` hands the tty of the terminal running it to `open` (`--stdout`/`--stderr`). When that terminal closes (or VS Code closes
 the terminal), every later write throws `EIO`. Unhandled, `console.log` in main's `log()` crashes the app ("A JavaScript error occurred
 in the main process", seen when pressing "Recreate notes"). `main/stdio.ts` `ignoreBrokenStdio()` (called at the top of `main.ts`): on an
 EIO/EPIPE/ENXIO/EBADF write error, that stream is dropped for good instead of throwing into the app. Pipeline logs are still in `pipeline.log` in the recording folder.

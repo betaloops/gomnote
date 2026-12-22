@@ -25,7 +25,22 @@ export function env(name: string): string | undefined {
   return process.env[`${APP.envPrefix}_${name}`];
 }
 
-/** ~/Library/Application Support/<id> — macOS only in v1. */
+/**
+ * The app home: models, notes, recordings, data.
+ * - macOS: ~/Library/Application Support/<id>
+ * - Windows: %LOCALAPPDATA%\<id>, not %APPDATA% (Roaming): models are gigabytes, and a roaming profile
+ *   (common on office domains) would copy them at every sign-in.
+ */
 export function appSupportDir(): string {
-  return env("HOME_DIR") ?? path.join(os.homedir(), "Library", "Application Support", APP.id);
+  const own = env("HOME_DIR");
+  if (own) return own;
+  if (process.platform === "win32") {
+    return path.join(process.env.LOCALAPPDATA ?? path.join(os.homedir(), "AppData", "Local"), APP.id);
+  }
+  return path.join(os.homedir(), "Library", "Application Support", APP.id);
+}
+
+/** File name of an executable we build (whisper-server, llama-server, mic-watch): `.exe` on Windows. */
+export function exe(name: string): string {
+  return process.platform === "win32" ? `${name}.exe` : name;
 }

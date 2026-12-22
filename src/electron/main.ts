@@ -69,6 +69,7 @@ import { installIpc } from "./main/ipc-handlers.js";
 import { forMeetingLanguage } from "../domain/lang/meeting-language.js";
 import { LiveWorker } from "../app/live.js";
 import { appMenuTemplate, trayMenuTemplate, trayTitle, type MenuActions } from "./main/menus.js";
+import { trayIcons, type TrayIcons } from "./main/tray-icon.js";
 import { PrefsFile } from "../app/prefs.js";
 import { ProcessingQueue } from "../app/queue.js";
 import { RecordingController } from "../app/recording.js";
@@ -325,7 +326,8 @@ const recording = new RecordingController({
   suggestTemplate: (startMs) => recurringSuggestion(root(), startMs, templates.own),
   askMic: async () => {
     const micBefore = systemPreferences.getMediaAccessStatus("microphone");
-    if (!audioMock && micBefore !== "granted") {
+    // askForMediaAccess is macOS only; on Windows the status follows Settings → Privacy → Microphone.
+    if (process.platform === "darwin" && !audioMock && micBefore !== "granted") {
       const ok = await systemPreferences.askForMediaAccess("microphone");
       log(`microphone access: ${micBefore} → ${ok ? "granted" : "denied"}`);
     }
@@ -389,6 +391,9 @@ const meetings = new MeetingService({
 
 let tray: Tray | null = null;
 let trayHasImage = false;
+/** Windows (main/tray-icon.ts): the icon itself shows recording, since there is no tray title there. */
+let winTray: TrayIcons | null = null;
+let winTrayRecording = false;
 
 /** Downloads wait while a meeting is recorded (the call keeps the bandwidth); also after a failed start. */
 store.subscribe((s) => {
@@ -412,8 +417,16 @@ store.subscribe((s) => {
 store.subscribe((s) => {
   if (tray) {
     const { title, tooltip } = trayTitle(s, trayHasImage);
-    tray.setTitle(title);
-    tray.setToolTip(tooltip);
+    if (winTray) {
+      if (winTrayRecording !== !!s.recording) {
+        winTrayRecording = !!s.recording;
+        tray.setImage(winTrayRecording ? winTray.recording : winTray.idle);
+      }
+      tray.setToolTip(s.recording ? `${tooltip}${title}` : tooltip);
+    } else {
+      tray.setTitle(title);
+      tray.setToolTip(tooltip);
+    }
   }
   send("state", s);
 });
@@ -682,6 +695,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.setName(APP.name);
+  // Windows: notifications are shown under this id (without it, under "electron.app.Electron").
+  if (process.platform === "win32") app.setAppUserModelId(`local.${APP.id}`);
   // Before `ready`: media elements stream (and seek in) a custom scheme only with these privileges.
   protocol.registerSchemesAsPrivileged([
     { scheme: AUDIO_SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
@@ -767,9 +782,11 @@ if (!app.requestSingleInstanceLock()) {
       w.reload();
     });
     const win = appWindow.create();
+    const assets = path.join(here, "..", "..", "assets");
+    winTray = process.platform === "win32" ? trayIcons(assets) : null;
     // Black + alpha "…Template.png" (+ @2x picked up by name): macOS tints it for light/dark menu bars.
-    const trayImage = nativeImage.createFromPath(path.join(here, "..", "..", "assets", "trayTemplate.png"));
-    trayImage.setTemplateImage(true);
+    const trayImage = winTray?.idle ?? nativeImage.createFromPath(path.join(assets, "trayTemplate.png"));
+    if (!winTray) trayImage.setTemplateImage(true);
     trayHasImage = !trayImage.isEmpty();
     tray = new Tray(trayImage);
     tray.setTitle(trayHasImage ? "" : " ◎");

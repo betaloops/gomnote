@@ -73,7 +73,7 @@ describe("KeyStore", () => {
   });
   it("refuses to store in clear when encryption is unavailable", () => {
     const ks = new KeyStore(path.join(tmp, "secrets.json"), fake(false));
-    expect(() => ks.set(key)).toThrow(/Keychain/);
+    expect(() => ks.set(key)).toThrow(/keychain/i);
   });
   it("an unreadable file means no key", () => {
     const f = path.join(tmp, "secrets.json");

@@ -38,7 +38,7 @@ export function openKeyDialog(owner: KeyOwner, choice: string | null): void {
     <p>${model ? tr("{model} runs in the cloud and needs your own {name} API key.", { model, name }) : tr("The key is checked with {name} before it is saved.", { name })}</p>
     <input id="keyInput" class="input key-input" type="password" aria-label="${tr("{name} API key", { name })}" aria-describedby="keyError" placeholder="${example}" autocomplete="off" spellcheck="false">
     <p id="keyError" class="dlg-error" role="alert" hidden></p>
-    <small>${tr("Stored encrypted in the macOS Keychain, used only on this Mac. Get a key at {site}.", {
+    <small>${tr("Stored encrypted by the operating system, used only on this computer. Get a key at {site}.", {
       site: owner === "soniox" ? "console.soniox.com" : s.apis[owner].console,
     })}</small>
     <div class="dlg-warn">${ICON.info}<span>${
