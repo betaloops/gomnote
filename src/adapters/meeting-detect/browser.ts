@@ -56,7 +56,11 @@ export function tabsScript(appId: string): string {
   ].join("\n");
 }
 
-export type TabsResult = { ok: true; urls: string[] } | { ok: false; denied: boolean; error: string };
+/**
+ * `activeOnly`: only the tab in front of each window was read (Windows, browser-windows.ts), so a match stays valid
+ * while that browser holds the mic even when a later read no longer sees it.
+ */
+export type TabsResult = { ok: true; urls: string[]; activeOnly?: boolean } | { ok: false; denied: boolean; error: string };
 
 /** osascript's message for an error, and whether it is the Automation permission (-1743). */
 export function tabsError(stderr: string): { denied: boolean; error: string } {

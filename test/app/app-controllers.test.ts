@@ -40,7 +40,7 @@ const initial = (): AppState => ({
   language: "en",
   folders: [],
   templates: [],
-  meetingDetect: { enabled: true, error: null, webError: null, holding: [], web: true },
+  meetingDetect: { enabled: true, error: null, webError: null, holding: [], web: true, webPermission: true },
   onboarding: false,
   download: null,
   queueWait: null,
@@ -475,6 +475,7 @@ describe("MeetingDetectController", () => {
     const d = new MeetingDetectController({
       store,
       config: () => cfg.meetingDetect,
+      webPermission: true,
       micWatchBin: () => "/nope",
       createWatch: (_bin, _opts, h) => {
         const w = { h, stopped: false, holding: [] as { app: string; since: number; confirmed: boolean }[] };
@@ -552,7 +553,7 @@ describe("MeetingDetectController", () => {
     expect((await d.browserAccess()).find((b) => b.browser === chrome.name)).toEqual({ browser: chrome.name, ok: false, denied: true });
     await d.setEnabled(false);
     expect(watches[0]!.stopped).toBe(true);
-    expect(store.state.meetingDetect).toEqual({ enabled: false, error: null, webError: null, holding: [], web: true });
+    expect(store.state.meetingDetect).toEqual({ enabled: false, error: null, webError: null, holding: [], web: true, webPermission: true });
   });
 });
 

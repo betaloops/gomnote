@@ -45,6 +45,7 @@ import { loadConfig } from "../core/config.js";
 import { isLangPref, lang, resolveLang, setLang, t } from "../core/i18n/index.js";
 import { MicWatch } from "../adapters/meeting-detect/watch.js";
 import { appRunning, readTabs } from "../adapters/meeting-detect/browser.js";
+import { readTabsWindows } from "../adapters/meeting-detect/browser-windows.js";
 import { DesktopCaptureSource } from "../adapters/recorder/desktop-capturer/desktop-capturer.js";
 import { MockFileSource, parseMockSpec } from "../adapters/recorder/mock/mock-source.js";
 import type { RecorderSource } from "../core/recorder.js";
@@ -126,6 +127,7 @@ const store = new Store({
     webError: null,
     holding: [],
     web: cfg.meetingDetect.browsers.length > 0,
+    webPermission: process.platform === "darwin",
   },
   onboarding: false,
   download: null,
@@ -297,8 +299,11 @@ const detect = new MeetingDetectController({
   config: () => cfg.meetingDetect,
   micWatchBin: () => cfg.paths.micWatch,
   createWatch: (bin, opts, h, web) => new MicWatch(bin, opts, h, web),
-  readTabs,
-  appRunning,
+  // Windows: the helper reads the tab in front of each window (UI Automation), no permission; appRunning only serves the
+  // macOS permission question.
+  readTabs: process.platform === "win32" ? (app, ms) => readTabsWindows(cfg.paths.micWatch, app, ms) : readTabs,
+  appRunning: process.platform === "win32" ? async () => false : appRunning,
+  webPermission: process.platform === "darwin",
   ui: promptWindow,
   quiet: isolated,
   record: () => {

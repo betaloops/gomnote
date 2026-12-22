@@ -93,9 +93,9 @@ function meetingDetectSec(first = false): Html {
         </select></div>
     </div>
     <div class="note${status.bad ? " bad" : ""}">${ICON.info}<span>${status.text}</span></div>
-    ${md.enabled && S.webAsking ? html`<div class="note note-tight">${ICON.info}<span>${tr("Asking for permission to read tabs: macOS may show a dialog for each open browser; choose “Allow”.")}</span></div>` : ""}
+    ${md.enabled && md.webPermission && S.webAsking ? html`<div class="note note-tight">${ICON.info}<span>${tr("Asking for permission to read tabs: macOS may show a dialog for each open browser; choose “Allow”.")}</span></div>` : ""}
     ${md.enabled && md.webError ? html`<div class="note note-tight bad">${ICON.info}<span>${md.webError}</span></div>` : ""}
-    ${md.enabled && md.web && !md.webError && !S.webAsking ? html`<div class="note note-tight">${ICON.info}<span>${tr("Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the tab addresses to tell whether it is a meeting (nothing is sent anywhere; macOS asks once per browser). Works with Chrome, Edge, Brave, Arc and Safari; not Firefox.", { app: S.st?.appName ?? "" })}</span></div>` : ""}`;
+    ${md.enabled && md.web && !md.webError && !S.webAsking ? html`<div class="note note-tight">${ICON.info}<span>${md.webPermission ? tr("Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the tab addresses to tell whether it is a meeting (nothing is sent anywhere; macOS asks once per browser). Works with Chrome, Edge, Brave, Arc and Safari; not Firefox.", { app: S.st?.appName ?? "" }) : tr("Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the address of the tab in front of each window to tell whether it is a meeting (nothing is sent anywhere). Works with Chrome, Edge, Brave and Firefox.", { app: S.st?.appName ?? "" })}</span></div>` : ""}`;
 }
 
 /** = ABOUT_MAX (domain/prompts/context.ts; the renderer compiles only src/electron). Main checks it again. */

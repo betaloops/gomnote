@@ -107,6 +107,7 @@
   "Folder not found (just deleted?).": "Không tìm thấy thư mục (vừa bị xoá?).",
   "From an environment variable": "Từ biến môi trường",
   "Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the tab addresses to tell whether it is a meeting (nothing is sent anywhere; macOS asks once per browser). Works with Chrome, Edge, Brave, Arc and Safari; not Firefox.": "Google Meet và Zoom web: khi trình duyệt dùng micro, {app} đọc địa chỉ các tab để biết có phải cuộc họp không (không gửi đi đâu; macOS hỏi quyền một lần cho mỗi trình duyệt). Hỗ trợ Chrome, Edge, Brave, Arc, Safari; Firefox thì không.",
+  "Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the address of the tab in front of each window to tell whether it is a meeting (nothing is sent anywhere). Works with Chrome, Edge, Brave and Firefox.": "Google Meet và Zoom web: khi trình duyệt dùng micro, {app} đọc địa chỉ của tab đang mở ở mỗi cửa sổ để biết có phải cuộc họp không (không gửi đi đâu). Hỗ trợ Chrome, Edge, Brave, Firefox.",
   "Has the {app} meeting ended?": "Cuộc họp {app} đã kết thúc?",
   "Hide Others": "Ẩn các ứng dụng khác",
   "Hide sidebar": "Ẩn thanh bên",

@@ -37,7 +37,7 @@ export interface MicWatchHandlers {
 export interface WebOptions {
   browsers: readonly Browser[];
   meetings: readonly WebMeeting[];
-  /** Tests inject a fake; default asks the browser with osascript. */
+  /** Tests inject a fake; default asks the browser with osascript (macOS; the app passes browser-windows.ts on Windows). */
   readTabs?: (appId: string) => Promise<TabsResult>;
 }
 
@@ -51,6 +51,11 @@ export class MicWatch {
   private webTimer: NodeJS.Timeout | null = null;
   private webBusy = false;
   private webFailed = false;
+  /**
+   * Browser app → the web meeting it last showed, for reads that see only the tab in front (`activeOnly`, Windows):
+   * kept while that browser holds the mic, so switching to another tab mid-meeting does not end it.
+   */
+  private sticky = new Map<string, string>();
 
   constructor(
     private readonly bin: string,
@@ -100,7 +105,9 @@ export class MicWatch {
   /** Feed a mic snapshot (from the helper; tests call it directly). */
   onMic(apps: MicApp[]): void {
     this.mic = apps;
-    if (!this.browsersOnMic().length) this.web = [];
+    const on = new Set(this.browsersOnMic().map((b) => b.app));
+    for (const app of this.sticky.keys()) if (!on.has(app)) this.sticky.delete(app);
+    if (!on.size) this.web = [];
     this.emit(this.detector.update(this.mic, Date.now(), this.web));
     this.h.onChange();
     this.scheduleWeb(0);
@@ -136,7 +143,9 @@ export class MicWatch {
           failure ??= { browser: b.name, denied: r.denied, error: r.error };
           continue;
         }
-        const name = webMeetingOf(this.webOpts.meetings, r.urls);
+        const seen = webMeetingOf(this.webOpts.meetings, r.urls);
+        if (seen && r.activeOnly) this.sticky.set(b.app, seen);
+        const name = seen ?? (r.activeOnly ? this.sticky.get(b.app) : undefined);
         if (name) found.add(name);
       }
       if (this.stopped) return;
