@@ -60,7 +60,7 @@ async function pickLocal(kind: "whisper" | "llm", ref: string): Promise<string |
 }
 
 /**
- * Cài đặt → Model AI, "Use": `whisper:<ref>`, `soniox` (speech) or `local:<ref>`, `api:<provider>:<model>` (notes).
+ * Cài đặt → Model AI, "Use": `whisper:<ref>`, `soniox` (speech) or `local:<ref>`, `api:<provider>:<model>`, `cc:<model>` (notes).
  * Sets the engine / provider and its model together. A cloud model without a key asks for it first: nothing changes
  * until the key works (key-dialog.ts calls back here with the same choice).
  */
@@ -81,6 +81,10 @@ async function chooseAi(v: string): Promise<void> {
     const [p, model = ""] = rest.split(/:(.*)/s) as [ApiProviderId, string];
     const r = await B.setModel(p, model);
     S.settings = r.ok ? await B.setProvider(p) : r.settings;
+    if (!r.ok) error = r.error ?? tr("Could not save.");
+  } else if (kind === "cc") {
+    const r = await B.setClaudeCodeModel(rest);
+    S.settings = r.ok ? await B.setProvider("claude-code") : r.settings;
     if (!r.ok) error = r.error ?? tr("Could not save.");
   }
   if (error) S[speech ? "modelsStatus" : "modelStatus"] = { kind: "bad", text: error };

@@ -135,6 +135,7 @@ export function installIpc(c: IpcContext): void {
   handle("setProvider", (p) => c.ai.setProvider(p));
   handle("setKey", (p, raw) => c.ai.setKey(p, raw));
   handle("setModel", (p, raw) => c.ai.setModel(p, raw));
+  handle("setClaudeCodeModel", (raw) => c.ai.setClaudeCodeModel(raw));
   handle("connectKey", (p, raw) => c.ai.connectKey(p, raw));
   handle("testKey", (p) => c.ai.testKey(p));
   handle("setAsrEngine", (e) => c.ai.setAsrEngine(e));

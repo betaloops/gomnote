@@ -3,7 +3,8 @@
 **Context.** Layer 4 and the summary need an LLM. Some users can use an API, some may not send transcripts out.
 
 **Decision.** The `LLMProvider` interface (`src/core/llm.ts`). Providers: Anthropic (default `claude-sonnet-5-5`), OpenAI
-(Chat Completions via fetch), or local (llama.cpp's `llama-server`, GGUF model). The provider itself tells the pipeline how to use it
+(Chat Completions via fetch), local (llama.cpp's `llama-server`, GGUF model), or Claude Code: the user's own `claude -p`,
+signed in with their own Claude plan, one process per call. The provider itself tells the pipeline how to use it
 (`stages`: whether layer 4 runs, whether the summary has an outline pass); the pipeline never compares provider names.
 
 **Consequences.**
@@ -12,4 +13,9 @@
 - Keys are stored with the Keychain in the app and reach the CLI only through the child process's environment variables.
 - Each API's model is selectable in the app.
 - Local model: Qwen3.5-9B, 32k context (a ~50-minute meeting fits in one pass).
+- Claude Code is used only when chosen (`auto` never picks it: it spends the user's plan, shared with their own use of Claude Code).
+  Gomnote does not hold the sign-in and ships no part of Claude Code; each user runs their own install for their own meetings.
+  It runs isolated (no tools, none of the user's settings/hooks/MCP servers, no session history, empty cwd, no API key in its
+  environment), because the transcript is untrusted text. Not installed → no summary, the transcript survives.
+  Meeting content then falls under the user's Claude plan terms (whether it may be used for training is their account setting), not the API's.
 - Default API: Sonnet 5.5 ("Action items" on par with Opus, cheaper). Measurements: [design/llm.md](../design/llm.md).

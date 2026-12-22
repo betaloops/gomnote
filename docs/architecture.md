@@ -42,7 +42,7 @@ src/
                voice library, vectors), output/ (notes, diff, action items), summarize/ (summary, structured notes, template suggestion),
                live/ (chunk plan, valve), meeting-detect/ (detector, popup), recorder/ (aligner, level), folders/
   adapters/    interface implementations, with I/O; one subfolder per adapter: asr/ (whisper-local/, openai-compatible/,
-               soniox/ (async + real-time protocol) + engine.ts), llm/ (anthropic/, openai/, llama-local/ + index.ts, apis.ts,
+               soniox/ (async + real-time protocol) + engine.ts), llm/ (anthropic/, openai/, llama-local/, claude-code/ + index.ts, apis.ts,
                sse.ts), recorder/ (session, opus, join + desktop-capturer/ (Electron source, used only by electron/), mock/ (audio-mock),
                native-helper/ (JSON-lines)), audio/, vad/silero, speaker/ (CAM++, diarize, provisional names), models/ (registry, RAM gate,
                free-port), meeting-detect/ (helper), dataset/, storage/ (data file repos: SessionRepo, NoteRepo, VoiceRepo,

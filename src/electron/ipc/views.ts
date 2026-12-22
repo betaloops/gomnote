@@ -226,7 +226,7 @@ export interface AppState {
   /** `phase`: which model the current step runs on (app/stage.ts); null before the first step. */
   processing: { id: string; stage: string; phase: ProcessingPhase | null; steps: ProcessingStep[] } | null;
   queue: string[];
-  llm: { kind: "anthropic" | "openai" | "local" | "none"; label: string };
+  llm: { kind: "anthropic" | "openai" | "local" | "claude-code" | "none"; label: string };
   /** ASR engine the next note uses. */
   asr: AsrView;
   lastError: string | null;
@@ -357,7 +357,7 @@ export type Nav =
   | { view: "contacts" }
   | { view: "meeting"; id: string; tab?: string };
 
-export type Provider = "auto" | ApiProviderId | "local";
+export type Provider = "auto" | ApiProviderId | "local" | "claude-code";
 export type ApiProviderId = "anthropic" | "openai";
 /** Cloud services that take an API key. */
 export type KeyOwner = ApiProviderId | "soniox";
@@ -381,6 +381,8 @@ export interface AiSettings {
   /** In "auto" order: anthropic, openai. */
   apis: Record<ApiProviderId, ApiSettings>;
   local: { model: string; missing: string | null };
+  /** The user's own Claude Code (`claude -p`, their Claude plan): `command` null = not found on this machine. */
+  claudeCode: { model: string; models: string[]; command: string | null };
   /** What the next note will use. */
   effective: AppState["llm"];
   asr: {

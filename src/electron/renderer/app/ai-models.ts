@@ -315,6 +315,33 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
     });
   }
 
+  // The user's own Claude Code: their Claude plan, no key here. Not installed → how to get it instead of "Use".
+  const cc = s.claudeCode;
+  const ccAction = (model: string, on: boolean): Html =>
+    on
+      ? inUse()
+      : cc.command
+        ? html`<button class="btn" data-action="chooseAi" data-v="cc:${model}">${tr("Use")}</button>`
+        : html`<small class="no-key">${tr("Not installed")}</small>`;
+  const ccOn = s.provider === "claude-code";
+  cols.push({
+    name: cc.model,
+    badge: "Claude Code",
+    recommended: false,
+    blurb: tr("Runs through Claude Code on this computer with your Claude plan, and counts toward its usage limits."),
+    on: ccOn,
+    cells: [tr("Cloud"), tr("Transcript and “My notes”"), DASH, tr("Included in your Claude plan"), tr("Not needed")],
+    action: ccAction(cc.model, ccOn),
+  });
+  const ccOthers = cc.models.filter((x) => x !== cc.model);
+  const ccGroup = () =>
+    html`<div class="grow-row cmp-group"><span class="label">Claude Code</span>${
+      cc.command
+        ? html`<small class="path">${cc.command}</small>`
+        : html`<small>${tr("Install Claude Code and sign in, then reopen this page.")}</small>`
+    }</div>
+      ${ccOthers.map((x) => row(x, [], [tr("Included in your Claude plan")], ccAction(x, false)))}`;
+
   /** The provider's models other than the one in the comparison. */
   const others = (p: ApiProviderId) => s.apis[p].models.filter((x) => x !== s.apis[p].model);
   const apiGroup = (p: ApiProviderId) => {
@@ -333,8 +360,9 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
   };
   const custom = local && !chosen;
   const list = () =>
-    html`${models.filter((i) => i !== main).map((i) => localRow(i, local && i.selected))}${custom ? customRow(m.llm.name) : ""}${apiIds.map(apiGroup)}`;
-  const count = models.filter((i) => i !== main).length + (custom ? 1 : 0) + apiIds.reduce((n, p) => n + others(p).length, 0);
+    html`${models.filter((i) => i !== main).map((i) => localRow(i, local && i.selected))}${custom ? customRow(m.llm.name) : ""}${apiIds.map(apiGroup)}${ccGroup()}`;
+  const count =
+    models.filter((i) => i !== main).length + (custom ? 1 : 0) + apiIds.reduce((n, p) => n + others(p).length, 0) + ccOthers.length;
 
   const needsKey = isApi(s.provider) && !s.apis[s.provider].key.source ? s.provider : null;
   return html`${compare(

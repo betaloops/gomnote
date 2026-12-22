@@ -86,6 +86,26 @@ Design notes: how this area works, why, and the measurements we have.
   runs after ASR). Runs in 1 pass like Anthropic, layer 4 on. **Not run yet with a real key**, summary quality not compared yet. Formatting errors (`## ##`, "Ai: Em")
   are fixed by deterministic rules on the JSON fields (`applyRules`, see below), not by relying on the prompt.
 
+## Claude Code (`claude -p`)
+
+`adapters/llm/claude-code/claude-code.ts`, `llm.provider: "claude-code"`, config `llm.claudeCode` (`command` "" = look for it, `model` = what
+`claude --model` takes, default the alias `sonnet`, `timeoutMs`). Uses the user's own Claude Code and Claude plan: no key in the app.
+`auto` never picks it. Runs off this machine, so live-context may use it while recording (`isRemoteLlm`); tầng 4 on, summary in 1 pass, like the APIs.
+
+- One `claude -p --output-format json` process per call; the user prompt on **stdin** (never on the command line), `--system-prompt` = ours,
+  `--effort` = our effort (same 5 levels), `--json-schema` = `z.toJSONSchema` **without `$schema`**: the CLI rejects zod's 2020-12 URI
+  ("no schema with key or ref"). Answer: `structured_output` (else `result` parsed); `is_error` → Claude Code's own message (usage limit, sign-in, unknown model).
+- Isolation, because the transcript is untrusted and the user's Claude Code is set up for their own work: `--tools ""` (nothing said in a
+  meeting can run a command), `--setting-sources ""` + `--strict-mcp-config` (no user hooks/plugins/MCP servers see the transcript),
+  `--no-session-persistence` (no copy in `~/.claude/projects`), an empty temporary cwd (no CLAUDE.md), and no `*_API_KEY` in its environment
+  (ANTHROPIC_API_KEY would bill a key instead of the plan; `CLAUDE_CODE_OAUTH_TOKEN` from `claude setup-token` is kept).
+- Finding it (`findClaude`): an app opened from Finder does not have the shell's PATH, so PATH, `~/.local/bin`, `~/.claude/local`,
+  `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin` and every nvm version are looked at, and the **newest** install wins (version read
+  from the file name of the native installer or the npm package.json, without running it). Seen: a stale 2.0.32 in /opt/homebrew besides
+  2.1.273 under nvm; first-found would have picked the old one. An old CLI that does not know a flag → the error says `claude update`.
+- Measured on M1, Claude Code 2.1.273, `sonnet`: a call has ~2–4 s of overhead (process start + first token); summary of a 5-minute meeting
+  (8.5k characters) at effort high 58 s; live-context guess 4.6 s. Summary quality not compared with the Anthropic API on the lab yet.
+
 ## Summary returns schema-checked JSON
 
 Principle: "don't build prompt, build schema and rules". The minutes pass (one pass, from the outline, merging parts)

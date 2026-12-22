@@ -16,8 +16,7 @@
  */
 import type { Config } from "../core/config.js";
 import type { LLMProvider } from "../core/llm.js";
-import { createProvider, resolveLlm } from "../adapters/llm/index.js";
-import { isApiProvider } from "../adapters/llm/apis.js";
+import { createProvider, isRemoteLlm, resolveLlm } from "../adapters/llm/index.js";
 import type { Segment } from "../core/types.js";
 import type { SessionMeta } from "../core/data.js";
 import type { TemplateChoice } from "../domain/prompts/meeting.js";
@@ -81,7 +80,7 @@ export interface LiveContextDeps {
 }
 
 /**
- * The API model a guess may use during a meeting: the chosen LLM when it is an API, else the first API with a key
+ * The model a guess may use during a meeting: the chosen LLM when it runs off this machine (an API, Claude Code), else the first API with a key
  * (Anthropic → OpenAI), even when notes are summarized locally. Null: no key. A local model never: whisper is loaded (RAM rule).
  */
 export function liveLlm(cfg: Config, env: NodeJS.ProcessEnv): LLMProvider | null {
@@ -93,8 +92,8 @@ export function liveLlm(cfg: Config, env: NodeJS.ProcessEnv): LLMProvider | null
     }
   };
   let choice = pick(cfg);
-  if (!choice || !isApiProvider(choice.kind)) choice = pick({ ...cfg, llm: { ...cfg.llm, provider: "auto" } });
-  if (!choice || !isApiProvider(choice.kind)) return null;
+  if (!choice || !isRemoteLlm(choice.kind)) choice = pick({ ...cfg, llm: { ...cfg.llm, provider: "auto" } });
+  if (!choice || !isRemoteLlm(choice.kind)) return null;
   return createProvider(cfg, choice, env);
 }
 

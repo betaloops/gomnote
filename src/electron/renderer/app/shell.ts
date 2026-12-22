@@ -100,7 +100,13 @@ export function renderFoot(): void {
   } else if (S.st?.llm.kind === "none") {
     f.textContent = tr("No AI summary model");
   } else {
-    f.textContent = S.st?.llm.kind === "local" ? tr("{model} · on-device", { model: S.st.llm.label }) : `${S.st?.llm.label ?? "API"} · API`;
+    const llm = S.st?.llm;
+    f.textContent =
+      llm?.kind === "local"
+        ? tr("{model} · on-device", { model: llm.label })
+        : llm?.kind === "claude-code"
+          ? `${llm.label.replace(/^claude-code:/, "")} · Claude Code`
+          : `${llm?.label ?? "API"} · API`;
   }
 }
 

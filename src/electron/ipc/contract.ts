@@ -128,6 +128,8 @@ export interface IpcMethods {
   /** Check a typed key with its service, and save it only if it works. */
   connectKey: M<[p: KeyOwner, k: string], WithSettings>;
   setModel: M<[p: ApiProviderId, m: string], WithSettings>;
+  /** Model `claude --model` takes (config llm.claudeCode.model). */
+  setClaudeCodeModel: M<[m: string], WithSettings>;
   setAsrEngine: M<[e: "whisper-local" | "soniox"], AiSettings>;
   /** Language of new meetings (config asr.language). */
   setMeetingLanguage: M<[l: MeetingLanguage], AiSettings>;
@@ -222,6 +224,7 @@ export const IPC_CHANNELS = {
   testKey: "settings:testKey",
   connectKey: "settings:connectKey",
   setModel: "settings:setModel",
+  setClaudeCodeModel: "settings:setClaudeCodeModel",
   setAsrEngine: "settings:setAsrEngine",
   setMeetingLanguage: "settings:setMeetingLanguage",
   setProfileName: "settings:setProfileName",

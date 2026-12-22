@@ -11,6 +11,7 @@ import type { Config } from "../core/config.js";
 import { t } from "../core/i18n/index.js";
 import { API_PROVIDER_IDS, API_PROVIDERS, apiModel, isApiProvider, setApiModel, type ApiProviderId } from "../adapters/llm/apis.js";
 import { listApiModels, localMissing, resolveLlm } from "../adapters/llm/index.js";
+import { CLAUDE_CODE_MODELS, findClaude } from "../adapters/llm/claude-code/claude-code.js";
 import { HttpError } from "../core/errors.js";
 import type { AiSettings, ApiSettings, AppState, AsrView } from "../electron/ipc/views.js";
 import { speechPicks } from "./model-picks.js";
@@ -25,6 +26,7 @@ import {
   normalizeModelId,
   normalizeSonioxKey,
   writeApiModel,
+  writeClaudeCodeModel,
   writeAsrEngine,
   writeMeetingLanguage,
   writeProvider,
@@ -161,6 +163,11 @@ export class AiSettingsService {
       pricesAsOf: PRICES_AS_OF,
       apis: Object.fromEntries(API_PROVIDER_IDS.map((p) => [p, api(p)])) as Record<ApiProviderId, ApiSettings>,
       local: { model: cfg.llm.local.model, missing: localMissing(cfg) },
+      claudeCode: {
+        model: cfg.llm.claudeCode.model,
+        models: [...new Set([cfg.llm.claudeCode.model, ...CLAUDE_CODE_MODELS])],
+        command: findClaude(cfg.llm.claudeCode.command, this.d.env),
+      },
       effective: this.llmInfo(),
       asr: {
         engine: cfg.asr.engine,
@@ -228,6 +235,14 @@ export class AiSettingsService {
       const m = normalizeModelId(raw);
       writeApiModel(this.d.configFile, p, m);
       setApiModel(this.cfg, p, m);
+    });
+  }
+
+  setClaudeCodeModel(raw: unknown): Result {
+    return this.attempt(() => {
+      const m = normalizeModelId(raw);
+      writeClaudeCodeModel(this.d.configFile, m);
+      this.cfg.llm.claudeCode.model = m;
     });
   }
 

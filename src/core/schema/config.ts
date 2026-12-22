@@ -111,9 +111,10 @@ export const ConfigSchema = z.object({
     summarize: z.boolean(),
   }),
   llm: z.object({
-    provider: z.enum(["auto", "anthropic", "openai", "local"]),
+    provider: z.enum(["auto", "anthropic", "openai", "local", "claude-code"]),
     model: z.string(),
     openai: z.object({ baseUrl: z.string(), model: z.string(), timeoutMs: ms }),
+    claudeCode: z.object({ command: z.string(), model: z.string(), timeoutMs: ms }),
     local: z.object({
       model: z.string(),
       contextSize: int.positive(),
