@@ -294,6 +294,8 @@ Overview for contributors: [docs/README.md](docs/README.md).
    [docs/design/models-ram.md](docs/design/models-ram.md).
 
 ### Rules
+- **Commit messages are written in English** (subject and body), even when the change is about Vietnamese text; quoted
+  Vietnamese data (transcript, prompt examples) may stay as is. Commit author email in this repo: `hello@gomnote.app`.
 - Don't add GPL/AGPL/LGPL or Commons Clause dependencies. `npm run licenses` must pass (see point 5 above).
 - Don't hardcode transcription variants in source — only in `data/` (`data/lexicon/*.json`: general set + industry sets).
 - Layer 3: words ≤6 characters (after normalization) only match exactly; to catch short variants, add them to data.

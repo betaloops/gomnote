@@ -81,6 +81,8 @@ you have the right to share and that everyone in it has agreed to.
 
 ## Commits and PRs
 
+- **Commit messages are in English** (subject and body). Quoted Vietnamese data (transcript, prompt examples) may stay as is.
+  PR descriptions and issues may be in English or Vietnamese.
 - One PR, one thing; the message says **why**, not only what.
 - Add tests for new logic, in the folder of the layer that holds the module (`test/domain/`, `test/app/`…); bug fixes come with a reproducing test when possible.
 - Before your first PR you need to sign the [CLA](CLA.md); a bot will guide you in the PR.
