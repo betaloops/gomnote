@@ -5,6 +5,14 @@ A call app holding the mic → popup asking to record; browser tab URL.
 Design notes: how this part works, why, and the measurements so far.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
 
+## Building mic-watch
+
+`npm run app` (`scripts/bootstrap.sh`) builds it, but a failed build only warns: the app opens without meeting detection
+(`watch.ts` reports the missing binary in Settings). The compiler output goes to `vendor/mic-watch-build.log`; `scripts/swift-doctor.sh`
+prints the cause and the fix commands. Seen: a Command Line Tools update left the old `usr/include/swift/module.modulemap` next to the new
+`bridging.modulemap` → "redefinition of module 'SwiftBridging'", every `import Foundation` fails; also a compiler/SDK build mismatch
+("this SDK is not supported by the compiler"). Fix: move the old file aside, or reinstall the Command Line Tools.
+
 ## Three steps
 
 - `src/{domain,adapters}/meeting-detect/` detects meetings (3 steps). `tools/mic-watch` (Swift, child process,

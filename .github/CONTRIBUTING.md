@@ -21,7 +21,8 @@ npm run cli -- models pull small silero-vad # CLI only: a small model is enough 
 ```
 
 `npm run app` runs `scripts/bootstrap.sh` first: each step is skipped when done, and a binary is rebuilt when its pinned tag
-(`WHISPER_TAG` / `LLAMA_TAG` in `scripts/setup-*.sh`) or mic-watch's source changes. Run the app with `npm run app` (through `scripts/run-app.sh`, **not** `electron .`: macOS grants the Microphone / System Audio
+(`WHISPER_TAG` / `LLAMA_TAG` in `scripts/setup-*.sh`) or mic-watch's source changes. If mic-watch (Swift) fails to build, the app still
+opens without meeting detection, and the terminal prints the cause and the commands that fix it (usually a broken Xcode Command Line Tools install). Run the app with `npm run app` (through `scripts/run-app.sh`, **not** `electron .`: macOS grants the Microphone / System Audio
 Recording permissions to the `vendor/Gomnote.app` bundle; run from a terminal, the system audio track is silent with no error).
 
 You don't need a microphone or a real meeting to try things:
