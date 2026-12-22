@@ -137,8 +137,6 @@ pb "Set :CFBundleIdentifier $bundleId" "$plist"
 pb "Set :CFBundleShortVersionString $version" "$plist"
 pb "Set :CFBundleVersion $version" "$plist"
 pb "Set :LSMinimumSystemVersion $MIN_MACOS" "$plist"
-pb "Set :CFBundleExecutable $name" "$plist"
-mv "$app/Contents/MacOS/Electron" "$app/Contents/MacOS/$name"
 for k in ElectronAsarIntegrity NSCameraUsageDescription NSBluetoothAlwaysUsageDescription NSBluetoothPeripheralUsageDescription; do
   pb "Delete :$k" "$plist" 2>/dev/null || true
 done

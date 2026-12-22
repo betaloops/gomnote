@@ -40,7 +40,7 @@ outdir="$(var OUTPUT_DIR)"; outdir="${outdir:-$home/notes}"
 # The running app keeps folders/glossary/voices in memory and writes them back:
 # restoring under it can be undone by its next save. Only matters for the real
 # data folder (an isolated <PREFIX>_HOME_DIR is not the app's).
-if [[ -z "$(var HOME_DIR)" ]] && pgrep -f "MacOS/Electron $repo" >/dev/null; then
+if [[ -z "$(var HOME_DIR)" ]] && pgrep -f "\.app/Contents/MacOS/[^/ ]+ $repo" >/dev/null; then
   echo "The app is running: quit it (tray → Quit), then run the restore again." >&2
   exit 1
 fi
