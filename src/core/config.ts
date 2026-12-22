@@ -233,11 +233,17 @@ export interface Config {
      * "auto": the first API with a key (ANTHROPIC_API_KEY, then OPENAI_API_KEY),
      * else the local model if it is installed, else no LLM (transcript only). See adapters/llm/index.ts.
      */
-    provider: "auto" | "anthropic" | "openai" | "local";
+    provider: "auto" | "anthropic" | "openai" | "local" | "claude-code";
     /** Anthropic model. */
     model: string;
     /** OpenAI: Chat Completions API (adapters/llm/openai/openai.ts); key from the environment. */
     openai: { baseUrl: string; model: string; timeoutMs: number };
+    /**
+     * The user's own Claude Code (`claude -p`, adapters/llm/claude-code/), signed in with their Claude plan.
+     * Never picked by "auto": only when chosen. `command` "" = look for `claude` (claude-code.ts findClaude);
+     * `model` is what `claude --model` takes (an alias such as "sonnet", or a full model id).
+     */
+    claudeCode: { command: string; model: string; timeoutMs: number };
     local: {
       /** Registry id (adapters/models/registry.ts, kind "llm") or a path with a license manifest. */
       model: string;
@@ -485,6 +491,7 @@ export function defaultConfig(): Config {
       provider: "auto",
       model: "claude-sonnet-5-5",
       openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-6.2-sol", timeoutMs: 15 * 60_000 },
+      claudeCode: { command: "", model: "sonnet", timeoutMs: 15 * 60_000 },
       local: {
         model: "qwen3.5-9b",
         contextSize: 32768,

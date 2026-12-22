@@ -15,8 +15,7 @@ import { Command } from "commander";
 import { APP, env } from "../core/app.js";
 import { loadConfig, type Config, type DeepPartial } from "../core/config.js";
 import { MODELS, pullModel } from "../adapters/models/registry.js";
-import { createProvider, resolveLlm } from "../adapters/llm/index.js";
-import { isApiProvider, setApiModel } from "../adapters/llm/apis.js";
+import { createProvider, resolveLlm, setChoiceModel } from "../adapters/llm/index.js";
 import { NoteRepo } from "../adapters/storage/notes.js";
 import {
   DEFAULT_DEPS,
@@ -126,8 +125,11 @@ program
   .option("--no-lexicon", "disable tầng 3 (phonetic lexicon)")
   .option("--no-refine", "disable tầng 4 (LLM correction)")
   .option("--no-summary", "skip the summary")
-  .option("--llm <provider>", "auto (default: first of ANTHROPIC_API_KEY / OPENAI_API_KEY, else local) | anthropic | openai | local")
-  .option("--llm-model <id>", "model of the chosen API provider (llm.model / llm.openai.model)")
+  .option(
+    "--llm <provider>",
+    "auto (default: first of ANTHROPIC_API_KEY / OPENAI_API_KEY, else local) | anthropic | openai | local | claude-code",
+  )
+  .option("--llm-model <id>", "model of the chosen provider (llm.model / llm.openai.model / llm.claudeCode.model, e.g. sonnet)")
   .option("--no-llm", "disable all LLM calls (tầng 4 + summary)")
   .option("--notes <file>", "the user's notes for the summary (default with --session: its notes.md)")
   .option("--template <id>", `summary template (default with --session: its own, else general): ${TEMPLATE_IDS}`)
@@ -220,8 +222,8 @@ program
     const cfg = forMeetingLanguage(base, session ? sessionLanguage(readSession(session)) : base.asr.language);
     if (typeof o.llmModel === "string") {
       const choice = resolveLlm(cfg);
-      if (isApiProvider(choice.kind)) setApiModel(cfg, choice.kind, o.llmModel);
-      else throw new Error(tr("--llm-model only works with an API (anthropic | openai); the LLM is {kind}", { kind: choice.kind }));
+      if (!setChoiceModel(cfg, choice.kind, o.llmModel))
+        throw new Error(tr("--llm-model only works with anthropic | openai | claude-code; the LLM is {kind}", { kind: choice.kind }));
     }
     // The meeting's terms: --topic picks tags ("core" included), else the session's own
     // terms, else "core"; --terms adds to either.
@@ -287,7 +289,7 @@ program
   )
   .option("--notes <file>", "the user's notes (notes.md) for the summary")
   .option("--config <file>", "JSON config overrides (llm.summarySystem, llm.local.*, llm.summaryEffort…)")
-  .option("--llm <provider>", "auto | anthropic | openai | local")
+  .option("--llm <provider>", "auto | anthropic | openai | local | claude-code")
   .option("--llm-model <id>", "model of the chosen API provider")
   .option("-o, --out <file>", "also write the JSON result here")
   .option("--trace", "with each LLM call: its system prompt, user message and reply")
@@ -309,8 +311,8 @@ program
       const cfg = loadConfig(o.config, overrides);
       if (o.llmModel) {
         const choice = resolveLlm(cfg);
-        if (isApiProvider(choice.kind)) setApiModel(cfg, choice.kind, o.llmModel);
-        else throw new Error(tr("--llm-model only works with an API (anthropic | openai); the LLM is {kind}", { kind: choice.kind }));
+        if (!setChoiceModel(cfg, choice.kind, o.llmModel))
+          throw new Error(tr("--llm-model only works with anthropic | openai | claude-code; the LLM is {kind}", { kind: choice.kind }));
       }
       const input = transcriptInput(JSON.parse(fs.readFileSync(o.transcript, "utf8")));
       const t0 = Date.now();
@@ -461,7 +463,7 @@ program
   .option("--terms <terms>", "meeting terms, comma-separated", list, [] as string[])
   .option("--folder <name>", "the meeting's folder name", "")
   .option("--config <file>", "JSON config overrides")
-  .option("--llm <provider>", "auto | anthropic | openai | local")
+  .option("--llm <provider>", "auto | anthropic | openai | local | claude-code")
   .option("--llm-model <id>", "model of the chosen API provider")
   .option("--no-llm", "terms only: no topic guess")
   .action(
@@ -501,7 +503,7 @@ program
       };
       if (o.llm !== false) {
         const choice = resolveLlm(cfg);
-        if (typeof o.llmModel === "string" && isApiProvider(choice.kind)) setApiModel(cfg, choice.kind, o.llmModel);
+        if (typeof o.llmModel === "string") setChoiceModel(cfg, choice.kind, o.llmModel);
         const llm = createProvider(cfg, choice);
         if (!llm) throw new Error("live-context: no LLM (no API key, no local model); use --no-llm for terms only");
         try {

@@ -380,7 +380,9 @@ export function stageNote(): string {
     case "llm":
       return st.llm.kind === "local"
         ? tr("Proofreading and summarizing on this Mac ({name}).", { name: st.llm.label.replace(/^local:/, "") })
-        : tr("Proofreading and summarizing with {name} (cloud).", { name: st.llm.label });
+        : tr("Proofreading and summarizing with {name} (cloud).", {
+            name: st.llm.kind === "claude-code" ? `Claude Code (${st.llm.label.replace(/^claude-code:/, "")})` : st.llm.label,
+          });
     default:
       return st?.asr.cloud
         ? tr("Transcribing with {name} (cloud); takes about a quarter of the meeting's length.", { name: st.asr.name })

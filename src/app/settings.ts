@@ -18,7 +18,7 @@ export type Provider = Config["llm"]["provider"];
  * Providers the app offers, local first (no "auto" in the app; local is
  * the default on first launch). `auto` stays a CLI/config value; the app turns it into `local`.
  */
-const PROVIDERS: readonly Provider[] = ["local", "anthropic", "openai"];
+const PROVIDERS: readonly Provider[] = ["local", "anthropic", "openai", "claude-code"];
 
 /** The provider the app shows and saves: `auto` (the CLI default) becomes `local`. */
 export function appProvider(p: Provider): Provider {
@@ -77,6 +77,11 @@ export function normalizeModelId(raw: unknown): string {
 
 export function writeApiModel(configFile: string, p: ApiProviderId, model: string): void {
   writeSettingPath(configFile, apiModelPath(p), model);
+}
+
+/** Model for Claude Code (`claude --model`): an alias such as "sonnet" or a full model id. */
+export function writeClaudeCodeModel(configFile: string, model: string): void {
+  writeSettingPath(configFile, ["llm", "claudeCode", "model"], model);
 }
 
 /** Cài đặt → Model AI: the whisper model (`asr.model`) or the local LLM (`llm.local.model`), a registry id. */
