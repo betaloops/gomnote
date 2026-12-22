@@ -1,13 +1,13 @@
 #!/usr/bin/env node
 /**
  * Everything `npm run app` needs before building, so a fresh clone only takes `npm run app`:
- * checks the tools, installs npm packages, builds whisper-server, llama-server and (macOS) mic-watch (optional: a failed build only warns).
+ * checks the tools, installs npm packages, builds whisper-server, llama-server and mic-watch (optional: a failed build only warns).
  * Each step is skipped when already done; a binary is rebuilt when its pinned tag (or mic-watch's source) changes.
  * Models are not downloaded here: the app does it (onboarding, then every launch).
  *
  * Windows: git, CMake and Visual Studio Build Tools (C++) are needed, the Vulkan SDK is optional (setup-native.mjs);
  * whatever is missing is offered for install with winget (windows-tools.mjs). Only Node.js must be there first.
- * Meeting detection has no Windows helper yet, so mic-watch is skipped there.
+ * mic-watch is tools/mic-watch/build.sh (Swift) on macOS and tools/mic-watch/build-windows.mjs (C++) on Windows.
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -69,4 +69,20 @@ if (MAC) {
   fs.closeSync(fd);
   if (r.status !== 0) spawnSync("./scripts/swift-doctor.sh", [log], { stdio: ["inherit", 2, 2] });
   else fs.rmSync(log, { force: true });
+} else if (WIN) {
+  // Same rule; MSBuild prints its errors on stdout, so both streams go to the log, and its last lines to the terminal.
+  const script = path.join("tools", "mic-watch", "build-windows.mjs");
+  if (spawnSync(process.execPath, [script, "--check"]).status !== 0) {
+    console.log("Building mic-watch (meeting detection)…");
+    const log = path.join("vendor", "mic-watch-build.log");
+    fs.mkdirSync("vendor", { recursive: true });
+    const fd = fs.openSync(log, "w");
+    const r = spawnSync(process.execPath, [script, "--if-needed"], { stdio: ["inherit", fd, fd] });
+    fs.closeSync(fd);
+    if (r.status === 0) fs.rmSync(log, { force: true });
+    else {
+      const tail = fs.readFileSync(log, "utf8").trim().split(/\r?\n/).slice(-15).join("\n");
+      console.warn(`\n${tail}\n\nmic-watch did not build: the app opens without meeting detection. Full output: ${log}`);
+    }
+  }
 }

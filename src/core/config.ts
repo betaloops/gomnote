@@ -316,7 +316,7 @@ export interface Config {
     enabled: boolean;
     minSec: number;
     endGraceSec: number;
-    /** Call apps, matched by bundle id prefix. */
+    /** Call apps, matched by prefix on what mic-watch reports (bundle id on macOS; see detectTargets for Windows). */
     apps: { name: string; bundle: string }[];
     /**
      * Meetings in a browser: a browser on the mic → read its tab URLs (AppleScript, macOS "Automation"
@@ -370,6 +370,39 @@ export function lexiconPacks(dir: string): string[] {
   } catch {
     return [];
   }
+}
+
+/**
+ * Call apps and browsers of meeting detection, as mic-watch names them on this system (matched by prefix):
+ * - macOS: the bundle id.
+ * - Windows (tools/mic-watch/windows): the package family name of a packaged (MSIX) app, such as the new Teams,
+ *   otherwise the executable's file name in lower case. Reading browser tabs is not built there yet: no browsers.
+ */
+function detectTargets(): Pick<Config["meetingDetect"], "apps" | "browsers"> {
+  if (process.platform === "win32") {
+    return {
+      apps: [
+        { name: "Microsoft Teams", bundle: "MSTeams_" }, // new Teams: MSTeams_8wekyb3d8bbwe
+        { name: "Microsoft Teams", bundle: "teams.exe" }, // classic Teams
+        { name: "Zoom", bundle: "zoom.exe" },
+      ],
+      browsers: [],
+    };
+  }
+  return {
+    apps: [
+      { name: "Microsoft Teams", bundle: "com.microsoft.teams" },
+      { name: "Zoom", bundle: "us.zoom." },
+    ],
+    browsers: [
+      { name: "Google Chrome", mic: "com.google.Chrome", app: "com.google.Chrome" },
+      { name: "Microsoft Edge", mic: "com.microsoft.edgemac", app: "com.microsoft.edgemac" },
+      { name: "Brave", mic: "com.brave.Browser", app: "com.brave.Browser" },
+      { name: "Arc", mic: "company.thebrowser.Browser", app: "company.thebrowser.Browser" },
+      // Safari captures in the shared WebKit GPU process; a stray WebKit app on the mic only costs one tab read.
+      { name: "Safari", mic: "com.apple.WebKit", app: "com.apple.Safari" },
+    ],
+  };
 }
 
 export function defaultConfig(): Config {
@@ -472,18 +505,7 @@ export function defaultConfig(): Config {
       enabled: true,
       minSec: 3, // 10-15 s makes the popup come too late into a meeting
       endGraceSec: 3,
-      apps: [
-        { name: "Microsoft Teams", bundle: "com.microsoft.teams" },
-        { name: "Zoom", bundle: "us.zoom." },
-      ],
-      browsers: [
-        { name: "Google Chrome", mic: "com.google.Chrome", app: "com.google.Chrome" },
-        { name: "Microsoft Edge", mic: "com.microsoft.edgemac", app: "com.microsoft.edgemac" },
-        { name: "Brave", mic: "com.brave.Browser", app: "com.brave.Browser" },
-        { name: "Arc", mic: "company.thebrowser.Browser", app: "company.thebrowser.Browser" },
-        // Safari captures in the shared WebKit GPU process; a stray WebKit app on the mic only costs one tab read.
-        { name: "Safari", mic: "com.apple.WebKit", app: "com.apple.Safari" },
-      ],
+      ...detectTargets(),
       webMeetings: [
         { name: "Google Meet", url: "^https://meet\\.google\\.com/[a-z]{3}-[a-z]{4}-[a-z]{3}" },
         { name: "Zoom", url: "^https://([\\w-]+\\.)?zoom\\.us/wc/" },

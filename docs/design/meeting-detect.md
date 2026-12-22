@@ -13,6 +13,23 @@ prints the cause and the fix commands. Seen: a Command Line Tools update left th
 `bridging.modulemap` → "redefinition of module 'SwiftBridging'", every `import Foundation` fails; also a compiler/SDK build mismatch
 ("this SDK is not supported by the compiler"). Fix: move the old file aside, or reinstall the Command Line Tools.
 
+## mic-watch on Windows
+
+`tools/mic-watch/windows/main.cpp` (C++, built by `tools/mic-watch/build-windows.mjs` with CMake + the Visual Studio C++ tools that whisper
+needs anyway → `vendor/mic-watch.exe`, static C runtime). Same protocol and flags as the Swift helper, so `watch.ts` and the detector are
+unchanged. WASAPI: every active capture endpoint → `IAudioSessionManager2` → sessions in `AudioSessionStateActive` (system sounds session
+skipped) → process id. Like CoreAudio on macOS it only reads state: no mic opened, no permission. The session manager is activated afresh at
+every poll (an enumerator from an old one may miss sessions created since).
+- `bundle` (what `meetingDetect.apps` matches by prefix): the **package family name** of a packaged (MSIX) app, otherwise the executable's
+  file name in lower case. Defaults (`detectTargets` in `core/config.ts`): `MSTeams_` (new Teams, `MSTeams_8wekyb3d8bbwe`), `teams.exe`
+  (classic Teams), `zoom.exe`. A WebView2 process on the mic (`msedgewebview2.exe`) is reported as the app hosting it (first ancestor that is
+  not WebView2), since an app built on WebView2 may capture there. An extra `exe` field (full path) is only for reading `--once` by hand.
+- Browsers: none on Windows yet (no AppleScript; tab URLs would need UI Automation, or the window title shows only the active tab), so
+  `AppState.meetingDetect.web` is false and Settings/onboarding hide the browser lines.
+- `npm run app` builds it like the macOS one: a failed build only warns (log in `vendor/mic-watch-build.log`, its last lines in the terminal).
+- **Not tried yet on Windows** (written on macOS, no compiler for Windows there): build, which process new Teams and Zoom capture in, whether
+  mute releases the mic. First check on a Windows PC: `vendor\mic-watch.exe --once` during a Teams call and a Zoom call.
+
 ## Three steps
 
 - `src/{domain,adapters}/meeting-detect/` detects meetings (3 steps). `tools/mic-watch` (Swift, child process,

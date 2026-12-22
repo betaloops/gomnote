@@ -87,7 +87,7 @@ function meetingDetectSec(first = false): Html {
   return html`
     <div class="sec${first ? "" : " sec-gap"}">${tr("Meeting detection")}</div>
     <div class="group-card">
-      <div class="grow-row"><span class="label">${tr("Detect Teams, Zoom and Google Meet meetings")}<small>${tr("A popup in the screen corner asks whether to record, and whether to stop when the meeting ends")}</small></span>
+      <div class="grow-row"><span class="label">${md.web ? tr("Detect Teams, Zoom and Google Meet meetings") : tr("Detect Teams and Zoom meetings")}<small>${tr("A popup in the screen corner asks whether to record, and whether to stop when the meeting ends")}</small></span>
         <select class="select" id="meetingDetect" aria-label="${tr("Detect meetings")}"${S.webAsking ? " disabled" : ""}>
           <option value="off"${md.enabled ? "" : " selected"}>${tr("Off")}</option><option value="on"${md.enabled ? " selected" : ""}>${tr("On")}</option>
         </select></div>
@@ -95,7 +95,7 @@ function meetingDetectSec(first = false): Html {
     <div class="note${status.bad ? " bad" : ""}">${ICON.info}<span>${status.text}</span></div>
     ${md.enabled && S.webAsking ? html`<div class="note note-tight">${ICON.info}<span>${tr("Asking for permission to read tabs: macOS may show a dialog for each open browser; choose “Allow”.")}</span></div>` : ""}
     ${md.enabled && md.webError ? html`<div class="note note-tight bad">${ICON.info}<span>${md.webError}</span></div>` : ""}
-    ${md.enabled && !md.webError && !S.webAsking ? html`<div class="note note-tight">${ICON.info}<span>${tr("Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the tab addresses to tell whether it is a meeting (nothing is sent anywhere; macOS asks once per browser). Works with Chrome, Edge, Brave, Arc and Safari; not Firefox.", { app: S.st?.appName ?? "" })}</span></div>` : ""}`;
+    ${md.enabled && md.web && !md.webError && !S.webAsking ? html`<div class="note note-tight">${ICON.info}<span>${tr("Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the tab addresses to tell whether it is a meeting (nothing is sent anywhere; macOS asks once per browser). Works with Chrome, Edge, Brave, Arc and Safari; not Firefox.", { app: S.st?.appName ?? "" })}</span></div>` : ""}`;
 }
 
 /** = ABOUT_MAX (domain/prompts/context.ts; the renderer compiles only src/electron). Main checks it again. */

@@ -120,7 +120,13 @@ const store = new Store({
   language: isLangPref(cfg.ui.language) ? cfg.ui.language : "en",
   folders: [],
   templates: [], // in the UI language: applyLang
-  meetingDetect: { enabled: cfg.meetingDetect.enabled, error: null, webError: null, holding: [] },
+  meetingDetect: {
+    enabled: cfg.meetingDetect.enabled,
+    error: null,
+    webError: null,
+    holding: [],
+    web: cfg.meetingDetect.browsers.length > 0,
+  },
   onboarding: false,
   download: null,
   queueWait: null,

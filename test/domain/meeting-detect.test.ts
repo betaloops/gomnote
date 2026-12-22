@@ -26,6 +26,12 @@ describe("parseMicLine", () => {
     expect(parseMicLine("not json")).toBeNull();
     expect(parseMicLine('{"t":"mic"}')).toBeNull();
   });
+
+  it("reads the Windows helper's lines (extra exe field, backslashes in the path)", () => {
+    const line =
+      '{"apps":[{"bundle":"MSTeams_8wekyb3d8bbwe","exe":"C:\\\\Program Files\\\\WindowsApps\\\\MSTeams\\\\ms-teams.exe","pid":4120}],"t":"mic"}';
+    expect(parseMicLine(line)).toEqual({ t: "mic", apps: [{ pid: 4120, bundle: "MSTeams_8wekyb3d8bbwe" }] });
+  });
 });
 
 describe("callAppOf", () => {

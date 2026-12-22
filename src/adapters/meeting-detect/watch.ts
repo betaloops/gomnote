@@ -1,5 +1,6 @@
 /**
- * Runs tools/mic-watch (vendor/mic-watch) as a child process and feeds a MeetingDetector.
+ * Runs tools/mic-watch (vendor/mic-watch; Windows: tools/mic-watch/windows, vendor/mic-watch.exe) as a child process
+ * and feeds a MeetingDetector. Both helpers print the same JSON lines.
  * Plain Node (no Electron): the app starts it when `meetingDetect.enabled`.
  * The helper exits when its stdin closes, so it never outlives us.
  *
@@ -61,13 +62,9 @@ export class MicWatch {
   }
 
   start(): void {
-    // tools/mic-watch is Swift + CoreAudio; the Windows helper is not written yet.
-    if (process.platform !== "darwin") {
-      this.h.onError(tr("Meeting detection is not available on this system yet."));
-      return;
-    }
     if (!fs.existsSync(this.bin)) {
-      this.h.onError(tr("The helper {bin} is missing: run ./tools/mic-watch/build.sh", { bin: this.bin }));
+      const cmd = process.platform === "win32" ? "node tools/mic-watch/build-windows.mjs" : "./tools/mic-watch/build.sh";
+      this.h.onError(tr("The helper {bin} is missing: run {cmd}", { bin: this.bin, cmd }));
       return;
     }
     const child = spawn(this.bin, ["--interval", String(POLL_MS)], { stdio: ["pipe", "pipe", "pipe"] });
