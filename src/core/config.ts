@@ -376,7 +376,8 @@ export function lexiconPacks(dir: string): string[] {
  * Call apps and browsers of meeting detection, as mic-watch names them on this system (matched by prefix):
  * - macOS: the bundle id.
  * - Windows (tools/mic-watch/windows): the package family name of a packaged (MSIX) app, such as the new Teams,
- *   otherwise the executable's file name in lower case. Reading browser tabs is not built there yet: no browsers.
+ *   otherwise the executable's file name in lower case. Browsers are asked for the tab in front of each window
+ *   (`mic-watch.exe --tabs`, UI Automation), so `app` is the executable too.
  */
 function detectTargets(): Pick<Config["meetingDetect"], "apps" | "browsers"> {
   if (process.platform === "win32") {
@@ -386,7 +387,12 @@ function detectTargets(): Pick<Config["meetingDetect"], "apps" | "browsers"> {
         { name: "Microsoft Teams", bundle: "teams.exe" }, // classic Teams
         { name: "Zoom", bundle: "zoom.exe" },
       ],
-      browsers: [],
+      browsers: [
+        { name: "Google Chrome", mic: "chrome.exe", app: "chrome.exe" },
+        { name: "Microsoft Edge", mic: "msedge.exe", app: "msedge.exe" },
+        { name: "Brave", mic: "brave.exe", app: "brave.exe" },
+        { name: "Firefox", mic: "firefox.exe", app: "firefox.exe" },
+      ],
     };
   }
   return {

@@ -24,11 +24,20 @@ every poll (an enumerator from an old one may miss sessions created since).
   file name in lower case. Defaults (`detectTargets` in `core/config.ts`): `MSTeams_` (new Teams, `MSTeams_8wekyb3d8bbwe`), `teams.exe`
   (classic Teams), `zoom.exe`. A WebView2 process on the mic (`msedgewebview2.exe`) is reported as the app hosting it (first ancestor that is
   not WebView2), since an app built on WebView2 may capture there. An extra `exe` field (full path) is only for reading `--once` by hand.
-- Browsers: none on Windows yet (no AppleScript; tab URLs would need UI Automation, or the window title shows only the active tab), so
-  `AppState.meetingDetect.web` is false and Settings/onboarding hide the browser lines.
+- Browsers (step 3): `mic-watch.exe --tabs <exe>` (`adapters/meeting-detect/browser-windows.ts`) reads, with **UI Automation**, the
+  address bar of every window of that browser: the first Edit control of the window's own UI, walked breadth-first, never into the
+  page (Document controls skipped, so the web content's accessibility tree is not built). Windows has nothing like AppleScript's
+  list of all tabs, so **only the tab in front of each window** is seen, as the bar shows it (usually without `https://`: `withScheme`
+  adds it for the `webMeetings` patterns). Hence `activeOnly`: once a browser showed a meeting, `watch.ts` keeps that match while the
+  browser holds the mic (switching to another tab mid-meeting does not end it); the browser releasing the mic clears it. The meeting is
+  found when its tab is in front at some poll (every 5 s while the browser is on the mic), which joining usually guarantees.
+  No permission (`webPermission` false: onboarding has no browser row, Settings no "macOS asks" line). Defaults: Chrome, Edge, Brave,
+  Firefox (by exe name).
 - `npm run app` builds it like the macOS one: a failed build only warns (log in `vendor/mic-watch-build.log`, its last lines in the terminal).
 - **Not tried yet on Windows** (written on macOS, no compiler for Windows there): build, which process new Teams and Zoom capture in, whether
-  mute releases the mic. First check on a Windows PC: `vendor\mic-watch.exe --once` during a Teams call and a Zoom call.
+  mute releases the mic, whether the first Edit really is the address bar in Chrome/Edge/Brave/Firefox (and what Firefox shows), what a
+  UI Automation client costs Chrome. First checks on a Windows PC: `vendor\mic-watch.exe --once` during a Teams call and a Zoom call,
+  and `vendor\mic-watch.exe --tabs chrome.exe` with a Meet tab in front.
 
 ## Three steps
 

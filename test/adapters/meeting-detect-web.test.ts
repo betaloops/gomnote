@@ -96,4 +96,34 @@ describe("MicWatch with browsers", () => {
     await wait(20);
     expect(t.errors.at(-1)).toBeNull();
   });
+
+  it("only the tab in front (Windows): a match holds while the browser keeps the mic, not after", async () => {
+    let urls = ["https://meet.google.com/abc-defg-hij"];
+    const t = watch(() => ({ ok: true, urls, activeOnly: true }));
+    w!.onMic([chromeMic]);
+    await wait(20);
+    urls = ["https://mail.google.com/"]; // switched tab mid-meeting
+    w!.onMic([chromeMic]);
+    await wait(20);
+    w!.detector.tick(Date.now() + 1);
+    expect(t.events.map((e) => `${e.type} ${e.app}`)).toEqual(["start Google Meet"]);
+    w!.onMic([]); // left the meeting: the browser released the mic
+    w!.detector.tick(Date.now() + 1);
+    w!.onMic([chromeMic]); // the mic again, the meeting tab not in front: no meeting
+    await wait(20);
+    w!.detector.tick(Date.now() + 1);
+    expect(t.events.map((e) => `${e.type} ${e.app}`)).toEqual(["start Google Meet", "end Google Meet"]);
+  });
+
+  it("all tabs read (macOS): the meeting tab gone means the meeting is gone", async () => {
+    let urls = ["https://meet.google.com/abc-defg-hij"];
+    const t = watch(() => ({ ok: true, urls }));
+    w!.onMic([chromeMic]);
+    await wait(20);
+    urls = ["https://mail.google.com/"];
+    w!.onMic([chromeMic]);
+    await wait(20);
+    w!.detector.tick(Date.now() + 1);
+    expect(t.events.map((e) => `${e.type} ${e.app}`)).toEqual(["start Google Meet", "end Google Meet"]);
+  });
 });

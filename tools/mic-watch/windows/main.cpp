@@ -7,11 +7,18 @@
 //   mic-watch [--interval ms]   poll (default 1000 ms), print one JSON line whenever the set of processes changes:
 //     {"apps":[{"bundle":"MSTeams_8wekyb3d8bbwe","exe":"C:\\...\\ms-teams.exe","pid":123}],"t":"mic"}
 //   mic-watch --once            print one line and exit
+//   mic-watch --tabs chrome.exe the address of the tab in front in every window of that browser (meeting detection, step 3):
+//     {"t":"tabs","urls":["meet.google.com/abc-defg-hij"]}
 //
 // "bundle" is what config meetingDetect.apps matches by prefix: the package family name of a packaged (MSIX) app,
 // such as the new Teams, otherwise the executable's file name in lower case ("zoom.exe"). A WebView2 process
 // (msedgewebview2.exe) is reported as the app that hosts it. "exe" (full path) is only for reading the output by hand.
 // Errors: {"msg":"…","t":"error"} and exit code 1. Exits when stdin closes (the parent is gone).
+//
+// --tabs uses UI Automation: Windows has no way to list a browser's tabs (macOS asks the browser with AppleScript), so
+// it reads the address bar, the first Edit control of the window's own UI (walked breadth-first, never into the web
+// page: Document controls are skipped). Only the tab in front of each window; the address as the bar shows it, often
+// without "https://". Needs no permission. src/adapters/meeting-detect/browser-windows.ts reads it.
 
 #ifndef UNICODE
 #define UNICODE
@@ -26,6 +33,7 @@
 #include <io.h>
 #include <mmdeviceapi.h>
 #include <tlhelp32.h>
+#include <uiautomation.h>
 #include <wrl/client.h>
 
 #include <algorithm>
@@ -214,6 +222,83 @@ void emit(const std::vector<MicApp>& apps) {
   out(s + "],\"t\":\"mic\"}");
 }
 
+/** Top-level windows of processes whose executable is `exe` (lower case): visible, with a title, not owned. */
+std::vector<HWND> browserWindows(const std::wstring& exe) {
+  auto procs = processes();
+  struct Ctx {
+    const std::map<DWORD, Proc>* procs;
+    const std::wstring* exe;
+    std::vector<HWND> out;
+  } ctx{&procs, &exe, {}};
+  EnumWindows(
+      [](HWND h, LPARAM p) -> BOOL {
+        auto* c = reinterpret_cast<Ctx*>(p);
+        if (!IsWindowVisible(h) || GetWindow(h, GW_OWNER) != nullptr || GetWindowTextLengthW(h) == 0) return TRUE;
+        DWORD pid = 0;
+        GetWindowThreadProcessId(h, &pid);
+        auto it = c->procs->find(pid);
+        if (it != c->procs->end() && it->second.exe == *c->exe) c->out.push_back(h);
+        return TRUE;
+      },
+      reinterpret_cast<LPARAM>(&ctx));
+  return ctx.out;
+}
+
+/** The address bar's text: the first Edit control of the window's own UI, breadth-first, web content skipped. */
+std::wstring addressOf(IUIAutomation* uia, IUIAutomationTreeWalker* walker, HWND hwnd) {
+  ComPtr<IUIAutomationElement> root;
+  if (FAILED(uia->ElementFromHandle(hwnd, &root)) || !root) return L"";
+  std::vector<ComPtr<IUIAutomationElement>> level{root};
+  int visited = 0;
+  for (int depth = 0; depth < 16 && !level.empty(); depth++) {
+    std::vector<ComPtr<IUIAutomationElement>> next;
+    for (auto& el : level) {
+      ComPtr<IUIAutomationElement> child;
+      walker->GetFirstChildElement(el.Get(), &child);
+      while (child) {
+        if (++visited > 2000) return L"";  // a browser UI is a few hundred elements; stop on anything stranger
+        CONTROLTYPEID type = 0;
+        child->get_CurrentControlType(&type);
+        if (type == UIA_EditControlTypeId) {
+          VARIANT v;
+          VariantInit(&v);
+          std::wstring text;
+          if (SUCCEEDED(child->GetCurrentPropertyValue(UIA_ValueValuePropertyId, &v)) && v.vt == VT_BSTR && v.bstrVal)
+            text.assign(v.bstrVal, SysStringLen(v.bstrVal));
+          VariantClear(&v);
+          if (!text.empty()) return text;
+        } else if (type != UIA_DocumentControlTypeId) {
+          next.push_back(child);
+        }
+        ComPtr<IUIAutomationElement> sibling;
+        walker->GetNextSiblingElement(child.Get(), &sibling);
+        child = sibling;
+      }
+    }
+    level = std::move(next);
+  }
+  return L"";
+}
+
+[[noreturn]] void printTabs(const std::wstring& exe) {
+  ComPtr<IUIAutomation> uia;
+  if (FAILED(CoCreateInstance(__uuidof(CUIAutomation), nullptr, CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&uia))))
+    fail("Windows không cho dùng UI Automation.");
+  ComPtr<IUIAutomationTreeWalker> walker;
+  if (FAILED(uia->get_ControlViewWalker(&walker))) fail("Windows không cho dùng UI Automation.");
+  std::string s = "{\"t\":\"tabs\",\"urls\":[";
+  bool first = true;
+  for (HWND h : browserWindows(lower(exe))) {
+    std::wstring url = addressOf(uia.Get(), walker.Get(), h);
+    if (url.empty()) continue;
+    if (!first) s += ",";
+    first = false;
+    s += json(utf8(url));
+  }
+  out(s + "]}");
+  std::exit(0);
+}
+
 /** stdin closed = parent gone: don't linger as an orphan. */
 DWORD WINAPI watchStdin(LPVOID) {
   HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
@@ -230,9 +315,12 @@ int wmain(int argc, wchar_t** argv) {
   _setmode(_fileno(stdout), _O_BINARY);  // "\n", not "\r\n"
   int intervalMs = 1000;
   bool once = false;
+  std::wstring tabs;
   for (int i = 1; i < argc; i++) {
     std::wstring a = argv[i];
-    if (a == L"--once") {
+    if (a == L"--tabs" && i + 1 < argc) {
+      tabs = argv[++i];
+    } else if (a == L"--once") {
       once = true;
     } else if (a == L"--interval" && i + 1 < argc) {
       int v = _wtoi(argv[++i]);
@@ -241,6 +329,7 @@ int wmain(int argc, wchar_t** argv) {
   }
 
   if (FAILED(CoInitializeEx(nullptr, COINIT_MULTITHREADED))) fail("Không khởi tạo được COM.");
+  if (!tabs.empty()) printTabs(tabs);
   ComPtr<IMMDeviceEnumerator> en;
   if (FAILED(CoCreateInstance(__uuidof(MMDeviceEnumerator), nullptr, CLSCTX_ALL, IID_PPV_ARGS(&en))))
     fail("Windows không cho đọc danh sách thiết bị âm thanh (MMDeviceEnumerator).");

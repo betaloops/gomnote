@@ -34,6 +34,8 @@ export interface DetectDeps {
   createWatch: (bin: string, opts: DetectorOptions, h: MicWatchHandlers, web: WebOptions) => Watch;
   readTabs: (appId: string, timeoutMs: number) => Promise<TabsResult>;
   appRunning: (appId: string) => Promise<boolean>;
+  /** Reading tabs asks the system's permission (macOS Automation): ask while in Cài đặt / onboarding. False on Windows. */
+  webPermission: boolean;
   ui: PromptUi;
   /** Dev runs (screenshots, self-test): detect and log, never show the popup. */
   quiet: boolean;
@@ -44,7 +46,7 @@ export interface DetectDeps {
   log: (m: string) => void;
 }
 
-const off = (web: boolean) => ({ enabled: false, error: null, webError: null, holding: [], web });
+const off = (web: boolean, webPermission: boolean) => ({ enabled: false, error: null, webError: null, holding: [], web, webPermission });
 
 function webErrorText(e: WebError): string {
   return e.denied
@@ -101,7 +103,14 @@ export class MeetingDetectController {
   start(): void {
     this.stop();
     const md = this.d.config();
-    this.state.meetingDetect = { enabled: true, error: null, webError: null, holding: [], web: md.browsers.length > 0 };
+    this.state.meetingDetect = {
+      enabled: true,
+      error: null,
+      webError: null,
+      holding: [],
+      web: md.browsers.length > 0,
+      webPermission: this.d.webPermission,
+    };
     // 30s: the first read of a browser may wait on macOS's Automation question.
     const web: WebOptions = { browsers: md.browsers, meetings: md.webMeetings, readTabs: (id) => this.d.readTabs(id, 30_000) };
     const opts: DetectorOptions = { apps: md.apps, minMs: md.minSec * 1000, endGraceMs: md.endGraceSec * 1000 };
@@ -147,7 +156,7 @@ export class MeetingDetectController {
     this.hidePrompt();
     this.watch?.stop();
     this.watch = null;
-    this.state.meetingDetect = off(this.d.config().browsers.length > 0);
+    this.state.meetingDetect = off(this.d.config().browsers.length > 0, this.d.webPermission);
   }
 
   /** Cài đặt switch: saved by the caller; on = ask the browsers first (their Automation question now, not mid-meeting). */
@@ -170,6 +179,7 @@ export class MeetingDetectController {
    * Browsers not installed fail to compile the script: skipped; not running: return "" untouched.
    */
   async askBrowserPermission(): Promise<string | null> {
+    if (!this.d.webPermission) return null;
     for (const b of this.d.config().browsers) {
       const r = await this.d.readTabs(b.app, 60_000);
       if (!r.ok && r.denied) return webErrorText({ browser: b.name, ...r });
@@ -180,6 +190,7 @@ export class MeetingDetectController {
   /** Onboarding: read the tabs of every open browser once, so macOS asks its Automation question now. */
   async browserAccess(): Promise<{ browser: string; ok: boolean; denied: boolean }[]> {
     const out: { browser: string; ok: boolean; denied: boolean }[] = [];
+    if (!this.d.webPermission) return out;
     for (const b of this.d.config().browsers) {
       if (!(await this.d.appRunning(b.app))) continue;
       const r = await this.d.readTabs(b.app, 60_000);

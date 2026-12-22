@@ -28,7 +28,7 @@ Recording permissions to the `vendor/Gomnote.app` bundle; run from a terminal, t
 On Windows (x64) the same `npm run app` works from source. Only Node.js ≥ 22 must be installed first (`winget install OpenJS.NodeJS.LTS Git.Git`
 gets it and git); `npm run app` then finds git, CMake, Visual Studio Build Tools (C++) and the Vulkan SDK, and offers to install what is
 missing with winget (`scripts/windows-tools.mjs`; without a terminal, only with `GOMNOTE_INSTALL_TOOLS=1`). With the Vulkan SDK and a Vulkan
-driver, whisper and llama are built for the GPU, otherwise for the CPU (`GOMNOTE_GGML_BACKEND=cpu|vulkan` forces one). Not there yet: meetings in a browser (Google Meet; Teams and Zoom apps are detected), importing m4a/mp3, exporting a recording, the release build.
+driver, whisper and llama are built for the GPU, otherwise for the CPU (`GOMNOTE_GGML_BACKEND=cpu|vulkan` forces one). Not there yet: importing m4a/mp3, exporting a recording, the release build.
 
 You don't need a microphone or a real meeting to try things:
 
