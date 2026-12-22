@@ -193,6 +193,7 @@ npm run backup                        # zip recordings + data/ + folders/config 
 npm run restore -- [file.zip] [--overwrite]   # extract onto this machine: only adds meetings not present; differing glossary/voices/config keep this machine's version (unless --overwrite, old version → .before-restore-*); the app must be closed
 ./scripts/with-keys.sh <command>       # run a command with the keys saved in the app (Electron decrypts safeStorage, passes them via env like the app's childEnv; never prints/writes keys)
 ./tools/mic-watch/build.sh            # meeting detection helper (Swift, CoreAudio) → vendor/mic-watch; `vendor/mic-watch --once` prints which app is using the mic
+node tools/mic-watch/build-windows.mjs  # same helper on Windows (C++, WASAPI) → vendor/mic-watch.exe; `vendor\mic-watch.exe --once` likewise
 npm test                              # vitest (pure logic: chunker, layer 3, filter, validator, recorder)
 npm run typecheck                     # src (main + renderer) and test (tsconfig.test.json)
 npm run lint                          # Biome lint, warning = FAIL

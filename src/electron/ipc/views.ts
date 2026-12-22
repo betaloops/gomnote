@@ -309,6 +309,8 @@ export interface MeetingDetectState {
   /** Reading a browser's tabs failed (usually the Automation permission). */
   webError: string | null;
   holding: { app: string; since: number; confirmed: boolean }[];
+  /** Meetings in a browser are detected too (browsers configured; none on Windows yet, where tabs cannot be read). */
+  web: boolean;
 }
 
 /** Same shape as src/domain/folders/folders.ts. */

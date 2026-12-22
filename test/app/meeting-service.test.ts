@@ -32,7 +32,7 @@ const state = (): AppState => ({
   language: "en",
   folders: [],
   templates: [],
-  meetingDetect: { enabled: true, error: null, webError: null, holding: [] },
+  meetingDetect: { enabled: true, error: null, webError: null, holding: [], web: true },
   onboarding: false,
   download: null,
   queueWait: null,

@@ -135,7 +135,7 @@ function obPerms(): Html {
 
   // 3. Browser tabs (Automation): only for meetings in a browser; optional.
   let web: Html | "" = "";
-  if (S.st?.meetingDetect.enabled) {
+  if (S.st?.meetingDetect.enabled && S.st.meetingDetect.web) {
     const b = S.ob?.browsers;
     const denied = b?.filter((x) => x.denied).map((x) => x.browser) ?? [];
     const allowed = b?.filter((x) => x.ok).map((x) => x.browser) ?? [];

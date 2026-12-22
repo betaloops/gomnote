@@ -44,7 +44,7 @@ export interface DetectDeps {
   log: (m: string) => void;
 }
 
-const off = () => ({ enabled: false, error: null, webError: null, holding: [] });
+const off = (web: boolean) => ({ enabled: false, error: null, webError: null, holding: [], web });
 
 function webErrorText(e: WebError): string {
   return e.denied
@@ -101,7 +101,7 @@ export class MeetingDetectController {
   start(): void {
     this.stop();
     const md = this.d.config();
-    this.state.meetingDetect = { enabled: true, error: null, webError: null, holding: [] };
+    this.state.meetingDetect = { enabled: true, error: null, webError: null, holding: [], web: md.browsers.length > 0 };
     // 30s: the first read of a browser may wait on macOS's Automation question.
     const web: WebOptions = { browsers: md.browsers, meetings: md.webMeetings, readTabs: (id) => this.d.readTabs(id, 30_000) };
     const opts: DetectorOptions = { apps: md.apps, minMs: md.minSec * 1000, endGraceMs: md.endGraceSec * 1000 };
@@ -147,7 +147,7 @@ export class MeetingDetectController {
     this.hidePrompt();
     this.watch?.stop();
     this.watch = null;
-    this.state.meetingDetect = off();
+    this.state.meetingDetect = off(this.d.config().browsers.length > 0);
   }
 
   /** Cài đặt switch: saved by the caller; on = ask the browsers first (their Automation question now, not mid-meeting). */
