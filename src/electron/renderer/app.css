@@ -19,6 +19,7 @@
   --row-hover: #f3f3f6;
   --icon-box: #f0f0f3;
   --avatar: #e3e3e8;
+  --tone-a: 22%;
   --input: #ffffff;
   --input-line: #d6d6dc;
   --fg: #1d1d1f;
@@ -69,6 +70,7 @@
     --row-hover: #26262b;
     --icon-box: #2c2c32;
     --avatar: #34343c;
+    --tone-a: 42%;
     --input: #1c1c1f;
     --input-line: #3c3c44;
     --fg: #f2f2f5;
@@ -118,6 +120,7 @@
   --row-hover: #26262b;
   --icon-box: #2c2c32;
   --avatar: #34343c;
+  --tone-a: 42%;
   --input: #1c1c1f;
   --input-line: #3c3c44;
   --fg: #f2f2f5;
@@ -225,6 +228,16 @@ svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width:
   display: grid; place-items: center; font-size: 10px; font-weight: 600; color: var(--fg-2);
 }
 .avatar svg { width: 14px; height: 14px; stroke-width: 1.4; }
+/* One colour per person (ui.ts tone/TONES): it sets --avatar, so every avatar reading that variable takes it.
+   --tone-a is the tint strength: stronger in dark mode, where a pale tint on a dark card is hard to tell apart. */
+.tone0 { --avatar: rgb(59 130 246 / var(--tone-a)); }
+.tone1 { --avatar: rgb(52 167 122 / var(--tone-a)); }
+.tone2 { --avatar: rgb(220 146 47 / var(--tone-a)); }
+.tone3 { --avatar: rgb(147 97 214 / var(--tone-a)); }
+.tone4 { --avatar: rgb(224 92 122 / var(--tone-a)); }
+.tone5 { --avatar: rgb(40 160 180 / var(--tone-a)); }
+.tone6 { --avatar: rgb(132 172 48 / var(--tone-a)); }
+.tone7 { --avatar: rgb(166 124 82 / var(--tone-a)); }
 .foot-text { flex: 1; display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .side-foot .badge[hidden] { display: none; }
 .foot-title { font-size: 12.5px; }
@@ -910,13 +923,6 @@ h1.h1.title-input { margin: 0 0 10px -4px; }
 .ct:hover .ct-del, .ct-del:focus-visible { opacity: 1; }
 .ct .ct-del:hover { background: var(--rec-soft); }
 .ct .ct-del:hover svg { color: var(--rec-fg); }
-.ct-c0 { background: rgba(59, 130, 246, 0.2); }
-.ct-c1 { background: rgba(52, 167, 122, 0.22); }
-.ct-c2 { background: rgba(220, 146, 47, 0.22); }
-.ct-c3 { background: rgba(147, 97, 214, 0.22); }
-.ct-c4 { background: rgba(224, 92, 122, 0.2); }
-.ct-c5 { background: rgba(40, 160, 180, 0.22); }
-
 /* Cài đặt → Mẫu tóm tắt (tpl-edit.ts): templates as cards; the editor = form + preview, stacked when narrow */
 .set-head .grow { flex: 1; min-width: 0; }
 .set-head .btn { font-weight: 500; }

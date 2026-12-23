@@ -16,6 +16,11 @@ Design notes: how this part works, why, and the measurements we have.
   the app → `nameSpeaker` (app/meetings.ts) saves the voice (same name merges, weighted by seconds, at most 120 s per meeting),
   replaces the label in note.json, the summary and the .md. **Automatic matches are not written back to the voice library** (one wrong match cannot drag
   a voice off). Voice samples are not played while recording (rule #2). Voiceprints are biometric data: they never go into the dataset.
+  **Avatar colour**: one colour per person, from the palette `.tone0…7` in `app.css` (8 hues, set as
+  `--avatar` so every avatar reading that variable takes it; the tint is stronger in dark mode, `--tone-a`, where a pale tint on a dark card is hard to tell apart). In a transcript the colour comes from the speaker's place in the note's
+  speaker list, so two speakers of one meeting never share a colour; `me` keeps the green of "Me", a track with nobody identified stays grey,
+  and a live name from a saved voice (no list yet) takes its colour from the name (`tone`, renderer `ui.ts`). In Contacts the colour comes from the voice id,
+  so it stays when the person is renamed or the list is reordered — a transcript and Contacts therefore do not show the same person in the same colour.
   **Contacts**: the list of saved voices sits in the sidebar, right below Home
   (`renderer/app/contacts.ts`). Each voice is one person: edit **name** and **job title** in place (`title` in `voices.json`, not
   required). One line per person (avatar, name, title, delete); the fields read as text until pointed at. No list of the person's meetings. Search ignores case and Vietnamese marks. Clicking the avatar plays
