@@ -38,6 +38,7 @@ const state = (): AppState => ({
   queueWait: null,
   termsPending: 0,
   update: null,
+  account: null,
 });
 
 let tmp: string;

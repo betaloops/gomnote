@@ -36,6 +36,7 @@ import {
   writeUiLanguage,
 } from "../../app/settings.js";
 import { CLAUDE_CODE_SETUP_URL } from "../../adapters/llm/claude-code/claude-code.js";
+import type { AccountService } from "../../app/account.js";
 import type { AiSettingsService } from "../../app/ai-settings.js";
 import type { ModelManager } from "../../app/models.js";
 import type { MeetingDetectController } from "../../app/meeting-detect.js";
@@ -72,6 +73,7 @@ export interface IpcContext {
   meetings: MeetingService;
   prefs: PrefsFile;
   update: UpdateService;
+  account: AccountService | null;
   /** The windows calls may come from (null = not open). */
   windows: { app: () => BrowserWindow | null; capture: () => BrowserWindow | null; prompt: () => BrowserWindow | null };
   /** The meeting-detection popup measured the bar it drew: fit its window to it. */
@@ -238,6 +240,9 @@ export function installIpc(c: IpcContext): void {
     if (r) await shell.openExternal(r.url);
   });
   handle("dismissUpdate", () => c.update.dismiss());
+  handle("signIn", () => c.account?.signIn());
+  handle("cancelSignIn", () => c.account?.cancelSignIn());
+  handle("signOut", () => c.account?.signOut());
   handle("finishOnboarding", () => {
     c.prefs.write({ onboarding: "done" });
     state.onboarding = false;

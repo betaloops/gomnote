@@ -821,5 +821,17 @@
   "Your next meetings recognize these people’s voices and name them. Click a picture to hear the voice, a name or title to edit it.": "Các cuộc họp sau tự nhận ra giọng và ghi tên những người này. Bấm vào ảnh đại diện để nghe giọng, vào tên hoặc chức danh để sửa.",
   "Only voice features (numbers) are stored, never audio, and only on this Mac. Let the people whose voices you save know.": "Chỉ lưu đặc trưng giọng (dãy số) trên máy này, không lưu âm thanh. Hãy báo cho người được lưu giọng biết.",
   "From “{title}”, {date}": "Trích từ “{title}”, {date}",
-  "No voice sample of {name} left: their meetings were deleted or kept none.": "Không còn đoạn giọng nào của {name}: cuộc họp đã bị xoá hoặc không lưu đoạn nghe thử."
+  "No voice sample of {name} left: their meetings were deleted or kept none.": "Không còn đoạn giọng nào của {name}: cuộc họp đã bị xoá hoặc không lưu đoạn nghe thử.",
+  "Your session has ended. Sign in again.": "Phiên đăng nhập đã hết hạn. Hãy đăng nhập lại.",
+  "You can close this tab and go back to the app.": "Bạn có thể đóng tab này và quay lại ứng dụng.",
+  "Not signed in. Go back to the app to try again.": "Chưa đăng nhập được. Hãy quay lại ứng dụng để thử lại.",
+  "The sign-in took too long. Try again.": "Đăng nhập quá lâu nên đã dừng. Hãy thử lại.",
+  "Could not sign in. Try again.": "Không đăng nhập được. Hãy thử lại.",
+  "Account": "Tài khoản",
+  "Sign out": "Đăng xuất",
+  "Continue in your browser…": "Tiếp tục trong trình duyệt…",
+  "Not signed in": "Chưa đăng nhập",
+  "The first sign-in creates your account": "Lần đăng nhập đầu tiên sẽ tạo tài khoản",
+  "Continue with Google": "Tiếp tục với Google",
+  "An account is optional: recording, transcripts and summaries work without one. Signing in sends no meeting to the server; it stores only your name, email address and Google account ID.": "Không bắt buộc có tài khoản: ghi âm, transcript và tóm tắt vẫn dùng bình thường. Đăng nhập không gửi cuộc họp nào lên server; server chỉ lưu tên, email và mã tài khoản Google của bạn."
 }

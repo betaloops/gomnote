@@ -36,7 +36,7 @@ src/
   core/        shared types, no dependencies: app.ts (product name), types, config, schema/ (zod), i18n/, pipeline-events,
                errors.ts (errors recognized with instanceof: DataFileError, HttpError, SlowLlmError, RamError, TermExistsError);
                interfaces + data: asr.ts (AsrEngine), llm.ts (LLMProvider), recorder.ts (recorder protocol, RecorderSource),
-               live.ts (near-live worker events), data.ts (session.json, note.json, voices, glossary, folders, summary templates)
+               live.ts (near-live worker events), cloud.ts (CloudClient: the optional account), data.ts (session.json, note.json, voices, glossary, folders, summary templates)
   domain/      pure logic, no I/O: prompts/ (all text sent to the LLM, built-in summary templates), vad/ (chunker, speech regions),
                asr/ (hallucination, confidence), lang/ (layers 1/3/4, term suggestions while recording, context guessing), speaker/ (clustering,
                voice library, vectors), output/ (notes, diff, action items), summarize/ (summary, structured notes, template suggestion),
@@ -45,13 +45,13 @@ src/
                soniox/ (async + real-time protocol) + engine.ts), llm/ (anthropic/, openai/, llama-local/, claude-code/ + index.ts, apis.ts,
                sse.ts), recorder/ (session, opus, join + desktop-capturer/ (Electron source, used only by electron/), mock/ (audio-mock),
                native-helper/ (JSON-lines)), audio/, vad/silero, speaker/ (CAM++, diarize, provisional names), models/ (registry, RAM gate,
-               free-port), meeting-detect/ (helper), dataset/, storage/ (data file repos: SessionRepo, NoteRepo, VoiceRepo,
+               free-port), meeting-detect/ (helper), cloud/ (client of the project's server, sign-in listener), dataset/, storage/ (data file repos: SessionRepo, NoteRepo, VoiceRepo,
                GlossaryRepo + LexiconRepo, FolderRepo, TemplateRepo)
   pipeline/    runner.ts (stage order), stage.ts (RunContext, PipelineDeps), stages/, transcribe.ts (ASR loop, shared
                with near-live), summary-trace.ts, live/ (near-live worker; soniox-rt.ts coordinates Soniox real-time)
   app/         app use cases, no Electron: recording, queue (creating notes), live, live-terms + live-context (suggestions while recording),
                meeting-service + meetings (editing meetings), folders, templates, terms + term-queue, models (model downloads),
-               model-picks (models compared per language), model-prices (cost estimate), ai-settings + settings, meeting-detect, startup, store (AppState), prefs, stage (progress), cli-runner, onboarding
+               model-picks (models compared per language), model-prices (cost estimate), ai-settings + settings, meeting-detect, account (optional sign-in), startup, store (AppState), prefs, stage (progress), cli-runner, onboarding
   electron/    main.ts (composition root) + main/ (windows, menus, tray icon outside macOS, ipc-handlers: dialogs + calls into app/), ipc/, renderer/
   cli/
 test/          same layers as src/: core/, domain/, adapters/, pipeline/, app/, electron/ (tests for that layer's modules),

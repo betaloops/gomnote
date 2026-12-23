@@ -164,6 +164,10 @@ export interface IpcMethods {
   // newer version (app/update.ts)
   openUpdate: M<[], void>;
   dismissUpdate: M<[], void>;
+  // account (app/account.ts); the outcome is in AppState.account
+  signIn: M<[], void>;
+  cancelSignIn: M<[], void>;
+  signOut: M<[], void>;
 }
 
 export type IpcMethod = keyof IpcMethods;
@@ -253,6 +257,9 @@ export const IPC_CHANNELS = {
   finishOnboarding: "onboarding:finish",
   openUpdate: "update:open",
   dismissUpdate: "update:dismiss",
+  signIn: "account:signIn",
+  cancelSignIn: "account:cancelSignIn",
+  signOut: "account:signOut",
 } as const satisfies Record<IpcMethod, string>;
 
 /** Events main pushes to a window (webContents.send) → their payload. */

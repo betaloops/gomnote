@@ -46,6 +46,7 @@ const initial = (): AppState => ({
   queueWait: null,
   termsPending: 0,
   update: null,
+  account: null,
 });
 
 /** A store that counts pushes. */
