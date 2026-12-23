@@ -20,6 +20,7 @@ import { drawWave, speakingNow } from "./app/live.js";
 import { go, installActions, loadDetail, loadMeetings } from "./app/actions.js";
 import { installKeyDialog } from "./app/key-dialog.js";
 import { installLockDialog, lockChanged } from "./app/lock.js";
+import { installSync, offerSync } from "./app/sync.js";
 import { installOnboarding, openOnboard, renderOnboard } from "./app/onboarding.js";
 
 // Listeners and setup of each module, in the order the single script had them.
@@ -28,6 +29,7 @@ installUi();
 installActions();
 installKeyDialog();
 installLockDialog();
+installSync();
 installOnboarding();
 
 // ───────────────────────── events from main ─────────────────────────
@@ -36,6 +38,7 @@ B.on("state", (s) => {
   const prev = S.st;
   S.st = s;
   lockChanged();
+  offerSync();
   const statusChanged =
     prev?.recording?.id !== s.recording?.id || prev?.processing?.id !== s.processing?.id || prev?.queue.join() !== s.queue.join();
   if (prev?.recording?.id !== s.recording?.id) {

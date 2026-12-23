@@ -1,6 +1,7 @@
 # Sync between a user's computers
 
-**Status: design, nothing built yet.** A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
+**Built:** the server (all of it), and in the app the keys: turning on, the next computer, starting over. **Not built yet:** the app sends and receives nothing.
+[Building it](#building-it) has the order. A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
 private content the server cannot read.
 
 The first version syncs the computers of **one person**. Sharing comes later. What is shared will be readable by the server; everything else stays
@@ -31,11 +32,12 @@ Three rules decide everything below:
 
 ## What the user sees
 
-**Turning it on.** After sign-in, if the account has the feature, the app asks once. The dialog says what is sent, that recordings stay, that voice
+**Turning it on.** After sign-in, if the account has the feature, the app asks once (not while recording). The dialog says what is sent, that recordings stay, that voice
 data (biometric) is included, and that we cannot read any of it. "Not now" sends nothing; it can be turned on later in Settings → Profile.
 
 - **First computer:** the app makes a recovery code. The user copies it or saves it to a file and confirms before anything is sent. The dialog says that
-  without the code and without a computer that is already set up, nobody can recover what is on the server.
+  without the code and without a computer that is already set up, nobody can recover what is on the server. If the answer to the confirmation is
+  lost, trying again finds the keys already there, opened by the same code.
 - **Next computer:** the app asks for the code. It can be read on a computer that is already set up: Settings → Profile → "Show recovery code".
 - Approving a new computer from one already set up, by comparing a short code on both, comes later. The recovery code stays needed for when no computer is left.
 - **Code lost, no computer left:** "Start over" deletes the synced data on the server and makes a new code. Files on computers stay.
@@ -89,15 +91,20 @@ Each arrow: what is on the right is stored on the server, encrypted with the key
 
 - **Recovery code:** 128 random bits plus check digits, 28 characters in groups of 4, without look-alike characters. Typing mistakes are caught on the
   computer. It is random and long, so it cannot be guessed offline, as a password could.
-- **Account key:** random. A new code re-encrypts only this key; the old code then stops working.
+- **Account key:** random. A new code re-encrypts only this key; the old code then stops working (not built yet).
 - **Workspace key:** random, with a version number.
-- On the computer, the account key and the code are in `secrets.json`, encrypted by the system keychain (`KeyStore`). They never go to the renderer (except
+- On the computer, the account key and the code are in `secrets.json`, encrypted by the system keychain (`KeyStore`, field `syncKeys`), with the
+  computer's id: an app home copied to another computer cannot be decrypted there, so that computer asks for the code and gets its own id.
+  Signing out keeps them, tied to the account: signing in again needs no code. They never go to the renderer (except
   the code, when shown), the CLI or the log.
 - WebCrypto only, no new dependency: AES-256-GCM with a random 96-bit nonce per write, HKDF-SHA-256 to turn the code into a key. Checked in Electron 45.
 - Each encrypted part is tied to its format version, workspace, item, part name and revision (AES-GCM additional data). The server cannot swap two parts or pass
   an old revision off as a new one.
-- In a private workspace the app refuses a part that is not encrypted, so the server cannot slip one in.
+- In a private workspace the app refuses a part that is not encrypted, so the server cannot slip one in. The server takes none either (key version 0).
 - The workspace key is encrypted with the account key, not with a public key: anyone can encrypt to a public key, so the server could hand out a key it knows.
+
+The formats are fixed by tests with known values (`test/adapters/cloud-crypto.test.ts`, `test/domain/sync.test.ts`): data on the server and codes people
+wrote down must stay readable.
 
 What the server can see: item ids, part names, sizes, times, which computer wrote, and the account. Computer names are encrypted.
 
@@ -106,7 +113,7 @@ What the server can see: item ids, part names, sizes, times, which computer wrot
 **Order.** Each workspace has a counter. Every accepted write gets the next number, `seq`. Clocks of computers are never compared.
 
 **Receiving.** "What changed after `seq` N?", in pages. The app then fetches the parts it does not have. It saves N only after the page is applied.
-Small parts come several per request: a new computer with 1,000 meetings needs about 5,000 parts. A download fails when nothing arrives for a while, not after a fixed
+Small parts come several per request (40 parts or 10 MB at most): a new computer with 1,000 meetings needs about 5,000 parts. A download fails when nothing arrives for a while, not after a fixed
 total time, and continues where it stopped.
 
 **Sending.** A write names the revision it is based on. If the server has a newer one, it answers 409; the app fetches it, merges and tries again.
@@ -118,6 +125,10 @@ total time, and continues where it stopped.
 A write that breaks off at any point leaves the old version in place, and the nightly job deletes the leftover. R2 objects are never overwritten, so nothing
 depends on how R2 orders two writes to one name.
 
+- D1 cannot branch inside a transaction. So the first statement of every change holds all its conditions and marks `sync_state` with a random id; the
+  others act only where that mark is theirs (`src/sync/store.ts` there).
+- A write names the `epoch` it knows: after starting over, an old computer cannot send content encrypted with the old key.
+- Deleting names the last `seq` of the meeting the app has seen: if there is a later edit, it is refused with 409.
 - A write carries a random `writeId`. If the answer was lost and the app sends again, the server recognizes it and answers success.
 - A write being sent is frozen. Edits made meanwhile are a new write with a new `writeId`, based on the revision the first one gets. Otherwise, after a lost
   answer, the server would take the retry for the old write and the new edits would be lost.
@@ -194,22 +205,35 @@ computers send everything again.
 
 ## Server
 
-Two modules in `gomnote-cloud`: `entitlements` (granted by hand until billing exists) and `sync`. One R2 bucket, in Asia-Pacific.
+Two modules in `gomnote-cloud`: `entitlements` (granted by hand until billing exists) and `sync`. One R2 bucket, in Asia-Pacific. Sending, restoring and
+setting the keys need Pro; reading, deleting and removing a computer need only the account.
+
+| Endpoint | |
+|---|---|
+| `GET /v1/sync` | keys, `epoch`, space used, computers |
+| `POST /v1/sync/keys` | sets the keys, only if there are none (409 `already_set_up`) |
+| `DELETE /v1/sync?epoch=` | deletes everything, keys too |
+| `PUT`, `DELETE /v1/sync/device` | registers or renames this computer; removes one and ends its session |
+| `GET /v1/sync/changes?after=` | items and parts changed since |
+| `POST /v1/sync/fetch` | contents of several parts |
+| `PUT /v1/sync/part` | sends one part |
+| `POST /v1/sync/item` | delete, restore, keep on one computer, release |
 
 | Table | Holds |
 |---|---|
 | `entitlements` | workspace, feature, until when |
 | `account_keys` | user, account key encrypted with the code |
 | `workspace_keys` | workspace, key version, encrypted workspace key |
-| `devices` | user, session, encrypted name, last seen |
+| `devices` | user, id chosen by the app, session, encrypted name, last seen |
 | `sync_state` | workspace, `seq`, `epoch`, minimum app version, bytes used |
-| `items` | workspace, item, kind, deleted when, kept on one computer only |
-| `parts` | workspace, item, part, revision, `seq`, format (encrypted or not), key version, R2 object, size, `writeId`, device |
-| `blobs_to_delete` | R2 object, due when |
+| `items` | workspace, item, deleted when, content purged, the computer it is kept on |
+| `parts` | workspace, item, part, revision, `seq`, key version (0 = not encrypted), R2 object, size, `writeId`, device |
+| `blobs_to_delete` | R2 object, the item it belonged to, due when |
 
 - `parts` and `items` have an index on `(workspace_id, seq)`; primary keys start with `workspace_id`.
 - Content goes through the Worker in both directions, so every read and write is checked. No public or presigned R2 link.
 - Limits: 10 MB per part, 5 GB per workspace. Not measured: whether they fit heavy use.
+- "Delete at once" (kept on one computer, starting over) also deletes older revisions still waiting for their 24 h.
 - Nightly job: due objects, content of meetings deleted over 30 days ago, content 90 days after Pro expired.
 
 Before release: load-test D1 on its own database ([pro.md](pro.md#storage)), with one "what changed" query per computer every 5 minutes.
@@ -218,11 +242,15 @@ Before release: load-test D1 on its own database ([pro.md](pro.md#storage)), wit
 
 | Layer | File | Role |
 |---|---|---|
-| core | `core/cloud.ts`, `core/schema/sync.ts` | API calls; schemas of the parts and the local state |
-| domain | `domain/sync/parts.ts`, `merge.ts`, `recovery-code.ts` | session.json + note.json + notes.md ↔ parts; merging; the code |
-| adapters | `adapters/cloud/crypto.ts`, `adapters/storage/sync-state.ts` | encryption; `sync/` |
-| app | `app/sync.ts` | `SyncService`: when, what, retries, deletions |
-| electron | IPC, `renderer/app/sync.ts` | turning on, status, computers, recently deleted |
+| core | `core/cloud.ts`; later `core/schema/sync.ts` | API calls; schemas of the parts and the local state |
+| domain | `domain/sync/recovery-code.ts`, `cloud-folder.ts`; later `parts.ts`, `merge.ts` | the code; is a folder synced by another service; session.json + note.json + notes.md ↔ parts; merging |
+| adapters | `adapters/cloud/crypto.ts`; later `adapters/storage/sync-state.ts` | encryption; `sync/` |
+| app | `app/sync.ts` | `SyncService`: the keys; later when, what, retries, deletions |
+| electron | IPC, `renderer/app/sync.ts` | turning on; later status, computers, recently deleted |
+
+A request goes through `AccountService.call`: it keeps the access token until the server refuses it, then refreshes the session once. Every 10 minutes at
+most, a computer that is set up checks that its keys still hold: a new `epoch` with the same keys is taken over, other keys mean the new code is needed, no
+keys mean sync is off. Without a clear answer nothing changes.
 
 Files are read and written through the existing repos. Recorder, pipeline and CLI do not know about sync.
 
@@ -255,13 +283,18 @@ receiving; My notes and voice data are parts of their own; the feature is grante
 To decide with sharing: roles, links on the web, whether the transcript is shared or only the summary, how long the server keeps what a team deletes, what happens to a team's
 meetings when its owner leaves.
 
+## Trying it
+
+In `gomnote-cloud`: `npm run dev:fake -- --port 8790 --persist-to <dir>`, then here `GOMNOTE_CLOUD_URL=http://localhost:8790` with a `GOMNOTE_HOME_DIR` of its own.
+Not the port your own app uses: a server with another database ends its session. Sign in, then `npm run grant` there.
+
 ## Building it
 
-1. Entitlements on the server, and the lock in the app.
-2. Server: sync. Recovery code and keys: turning on, second computer, starting over.
+1. Done: entitlements on the server, and the lock in the app.
+2. Done: server: sync. Recovery code and keys: turning on, second computer, starting over.
 3. Meetings: send, receive, merge, delete, restore, keep on one computer.
 4. Library: folders, terms, fixes, templates, contacts.
-5. Computers list, turning off, deleting synced data.
+5. Computers list, turning off, deleting synced data, a new recovery code.
 6. Load test, two real computers for a week, then release.
 
 Tests: merging as pure functions, every pair of edits; two apps in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders; speaker

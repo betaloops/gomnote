@@ -3,7 +3,7 @@
 Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Decision: [ADR 0014](../decisions/0014-pro-server-side.md).
 
 **Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides.
-**Not built yet:** billing, the website's upgrade page, any Pro feature. The server is not deployed yet, so `CLOUD_URL` (`core/app.ts`) is null and
+**Not built yet:** billing, the website's upgrade page, any complete Pro feature ([sync](sync.md#building-it) is under way). The server is not deployed yet, so `CLOUD_URL` (`core/app.ts`) is null and
 Settings → Profile shows no account and no lock. Set it to `https://api.<APP.domain>` only once the server is live **and** every feature in `FEATURES`
 works, because the lock offers them for sale; update "Privacy" in both READMEs in the same change.
 
@@ -28,8 +28,8 @@ apps do not update themselves, so a version stays up as long as apps in use call
 | core | `core/cloud.ts` | `CloudClient` interface, `FEATURES`, `Entitlements` |
 | core | `core/schema/cloud.ts` | schemas of the server's answers |
 | domain | `domain/account/features.ts` | `featureState()`: pure, unit-tested |
-| adapters | `adapters/cloud/client.ts`, `loopback.ts` | HTTP client; the listener that ends a browser sign-in |
-| app | `app/account.ts`, `app/profile.ts` | `AccountService`: sign in/out, saved session, profile sync, entitlements cache. `ProfileService`: the profile in `config.json` |
+| adapters | `adapters/cloud/client.ts`, `loopback.ts`, `crypto.ts` | HTTP client; the listener that ends a browser sign-in; encryption |
+| app | `app/account.ts`, `app/profile.ts`, `app/sync.ts` ([sync.md](sync.md)) | `AccountService`: sign in/out, saved session, profile sync, entitlements cache. `ProfileService`: the profile in `config.json` |
 | electron | IPC, `renderer/app/account.ts`, `renderer/app/lock.ts` | the account card in Settings → Profile; the lock and its dialog |
 
 `GOMNOTE_CLOUD_URL` overrides `CLOUD_URL` for development (https, or http on this computer only). The usual layer rules apply
@@ -70,7 +70,7 @@ Google only. The first sign-in creates the user and their personal workspace; th
 - At launch the app shows the saved user at once, then calls `/v1/auth/refresh`. Offline or 5xx: still signed in. 401: signed out, with a message.
 - Every refresh replaces the refresh token. The one before still works for 60 s (the answer may have been lost); reused later, the session ends.
   A session unused for 90 days ends.
-- The server also answers an access token (1 h). The app keeps it only for the request that follows (`PATCH /v1/me`).
+- The server also answers an access token (1 h). The app keeps it in memory only and uses it until the server refuses it (`AccountService.call`).
 - Sign out: the session is deleted here first, then on the server if it can be reached. Meetings on the device are untouched.
 - Signed out, the app never contacts the server.
 - Dev runs (self-test, screenshots) keep their session in memory, never the user's, unless `GOMNOTE_HOME_DIR` is set.
@@ -110,20 +110,21 @@ two belong to the account (`users.name`, `users.about`); `config.json` keeps the
 
 ## Server
 
-Cloudflare Workers + D1, where the domain and the website already are. Four parts, kept apart (identity and entitlements are built):
+Cloudflare Workers + D1, where the domain and the website already are. Four parts, kept apart (billing is not built yet):
 
 - **identity**: users, sessions, tokens.
 - **billing**: payment providers and their webhooks. Writes entitlements; nothing else reads billing.
 - **entitlements**: which workspace may use which feature, until when. Granted by hand (`npm run grant`) until billing exists. `requireFeature` answers
   the workspace the request may touch, or 403 `feature_required`.
-- **features**: one module each. Asks entitlements before every request; never asks billing.
+- **features**: one module each. Asks entitlements before every request that uses the feature; never asks billing. Reading and deleting what is
+  already stored needs only the account.
 
 Everything stored belongs to a `workspaceId`, not a user (except the profile). A personal account is a workspace of one, so teams can come later without moving data.
 
 ### Storage
 
-One D1 database for all workspaces, in Asia-Pacific (`--location apac`, given at creation), plus R2 for content. R2 is not set up yet:
-the first feature that stores content adds it.
+One D1 database for all workspaces, in Asia-Pacific (`--location apac`, given at creation), plus one R2 bucket for content,
+there too.
 
 - **R2**: content (transcripts, notes…), encrypted by the app unless shared, under `<workspaceId>/…`. **D1**: accounts, entitlements, and the index of what is in R2
   (which meeting, version, changed when).
@@ -148,7 +149,7 @@ Look at this again when a feature needs:
 
 ### End-to-end encryption
 
-Not built yet. Content in a private workspace is encrypted on the device before upload and decrypted only on the user's own devices. The server
+The keys are built ([sync.md](sync.md#keys)); no content is sent yet. Content in a private workspace is encrypted on the device before upload and decrypted only on the user's own devices. The server
 never gets a key, so neither we nor anyone who gets into the server can read it.
 
 **Shared content is the exception:** what a user shares with people or moves to a team is readable by the server

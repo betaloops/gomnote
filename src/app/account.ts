@@ -63,6 +63,8 @@ export class AccountService {
   private user: CloudUser | null = null;
   private entitlements: Entitlements | null = null;
   private upgradeUntil = 0;
+  /** Good for an hour; only in memory. */
+  private access: string | null = null;
   private error: string | null = null;
   /** Ends the sign-in waiting for the browser. */
   private cancel: (() => void) | null = null;
@@ -80,6 +82,34 @@ export class AccountService {
     return this.user
       ? { state: "signed-in", email: this.user.email, unsynced: this.unsynced, error: this.error }
       : { state: "signed-out", error: this.error };
+  }
+
+  /** null = signed out. */
+  get userId(): string | null {
+    return this.user?.id ?? null;
+  }
+
+  /**
+   * A request that needs the account. The access token is used until the server refuses it, then the session is refreshed
+   * once. 403: the features are asked for again, so the lock shows. Throws HttpError, or the network's error.
+   */
+  async call<T>(run: (accessToken: string) => Promise<T>): Promise<T> {
+    if (!this.user) throw new HttpError(401, "signed out");
+    const used = this.access;
+    try {
+      if (used) return await run(used);
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 403) void this.sync();
+      if (!(e instanceof HttpError) || e.status !== 401) throw e;
+    }
+    // Refreshed by someone else meanwhile: that one is good.
+    if (this.access === used) {
+      this.access = null;
+      await this.sync();
+    }
+    if (!this.user) throw new HttpError(401, "signed out");
+    if (!this.access) throw new Error("the session could not be refreshed");
+    return run(this.access);
   }
 
   /** Pro features as the account may use them now, from the server's last answer. */
@@ -274,6 +304,7 @@ export class AccountService {
   private save(s: CloudSession, pending: Partial<Profile>): void {
     this.user = s.user;
     this.entitlements = s.entitlements;
+    this.access = s.accessToken;
     this.write({ origin: this.d.origin, refreshToken: s.refreshToken, user: s.user, entitlements: s.entitlements, pending });
   }
 
@@ -285,6 +316,7 @@ export class AccountService {
   private forget(): void {
     this.user = null;
     this.entitlements = null;
+    this.access = null;
     this.unsynced = false;
     this.d.slot.set(null);
   }

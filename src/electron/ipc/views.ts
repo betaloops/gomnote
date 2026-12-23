@@ -211,6 +211,19 @@ export type AccountView =
 export type FeatureId = "sync";
 export type FeatureState = "locked" | "expired" | "available";
 
+/** Sync between computers, on this one (app/sync.ts). `ask`: offer it once, the account can use it. */
+export interface SyncView {
+  state: "off" | "on" | "needs-code";
+  ask: boolean;
+}
+
+/** What the sync dialog shows next. `failed`: stays where it is, with the reason. */
+export type SyncStep =
+  | { step: "new-code"; code: string; cloudFolder: string | null }
+  | { step: "enter-code"; error?: string }
+  | { step: "done" }
+  | { step: "failed"; error: string };
+
 export interface AppState {
   appName: string;
   recording: {
@@ -266,6 +279,7 @@ export interface AppState {
   account: AccountView | null;
   /** null = this build has no server: nothing about Pro is shown. */
   features: Record<FeatureId, FeatureState> | null;
+  sync: SyncView | null;
 }
 
 /** Overall progress of the models in the download line (src/app/models.ts summary()). */

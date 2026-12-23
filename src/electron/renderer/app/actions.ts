@@ -23,6 +23,7 @@ import { liveTermAct, pickAbout, setLiveFolder } from "./live.js";
 import { loadSettings } from "./settings.js";
 import { closeKeyDialog, connectKey, keyOf, openKeyDialog, ownerName, removeKeyText } from "./key-dialog.js";
 import { closeLockDialog, openLockDialog } from "./lock.js";
+import { closeSync, openSync, showSyncCode, syncNote, syncStep } from "./sync.js";
 import { obAct } from "./onboarding.js";
 import { addTermFrom, filterTerms, loadTerms, termsAct } from "./terms.js";
 import { leaveTpl, tplAct, tplTyped } from "./tpl-edit.js";
@@ -307,6 +308,32 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
     case "openUpgrade":
       closeLockDialog();
       return B.openUpgrade(el.dataset.k as FeatureId);
+    case "openSync":
+      return openSync("intro");
+    case "closeSync":
+      return closeSync();
+    case "syncStart":
+      return syncStep(() => B.syncStart());
+    case "syncConfirm":
+      return syncStep(() => B.syncConfirm());
+    case "syncEnter": {
+      const code = $<HTMLInputElement>("#syncInput")?.value.trim();
+      return code ? syncStep(() => B.syncEnter(code)) : $("#syncInput")?.focus();
+    }
+    case "syncLost":
+      return openSync("start-over");
+    case "syncBack":
+      return openSync("enter-code");
+    case "syncStartOver":
+      return syncStep(() => B.syncStartOver());
+    case "showSyncCode":
+      return showSyncCode();
+    case "copySyncCode":
+      if (S.syncDlg) await B.copy(S.syncDlg.code);
+      return syncNote(tr("Copied"));
+    case "saveSyncCode":
+      if ((await B.saveSyncCode()).ok) syncNote(tr("Saved"));
+      return;
     case "deleteFolder": {
       const f = selFolder();
       if (f && (await B.deleteFolder(f.id))) {

@@ -385,6 +385,55 @@ describe("Pro features", () => {
   });
 });
 
+describe("requests of a feature", () => {
+  const bearer = (s: Awaited<ReturnType<typeof setup>>) => s.auth.filter((_, i) => s.calls[i]!.path === "/v1/me");
+  const ask = (s: Awaited<ReturnType<typeof setup>>) =>
+    s.a.call((t) => new HttpCloudClient(s.origin, { version: "x" }).updateProfile(t, { name: "An" }));
+
+  it("use the access token until it is refused, then refresh once", async () => {
+    let refuse = false;
+    const s = await setup({
+      reply: (p) => {
+        if (p !== "/v1/me" || !refuse) return undefined;
+        refuse = false;
+        return { status: 401, body: { error: { code: "unauthorized", message: "x" } } };
+      },
+    });
+    await s.a.signIn();
+    await ask(s);
+    await ask(s);
+    expect(bearer(s)).toEqual(["Bearer a1", "Bearer a1"]);
+    refuse = true;
+    await ask(s);
+    expect(bearer(s).slice(2)).toEqual(["Bearer a1", "Bearer a2"]);
+    expect(s.calls.filter((c) => c.path === "/v1/auth/refresh")).toHaveLength(1);
+  });
+
+  it("signed out: no contact; offline: fails, still signed in", async () => {
+    let down = false;
+    const s = await setup({ reply: () => (down ? { status: 503, body: null } : undefined) });
+    await expect(ask(s)).rejects.toMatchObject({ status: 401 });
+    expect(s.calls).toEqual([]);
+    await s.a.signIn();
+    const again = s.make();
+    down = true;
+    await again.restore();
+    await expect(again.call(async () => 1)).rejects.toThrow(/refreshed/);
+    expect(again.view.state).toBe("signed-in");
+  });
+
+  it("403: asks again what the account may use, so the lock shows", async () => {
+    const s = await setup({
+      reply: (p) => (p === "/v1/me" ? { status: 403, body: { error: { code: "feature_required", message: "x" } } } : undefined),
+    });
+    s.entitlements.features = [{ id: "sync", until: null }];
+    await s.a.signIn();
+    s.entitlements.features = [];
+    await expect(ask(s)).rejects.toMatchObject({ status: 403, code: "feature_required" });
+    await waitFor(() => s.a.features.sync === "locked");
+  });
+});
+
 it("cloudOrigin: https, or this computer", () => {
   expect(cloudOrigin("https://api.gomnote.app/")).toBe("https://api.gomnote.app");
   expect(cloudOrigin("http://localhost:8787")).toBe("http://localhost:8787");
