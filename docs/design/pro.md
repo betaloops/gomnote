@@ -2,9 +2,10 @@
 
 Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Decision: [ADR 0014](../decisions/0014-pro-server-side.md).
 
-**Built:** the account (sign in with Google, stay signed in, sign out) and its profile, on both sides. **Not built yet:** entitlements, the lock, billing, any Pro
-feature. The server is not deployed yet, so `CLOUD_URL` (`core/app.ts`) is null and Settings → Profile shows no account; set it to
-`https://api.<APP.domain>` when the server is live, and update "Privacy" in both READMEs in the same change.
+**Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides.
+**Not built yet:** billing, the website's upgrade page, any Pro feature. The server is not deployed yet, so `CLOUD_URL` (`core/app.ts`) is null and
+Settings → Profile shows no account and no lock. Set it to `https://api.<APP.domain>` only once the server is live **and** every feature in `FEATURES`
+works, because the lock offers them for sale; update "Privacy" in both READMEs in the same change.
 
 This file covers only what every Pro feature shares. The features themselves, prices and plans are not decided here.
 
@@ -24,12 +25,12 @@ apps do not update themselves, so a version stays up as long as apps in use call
 
 | Layer | File | Role |
 |---|---|---|
-| core | `core/cloud.ts` | `CloudClient` interface; later `FeatureId`, `Entitlements` |
+| core | `core/cloud.ts` | `CloudClient` interface, `FEATURES`, `Entitlements` |
 | core | `core/schema/cloud.ts` | schemas of the server's answers |
-| domain | `domain/account/features.ts` (not built yet) | `featureState()`: pure, unit-tested |
+| domain | `domain/account/features.ts` | `featureState()`: pure, unit-tested |
 | adapters | `adapters/cloud/client.ts`, `loopback.ts` | HTTP client; the listener that ends a browser sign-in |
-| app | `app/account.ts`, `app/profile.ts` | `AccountService`: sign in/out, saved session, profile sync; later the entitlements cache. `ProfileService`: the profile in `config.json` |
-| electron | IPC, `renderer/app/account.ts` | the account card in Settings → Profile; later the lock and the upgrade dialog |
+| app | `app/account.ts`, `app/profile.ts` | `AccountService`: sign in/out, saved session, profile sync, entitlements cache. `ProfileService`: the profile in `config.json` |
+| electron | IPC, `renderer/app/account.ts`, `renderer/app/lock.ts` | the account card in Settings → Profile; the lock and its dialog |
 
 `GOMNOTE_CLOUD_URL` overrides `CLOUD_URL` for development (https, or http on this computer only). The usual layer rules apply
 ([architecture.md](../architecture.md#directory-layout)). Recorder, pipeline and CLI do not know about accounts.
@@ -38,19 +39,20 @@ apps do not update themselves, so a version stays up as long as apps in use call
 
 ```ts
 interface Entitlements {
-  features: string[];        // ids the account may use now; ids this build does not know are ignored
-  expiresAt: string | null;  // null = no end date
+  features: { id: string; until: string | null }[];  // until: ISO time, null = no end; ids this build does not know are ignored
 }
 
 type FeatureState = "locked" | "expired" | "available";
-featureState(id, signedIn, entitlements, now): FeatureState
+featureState(id, entitlements | null, now): FeatureState  // null = signed out
 ```
 
+- Each feature has its own end date. One that has passed stays in the list: that is how the app tells `expired` from `locked`.
+- `/v1/auth/token` and `/v1/auth/refresh` answer them next to the user; there is no separate request.
 - The server sends **features, not a plan name**. Plans, trials and promotions then change on the server, without an app release.
-- `featureState()` is the only place that decides. No `isPro` checks elsewhere; the renderer receives the states in `AppState`.
-- `FeatureId` lists only features that this build can run. An unfinished feature is not listed, so it shows no lock.
-- Refreshed at app start, once a day, after sign-in, and when the window gets focus after "Upgrade" was clicked.
-- The last answer is cached, so a paying user who is offline sees no lock. Past `expiresAt`, the cache counts as expired.
+- `featureState()` is the only place that decides. No `isPro` checks elsewhere; the renderer receives the states in `AppState.features` (null = this build has no server).
+- `FEATURES` lists what a build with a server offers. A feature is not released with `CLOUD_URL` set before it works.
+- Refreshed with the profile (at app start, every hour), after sign-in, and when the window gets focus within an hour after "Upgrade" was clicked.
+- The last answer is cached, so a paying user who is offline sees no lock. Past `until`, the cache counts as expired.
 - Editing the cache only hides the lock: the server still refuses.
 
 ## Sign-in
@@ -101,17 +103,19 @@ two belong to the account (`users.name`, `users.about`); `config.json` keeps the
 | `locked` | with a lock | dialog: what it does, "Upgrade", and "I have an account" when signed out |
 | `expired` | with a lock | dialog: "Renew", and that data on the device is still there |
 
-- "Upgrade" opens the website in the browser. The app handles no payment data.
+- "Upgrade" and "Renew" open `UPGRADE_URL` (`https://<APP.domain>/pro?feature=<id>`) in the browser; that page does not exist yet. The app handles no payment data.
 - The dialog opens only on a click, never on its own, and never plays a sound.
-- One shared lock component and one dialog, given a `FeatureId`; features do not draw their own.
+- One shared lock component and one dialog, given a `FeatureId`; features do not draw their own (`lockButton`, `openLockDialog` in
+  `renderer/app/lock.ts`; a new feature adds its name and what it does to `TEXT` there).
 
 ## Server
 
-Cloudflare Workers + D1, where the domain and the website already are. Four parts, kept apart (only identity is built):
+Cloudflare Workers + D1, where the domain and the website already are. Four parts, kept apart (identity and entitlements are built):
 
 - **identity**: users, sessions, tokens.
 - **billing**: payment providers and their webhooks. Writes entitlements; nothing else reads billing.
-- **entitlements**: which workspace may use which feature, until when. Can also be granted by hand, so Pro can be tried before billing exists.
+- **entitlements**: which workspace may use which feature, until when. Granted by hand (`npm run grant`) until billing exists. `requireFeature` answers
+  the workspace the request may touch, or 403 `feature_required`.
 - **features**: one module each. Asks entitlements before every request; never asks billing.
 
 Everything stored belongs to a `workspaceId`, not a user (except the profile). A personal account is a workspace of one, so teams can come later without moving data.
@@ -185,7 +189,7 @@ Errors the client treats specially:
 
 1. Write its own design file: what leaves the device, what of it the server can read, how long it is kept, how it is deleted.
 2. Server: a module, behind its entitlement check.
-3. Client: an id in `FeatureId`, its calls in `CloudClient`, a use case in `app/`, a control that uses the shared lock.
+3. Client: an id in `FEATURES`, its calls in `CloudClient`, a use case in `app/`, a control that uses the shared lock.
 4. Refer to a meeting by `uid`, never `id` ([data-files.md](data-files.md#meeting-identity-id-and-uid)).
 5. Tests: `locked`, `expired`, offline, and a 403 while the app believes the feature is available.
 6. Update "Privacy" in both READMEs before release.

@@ -11,11 +11,22 @@ export interface CloudUser extends Profile {
   email: string;
 }
 
+/** Pro features this build can run. One the server names and this build does not know is ignored. */
+export const FEATURES = ["sync"] as const;
+export type FeatureId = (typeof FEATURES)[number];
+export type FeatureState = "locked" | "expired" | "available";
+
+/** What the account may use: features, never a plan name. `until`: ISO time, null = no end; one that has passed stays listed. */
+export interface Entitlements {
+  features: { id: string; until: string | null }[];
+}
+
 /** What a sign-in or a refresh answers. The refresh token replaces the one before it; the access token lasts an hour. */
 export interface CloudSession {
   accessToken: string;
   refreshToken: string;
   user: CloudUser;
+  entitlements: Entitlements;
 }
 
 export interface CloudClient {

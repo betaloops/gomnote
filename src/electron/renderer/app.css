@@ -679,6 +679,7 @@ ul.ctx-opts { list-style: none; padding: 0; margin-bottom: 0; }
 .dlg-warn svg { width: 14px; height: 14px; flex: none; margin-top: 2px; color: var(--warn); }
 .dlg-warn b { font-weight: 600; color: var(--fg); }
 .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
+.dlg-foot .dlg-left { margin-right: auto; }
 .model-row { align-items: flex-start; padding-top: 11px; padding-bottom: 11px; }
 .model-name { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-weight: 600; }
 .model-row .label small.bad { color: var(--warn); }

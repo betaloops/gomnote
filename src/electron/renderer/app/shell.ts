@@ -130,7 +130,7 @@ function viewKey(): string {
   if (S.route.view === "contacts")
     return `contacts:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.recording?.paused ?? ""}:${S.st?.busy ?? ""}:${contactsKey()}`;
   if (S.route.view === "settings")
-    return `settings:${S.setPane}:${JSON.stringify(S.st?.account ?? null)}:${S.theme}:${JSON.stringify(S.profileStatus)}:${S.st?.profileName ?? ""}:${JSON.stringify(S.aboutStatus)}:${S.st?.profileAbout ?? ""}:${JSON.stringify(S.settings)}:${JSON.stringify(S.keyStatus)}:${S.customModel}:${JSON.stringify(S.modelStatus)}:${JSON.stringify(S.st?.meetingDetect ?? null)}:${S.webAsking}:${modelsKey()}:${S.setPane === "terms" ? termsKey() : ""}:${S.setPane === "templates" ? tplKey() : ""}:${S.st?.termsPending ?? 0}`;
+    return `settings:${S.setPane}:${JSON.stringify(S.st?.account ?? null)}:${JSON.stringify(S.st?.features ?? null)}:${S.theme}:${JSON.stringify(S.profileStatus)}:${S.st?.profileName ?? ""}:${JSON.stringify(S.aboutStatus)}:${S.st?.profileAbout ?? ""}:${JSON.stringify(S.settings)}:${JSON.stringify(S.keyStatus)}:${S.customModel}:${JSON.stringify(S.modelStatus)}:${JSON.stringify(S.st?.meetingDetect ?? null)}:${S.webAsking}:${modelsKey()}:${S.setPane === "terms" ? termsKey() : ""}:${S.setPane === "templates" ? tplKey() : ""}:${S.st?.termsPending ?? 0}`;
   if (S.route.view === "home")
     return `home:${S.st?.update?.version ?? ""}:${S.folderSel}:${JSON.stringify(folders())}:${S.query}:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.recording?.paused ?? ""}:${S.st?.processing?.id ?? ""}:${S.st?.queue.join() ?? ""}:${S.meetings
       .map((m) => `${m.id}/${m.status}/${m.title}/${m.hasNote}/${m.todos?.done ?? ""}/${m.todos?.total ?? ""}/${m.folder}`)

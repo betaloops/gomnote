@@ -4,7 +4,19 @@
  */
 import { S } from "./state.js";
 import { EMPTY, html, type Html } from "./html.js";
+import { featureText, lockButton } from "./lock.js";
 import { ICON, tr } from "./ui.js";
+
+function syncRow(): Html {
+  const state = S.st?.features?.sync;
+  if (!state) return EMPTY;
+  const { name, what } = featureText("sync");
+  return html`<div class="grow-row"><span class="label">${name}<small>${state === "expired" ? tr("Your access to this feature has ended. Everything on this computer is still here.") : what}</small></span>${
+    state === "available"
+      ? html`<span class="value">${tr("Included in your account")}</span>`
+      : lockButton("sync", state === "expired" ? tr("Renew") : tr("Turn on"))
+  }</div>`;
+}
 
 export function viewAccount(): Html {
   const a = S.st?.account;
@@ -17,7 +29,7 @@ export function viewAccount(): Html {
         : html`<span class="label">${tr("Not signed in")}<small>${tr("The first sign-in creates your account")}</small></span><button class="btn primary" data-action="signIn">${tr("Continue with Google")}</button>`;
   return html`
     <div class="sec">${tr("Account")}</div>
-    <div class="group-card"><div class="grow-row">${row}</div></div>
+    <div class="group-card"><div class="grow-row">${row}</div>${syncRow()}</div>
     ${a.error ? html`<div class="note bad">${ICON.info}<span>${a.error}</span></div>` : ""}
     <div class="note${a.error ? " note-tight" : ""}">${ICON.info}<span>${
       a.state === "signed-in"

@@ -47,6 +47,7 @@ const initial = (): AppState => ({
   termsPending: 0,
   update: null,
   account: null,
+  features: null,
 });
 
 /** A store that counts pushes. */

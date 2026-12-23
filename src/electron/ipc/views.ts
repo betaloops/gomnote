@@ -207,6 +207,10 @@ export type AccountView =
   /** `unsynced`: profile edits the server could not be given yet. */
   | { state: "signed-in"; email: string; unsynced: boolean; error: string | null };
 
+/** Pro features (core/cloud.ts FEATURES) and what the account may do with each (domain/account/features.ts). */
+export type FeatureId = "sync";
+export type FeatureState = "locked" | "expired" | "available";
+
 export interface AppState {
   appName: string;
   recording: {
@@ -260,6 +264,8 @@ export interface AppState {
   update: { version: string; notes: string } | null;
   /** null = this build has no server (core/app.ts CLOUD_URL). */
   account: AccountView | null;
+  /** null = this build has no server: nothing about Pro is shown. */
+  features: Record<FeatureId, FeatureState> | null;
 }
 
 /** Overall progress of the models in the download line (src/app/models.ts summary()). */

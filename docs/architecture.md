@@ -40,7 +40,7 @@ src/
   domain/      pure logic, no I/O: prompts/ (all text sent to the LLM, built-in summary templates), vad/ (chunker, speech regions),
                asr/ (hallucination, confidence), lang/ (layers 1/3/4, term suggestions while recording, context guessing), speaker/ (clustering,
                voice library, vectors), output/ (notes, diff, action items), summarize/ (summary, structured notes, template suggestion),
-               live/ (chunk plan, valve), meeting-detect/ (detector, popup), recorder/ (aligner, level), folders/
+               live/ (chunk plan, valve), meeting-detect/ (detector, popup), recorder/ (aligner, level), folders/, account/ (Pro feature states)
   adapters/    interface implementations, with I/O; one subfolder per adapter: asr/ (whisper-local/, openai-compatible/,
                soniox/ (async + real-time protocol) + engine.ts), llm/ (anthropic/, openai/, llama-local/, claude-code/ + index.ts, apis.ts,
                sse.ts), recorder/ (session, opus, join + desktop-capturer/ (Electron source, used only by electron/), mock/ (audio-mock),
@@ -51,7 +51,7 @@ src/
                with near-live), summary-trace.ts, live/ (near-live worker; soniox-rt.ts coordinates Soniox real-time)
   app/         app use cases, no Electron: recording, queue (creating notes), live, live-terms + live-context (suggestions while recording),
                meeting-service + meetings (editing meetings), folders, templates, terms + term-queue, models (model downloads),
-               model-picks (models compared per language), model-prices (cost estimate), ai-settings + settings, meeting-detect, account (optional sign-in, profile sync), profile, startup, store (AppState), prefs, stage (progress), cli-runner, onboarding
+               model-picks (models compared per language), model-prices (cost estimate), ai-settings + settings, meeting-detect, account (optional sign-in, profile sync, Pro features), profile, startup, store (AppState), prefs, stage (progress), cli-runner, onboarding
   electron/    main.ts (composition root) + main/ (windows, menus, tray icon outside macOS, ipc-handlers: dialogs + calls into app/), ipc/, renderer/
   cli/
 test/          same layers as src/: core/, domain/, adapters/, pipeline/, app/, electron/ (tests for that layer's modules),

@@ -39,6 +39,7 @@ const state = (): AppState => ({
   termsPending: 0,
   update: null,
   account: null,
+  features: null,
 });
 
 let tmp: string;

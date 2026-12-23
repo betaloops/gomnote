@@ -1,19 +1,22 @@
 /**
  * The optional account on the project's server (docs/design/pro.md): sign in with Google through the browser, stay
- * signed in, sign out, and keep the profile (Settings → Profile) the same as the account's. The refresh token stays
- * here and in secrets.json (encrypted): never in the log, the renderer or the CLI. Nothing else in the app depends on
- * being signed in.
+ * signed in, sign out, keep the profile (Settings → Profile) the same as the account's, and know which Pro features the
+ * account may use. The refresh token stays here and in secrets.json (encrypted): never in the log, the renderer or the
+ * CLI. Only Pro features depend on being signed in.
  */
 import { createHash, randomBytes } from "node:crypto";
-import type { CloudClient, CloudSession, CloudUser, Profile } from "../core/cloud.js";
+import type { CloudClient, CloudSession, CloudUser, Entitlements, FeatureId, FeatureState, Profile } from "../core/cloud.js";
 import { HttpError } from "../core/errors.js";
 import { t } from "../core/i18n/index.js";
+import { featureStates } from "../domain/account/features.js";
 import type { Loopback } from "../adapters/cloud/loopback.js";
 import type { AccountView } from "../electron/ipc/views.js";
 
 export const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
 /** Signed in: how often the profile is compared with the account (changed on another computer, unsent edits). */
 export const SYNC_EVERY_MS = 3600_000;
+/** After "Upgrade" was clicked: how long coming back to the app asks the server again. */
+export const UPGRADE_WAIT_MS = 3600_000;
 
 /** Where the session is kept: one encrypted string (KeyStore), or memory in dev runs. */
 export interface SecretSlot {
@@ -31,9 +34,14 @@ export class MemorySlot implements SecretSlot {
 
 /**
  * `origin`: a session belongs to one server; its token is never sent to another (a development server).
- * `pending`: profile fields edited here that the server does not have yet.
+ * `pending`: profile fields edited here that the server does not have yet. `entitlements`: the server's last answer, so
+ * someone who paid sees no lock while offline.
  */
-type Saved = Omit<CloudSession, "accessToken"> & { origin: string; pending?: Partial<Profile> };
+type Saved = Pick<CloudSession, "refreshToken" | "user"> & {
+  origin: string;
+  entitlements?: Entitlements;
+  pending?: Partial<Profile>;
+};
 
 export interface AccountDeps {
   client: CloudClient;
@@ -53,6 +61,8 @@ const token = () => randomBytes(32).toString("base64url");
 
 export class AccountService {
   private user: CloudUser | null = null;
+  private entitlements: Entitlements | null = null;
+  private upgradeUntil = 0;
   private error: string | null = null;
   /** Ends the sign-in waiting for the browser. */
   private cancel: (() => void) | null = null;
@@ -72,11 +82,27 @@ export class AccountService {
       : { state: "signed-out", error: this.error };
   }
 
+  /** Pro features as the account may use them now, from the server's last answer. */
+  get features(): Record<FeatureId, FeatureState> {
+    return featureStates(this.entitlements, Date.now());
+  }
+
+  /** The user went to the website to upgrade: the answer may be different when they come back. */
+  upgradeOpened(): void {
+    this.upgradeUntil = Date.now() + UPGRADE_WAIT_MS;
+  }
+
+  /** The app's window has the focus again. */
+  focused(): void {
+    if (this.user && Date.now() < this.upgradeUntil) void this.sync();
+  }
+
   /** At launch: signed in at once from the saved session (works offline), then checked with the server. */
   async restore(): Promise<void> {
     const saved = this.saved();
     if (!saved) return;
     this.user = saved.user;
+    this.entitlements = saved.entitlements ?? null;
     this.changed();
     await this.sync();
   }
@@ -247,7 +273,8 @@ export class AccountService {
 
   private save(s: CloudSession, pending: Partial<Profile>): void {
     this.user = s.user;
-    this.write({ origin: this.d.origin, refreshToken: s.refreshToken, user: s.user, pending });
+    this.entitlements = s.entitlements;
+    this.write({ origin: this.d.origin, refreshToken: s.refreshToken, user: s.user, entitlements: s.entitlements, pending });
   }
 
   private write({ pending, ...s }: Saved): void {
@@ -257,6 +284,7 @@ export class AccountService {
 
   private forget(): void {
     this.user = null;
+    this.entitlements = null;
     this.unsynced = false;
     this.d.slot.set(null);
   }
