@@ -83,6 +83,8 @@ export interface State {
   allModels: { asr: boolean; llm: boolean };
   /** The API key dialog (key-dialog.ts), null = closed. `choice`: the model to switch to once the key works. */
   keyDlg: { owner: KeyOwner; choice: string | null } | null;
+  /** The dialog of a locked Pro feature (lock.ts), null = closed. */
+  lockDlg: FeatureId | null;
   setPane: SetPane;
   /** Cài đặt → Model AI: pushed by main while downloads run. */
   models: ModelsView | null;
@@ -184,6 +186,7 @@ export const S: State = {
   modelStatus: null,
   allModels: { asr: false, llm: false },
   keyDlg: null,
+  lockDlg: null,
   setPane: "prefs",
   models: null,
   modelsStatus: null,

@@ -3,6 +3,7 @@
  * Electron), so it is tested; ipc/main.ts runs it before every handler.
  */
 import { z } from "zod";
+import { FEATURES } from "../../core/cloud.js";
 import type { IpcMethod, IpcMethods } from "./contract.js";
 
 const str = z.string().max(1_000_000);
@@ -108,6 +109,7 @@ export const IPC_ARGS = {
   signIn: none,
   cancelSignIn: none,
   signOut: none,
+  openUpgrade: z.tuple([z.enum(FEATURES)]),
 } satisfies Record<IpcMethod, z.ZodType>;
 
 // Compile-time: each schema yields exactly the contract's argument tuple.

@@ -140,6 +140,7 @@ const store = new Store({
   termsPending: 0,
   update: null,
   account: null,
+  features: null,
 });
 const state = store.state;
 
@@ -180,9 +181,10 @@ const profile = new ProfileService({ cfg, configFile: userConfig, store });
 const cloudUrl = env("CLOUD_URL") ?? CLOUD_URL;
 const account = cloudUrl ? createAccount(cloudOrigin(cloudUrl)) : null;
 state.account = account?.view ?? null;
+state.features = account?.features ?? null;
 
 function createAccount(origin: string): AccountService {
-  return new AccountService({
+  const service: AccountService = new AccountService({
     client: new HttpCloudClient(origin, { version: app.getVersion() }),
     origin,
     slot:
@@ -194,11 +196,13 @@ function createAccount(origin: string): AccountService {
     openBrowser: (url) => shell.openExternal(url),
     onChange: (v, finished) => {
       state.account = v;
+      state.features = service.features;
       store.changed();
       if (finished) showWindow();
     },
     log,
   });
+  return service;
 }
 
 const windowOptions = { dir: here, prefs, isolated, quitting: () => quitting, log };
@@ -748,6 +752,7 @@ if (!app.requestSingleInstanceLock()) {
   ]);
   app.on("second-instance", () => showWindow());
   app.on("activate", () => showWindow());
+  app.on("browser-window-focus", () => account?.focused());
   app.on("window-all-closed", () => {
     /* stays alive in the menu bar */
   });

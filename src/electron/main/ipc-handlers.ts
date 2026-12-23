@@ -17,6 +17,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
+import { UPGRADE_URL } from "../../core/app.js";
 import type { Profile } from "../../core/cloud.js";
 import type { Config } from "../../core/config.js";
 import { dictOf, isLangPref, lang, t } from "../../core/i18n/index.js";
@@ -226,6 +227,10 @@ export function installIpc(c: IpcContext): void {
   handle("signIn", () => c.account?.signIn());
   handle("cancelSignIn", () => c.account?.cancelSignIn());
   handle("signOut", () => c.account?.signOut());
+  handle("openUpgrade", async (feature) => {
+    c.account?.upgradeOpened();
+    await shell.openExternal(`${UPGRADE_URL}?feature=${feature}`);
+  });
   handle("finishOnboarding", () => {
     c.prefs.write({ onboarding: "done" });
     state.onboarding = false;

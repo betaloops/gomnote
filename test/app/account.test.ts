@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cloudOrigin, HttpCloudClient } from "../../src/adapters/cloud/client.js";
 import { listenForCallback } from "../../src/adapters/cloud/loopback.js";
 import { AccountService, MemorySlot } from "../../src/app/account.js";
-import type { Profile } from "../../src/core/cloud.js";
+import type { Entitlements, Profile } from "../../src/core/cloud.js";
 import type { AccountView } from "../../src/electron/ipc/views.js";
 
 const USER = { id: "u1", email: "an@example.com", name: "An", about: "" };
@@ -28,6 +28,7 @@ async function setup(
   const auth: (string | undefined)[] = [];
   /** The account on the server, and the profile on this computer. */
   const user = { ...USER };
+  const entitlements: Entitlements = { features: [] };
   const local: Profile = { name: "", about: "", ...o.profile };
   let n = 0;
   const server = http.createServer(async (req, res) => {
@@ -38,7 +39,7 @@ async function setup(
     auth.push(req.headers.authorization);
     let r = await o.reply?.(req.url!, body);
     if (!r && req.method === "PATCH") r = { status: 200, body: { user: Object.assign(user, body) } };
-    r ??= { status: 200, body: { accessToken: `a${++n}`, refreshToken: `r${n}`, user, later: 1 } };
+    r ??= { status: 200, body: { accessToken: `a${++n}`, refreshToken: `r${n}`, user, entitlements, later: 1 } };
     res.writeHead(r.status, { "Content-Type": "application/json" }).end(JSON.stringify(r.body));
   });
   servers.push(server);
@@ -72,7 +73,7 @@ async function setup(
       log: (m) => logs.push(m),
       timeoutMs: o.timeoutMs,
     });
-  return { a: make(), make, slot, user, local, auth, views, calls, logs, opened, origin, finished: () => finished };
+  return { a: make(), make, slot, user, entitlements, local, auth, views, calls, logs, opened, origin, finished: () => finished };
 }
 
 const back = (u: URL, q: Record<string, string>) =>
@@ -94,7 +95,7 @@ describe("sign in", () => {
     const { code, codeVerifier } = s.calls[0]!.body;
     expect(code).toBe("c1");
     expect(createHash("sha256").update(codeVerifier!).digest("base64url")).toBe(s.opened[0]!.searchParams.get("code_challenge"));
-    expect(JSON.parse(s.slot.get()!)).toEqual({ origin: s.origin, refreshToken: "r1", user: USER });
+    expect(JSON.parse(s.slot.get()!)).toEqual({ origin: s.origin, refreshToken: "r1", user: USER, entitlements: { features: [] } });
     expect(s.logs.join()).not.toMatch(/r1|c1|an@/);
   });
 
@@ -154,7 +155,7 @@ describe("sign in", () => {
     const s = await setup({
       reply: async (p) => {
         if (p === "/v1/auth/token") await held;
-        return { status: 200, body: { accessToken: "a", refreshToken: "late", user: USER } };
+        return { status: 200, body: { accessToken: "a", refreshToken: "late", user: USER, entitlements: { features: [] } } };
       },
     });
     const run = s.a.signIn();
@@ -328,6 +329,59 @@ describe("profile", () => {
     await Promise.all([s.a.sync(), s.a.sync(), s.a.sync()]);
     expect(most).toBe(1);
     expect(s.calls).toHaveLength(3);
+  });
+});
+
+describe("Pro features", () => {
+  const pro = { features: [{ id: "sync", until: null }] };
+
+  it("locked until signed in to an account that has them; locked again after sign-out", async () => {
+    const s = await setup();
+    Object.assign(s.entitlements, pro);
+    expect(s.a.features).toEqual({ sync: "locked" });
+    await s.a.signIn();
+    expect(s.a.features).toEqual({ sync: "available" });
+    await s.a.signOut();
+    expect(s.a.features).toEqual({ sync: "locked" });
+  });
+
+  it("offline after a restart: the server's last answer still counts, until its end date", async () => {
+    let down = false;
+    const s = await setup({ reply: () => (down ? { status: 503, body: null } : undefined) });
+    s.entitlements.features = [{ id: "sync", until: new Date(Date.now() + 60_000).toISOString() }];
+    await s.a.signIn();
+    down = true;
+    const again = s.make();
+    await again.restore();
+    expect(again.features).toEqual({ sync: "available" });
+    const saved = JSON.parse(s.slot.get()!);
+    saved.entitlements.features[0].until = new Date(Date.now() - 1).toISOString();
+    s.slot.set(JSON.stringify(saved));
+    const late = s.make();
+    await late.restore();
+    expect(late.features).toEqual({ sync: "expired" });
+  });
+
+  it("back from the website after Upgrade: asks the server again; otherwise coming back asks nothing", async () => {
+    const s = await setup();
+    await s.a.signIn();
+    s.calls.length = 0;
+    s.a.focused();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(s.calls).toEqual([]);
+    Object.assign(s.entitlements, pro);
+    s.a.upgradeOpened();
+    s.a.focused();
+    await waitFor(() => s.a.features.sync === "available");
+  });
+
+  it("taken back on the server: locked at the next sync", async () => {
+    const s = await setup();
+    Object.assign(s.entitlements, pro);
+    await s.a.signIn();
+    s.entitlements.features = [];
+    await s.a.sync();
+    expect(s.a.features).toEqual({ sync: "locked" });
   });
 });
 

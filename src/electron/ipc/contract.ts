@@ -16,6 +16,7 @@ import type {
   ApiProviderId,
   AppState,
   BrowserAccess,
+  FeatureId,
   Folder,
   LangPref,
   LivePartial,
@@ -168,6 +169,7 @@ export interface IpcMethods {
   signIn: M<[], void>;
   cancelSignIn: M<[], void>;
   signOut: M<[], void>;
+  openUpgrade: M<[feature: FeatureId], void>;
 }
 
 export type IpcMethod = keyof IpcMethods;
@@ -260,6 +262,7 @@ export const IPC_CHANNELS = {
   signIn: "account:signIn",
   cancelSignIn: "account:cancelSignIn",
   signOut: "account:signOut",
+  openUpgrade: "account:openUpgrade",
 } as const satisfies Record<IpcMethod, string>;
 
 /** Events main pushes to a window (webContents.send) → their payload. */

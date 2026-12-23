@@ -22,6 +22,7 @@ import { flipTodo, renderTx, transcriptText } from "./transcript.js";
 import { liveTermAct, pickAbout, setLiveFolder } from "./live.js";
 import { loadSettings } from "./settings.js";
 import { closeKeyDialog, connectKey, keyOf, openKeyDialog, ownerName, removeKeyText } from "./key-dialog.js";
+import { closeLockDialog, openLockDialog } from "./lock.js";
 import { obAct } from "./onboarding.js";
 import { addTermFrom, filterTerms, loadTerms, termsAct } from "./terms.js";
 import { leaveTpl, tplAct, tplTyped } from "./tpl-edit.js";
@@ -296,6 +297,16 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return B.cancelSignIn();
     case "signOut":
       return B.signOut();
+    case "openLock":
+      return openLockDialog(el.dataset.k as FeatureId);
+    case "closeLock":
+      return closeLockDialog();
+    case "lockSignIn":
+      closeLockDialog();
+      return B.signIn();
+    case "openUpgrade":
+      closeLockDialog();
+      return B.openUpgrade(el.dataset.k as FeatureId);
     case "deleteFolder": {
       const f = selFolder();
       if (f && (await B.deleteFolder(f.id))) {
