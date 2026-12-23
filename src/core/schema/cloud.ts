@@ -21,7 +21,11 @@ export const syncOverviewSchema: z.ZodType<SyncOverview> = z.object({
   workspaceId: z.string().min(1),
   epoch: z.string().min(1).nullable(),
   keys: z
-    .object({ account: z.string(), workspace: z.array(z.object({ version: z.number().int(), wrapped: z.string() })).min(1) })
+    .object({
+      account: z.string(),
+      code: z.string().default(""),
+      workspace: z.array(z.object({ version: z.number().int(), wrapped: z.string() })).min(1),
+    })
     .nullable(),
   devices: z.array(z.object({ id: z.string(), name: z.string(), lastSeen: z.string(), current: z.boolean() })),
 });

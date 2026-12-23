@@ -1,7 +1,6 @@
 # Sync between a user's computers
 
-**Built:** the server (all of it), and in the app the keys, the meetings and the library (folders, terms, fixes, templates, contacts). **Not built yet:** the list
-of computers, turning sync off, a new code. [Building it](#building-it) has the order. A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
+**Built:** all of the first version. Before release: a load test and a week on two real computers ([Building it](#building-it)). A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
 private content the server cannot read.
 
 The first version syncs the computers of **one person**. Sharing comes later. What is shared will be readable by the server; everything else stays
@@ -40,6 +39,8 @@ data (biometric) is included, and that we cannot read any of it. "Not now" sends
   without the code and without a computer that is already set up, nobody can recover what is on the server. If the answer to the confirmation is
   lost, trying again finds the keys already there, opened by the same code.
 - **Next computer:** the app asks for the code. It can be read on a computer that is already set up: Settings → Profile → "Show recovery code".
+- **New code:** "Make a new code" in the same dialog, for when someone else may have seen the old one. It counts once the user has confirmed that they saved it. Computers that
+  are set up go on and show the new code, also when it was made on another one.
 - Approving a new computer from one already set up, by comparing a short code on both, comes later. The recovery code stays needed for when no computer is left.
 - **Code lost, no computer left:** "Start over" deletes the synced data on the server and makes a new code. Files on computers stay.
 
@@ -50,21 +51,29 @@ sound and no pop-up.
 be shared. "Sync this meeting" in the same menu undoes it.
 
 - Already synced: the app asks first. The server deletes the content at once, without the 30 days, and the other computers move their copy to the Trash.
-- Offered on the computer that has the recording, so that the recording never goes to the Trash. If that computer was removed from the list, offered on any.
+- Offered on the computer that has the recording, so that the recording never goes to the Trash. If that computer is not in the list any more (removed, or sync turned off
+  there), offered on any. If it comes back, it keeps its copy with the recording, marked as not synced.
+- Chosen while sync is off here, for a meeting the server has: the app says that it takes effect when sync is turned on again.
 - Offered as soon as the account has the feature, also before sync is turned on here: a meeting can be kept out from the start.
 - Another computer with unsent edits keeps its copy, marked as not synced, and says so.
 - Shared with chosen people (once sharing exists): this also stops the sharing. The question names who loses access. "Sync this meeting" later does not share it again.
 - In a team workspace: not offered, because the meeting is the team's. It has to be moved back to the private workspace first.
 - Offline: the app says that the server and the people it is shared with still have it, until the server has confirmed.
 
-**Computers.** A list in Settings → Profile, each with "Remove". A removed computer can no longer sync. What it already has stays on it, and the app says so.
+**Computers.** Settings → Profile → "Your computers" lists the ones that sync, with the day each last did. "Remove" signs that computer out, and it can no longer sync. What it
+already has stays on it, and the app says so. Signed in again there, it does not go on by itself: it needs the recovery code. If someone else may have
+the computer, a new code is needed as well, because the old one can be read on it.
 
 **Deleted meetings.** "Recently deleted" in Settings → Profile lists what was deleted in the last 30 days, with "Restore".
 
 **Another account.** When a second account turns sync on here, the meetings already on the computer are left out and marked, and its folders, terms, templates and
 contacts are neither sent nor mixed with the account's. Settings → Profile says so, with "Sync them too". For one meeting: "Sync this meeting" in its ⋯ menu.
 
-**Turning it off.** Per computer; local data stays. "Delete synced data" deletes everything on the server, for all computers. It works without Pro too.
+**Turning it off.** Per computer, at once, also offline. Everything stays, here and on the server; the computer leaves the list and stays signed in. Its keys stay
+too, so turning it on again needs no code. Meetings edited meanwhile are then merged. Meetings deleted here while sync is off are deleted only here: they come back.
+
+**Deleting the synced data.** "Delete all synced data…" in the list of computers deletes everything on the server and ends sync on all computers. Files on
+computers stay. A computer that is signed in but does not sync has it in Settings → Profile. It works without Pro too.
 
 ## Objects
 
@@ -98,11 +107,15 @@ Each arrow: what is on the right is stored on the server, encrypted with the key
 
 - **Recovery code:** 128 random bits plus check digits, 28 characters in groups of 4, without look-alike characters. Typing mistakes are caught on the
   computer. It is random and long, so it cannot be guessed offline, as a password could.
-- **Account key:** random. A new code re-encrypts only this key; the old code then stops working (not built yet).
+- **Account key:** random. A new code re-encrypts only this key; the old code then stops working. The server replaces it only if it is still the one the app saw: two computers
+  making a new code at once, or one starting over meanwhile, never leave a code that opens nothing.
+- The code itself is on the server too, encrypted with the account key, so that every computer can show the code that counts. Whoever has the account key can read
+  everything already, so this gives nothing away.
 - **Workspace key:** random, with a version number.
 - On the computer, the account key and the code are in `secrets.json`, encrypted by the system keychain (`KeyStore`, field `syncKeys`), with the
   computer's id: an app home copied to another computer cannot be decrypted there, so that computer asks for the code and gets its own id.
-  Signing out keeps them, tied to the account: signing in again needs no code. They never go to the renderer (except
+  Signing out keeps them, tied to the account: signing in again needs no code. When sync ends here for another reason than "turn off" (removed, deleted, started over), the
+  keys go and only the id stays: meetings kept or recorded on this computer are known by it. They never go to the renderer (except
   the code, when shown), the CLI or the log.
 - WebCrypto only, no new dependency: AES-256-GCM with a random 96-bit nonce per write, HKDF-SHA-256 to turn the code into a key. Checked in Electron 45.
 - Each encrypted part is tied to its format version, workspace, item, part name and revision (AES-GCM additional data). The server cannot swap two parts or pass
@@ -157,7 +170,7 @@ more from the start; contents it has are not fetched again.
 **Finding local changes.** At each sync the app compares files with what it last synced (time and size, then hash). Events in the app only make it
 start sooner. Changes made by the CLI are therefore found too.
 
-**Local state.** `sync/` in the app home, one folder per account: `state.json` (`seq`, `epoch`, meetings left out), and per meeting the revision of each part, unsent
+**Local state.** `sync/` in the app home, one folder per account: `state.json` (`seq`, `epoch`, meetings left out, sync turned off here), and per meeting the revision of each part, unsent
 deletions and a copy of the last synced `info`, `mine`, `summary` and `voice` (the base for merging). `library.json` and `library.base.json`: the same for the library. If it is lost or unreadable, the next sync compares everything again. That never deletes anything.
 
 ## Two computers changed the same part
@@ -216,8 +229,12 @@ Merging runs in the app, in `domain/sync/`: pure functions, unit-tested. "Later"
 | Two computers turn sync on for the first time at once | the first one sets the keys, the second is asked for the code |
 | System keychain reset | signed out; asks for the code again; local data stays |
 | Signed in with another account | nothing is sent before asking; the default is not to add this computer's meetings |
-| Computer removed, session ended | sync stops, data stays |
-| The server was restored from a backup | the workspace gets a new `epoch`; every computer compares everything again and sends what is missing |
+| Computer removed from the list | signed out, sync stops, data stays; after signing in it asks for the code |
+| Session ended | sync stops, data stays; goes on after signing in |
+| Turned off without a connection | off at once; the server is told later |
+| Synced data deleted from another computer | sync ends here, the app says why; turning it on makes a new code |
+| The code was changed on another computer | noticed at the next check; the dialog with the code asks the server each time it opens |
+| The server was restored from a backup | the workspace gets a new `epoch`; every computer compares everything again and sends what is missing. One set up after the backup is not in the list: it asks for the code |
 | Two folders with one `uid` | the one with the recording stays, the other goes to the Trash once merged |
 | Pro expired (403) | sync stops, unsent edits stay marked, data stays |
 | Out of space (429) | says so; receiving goes on |
@@ -228,14 +245,16 @@ computers send everything again.
 ## Server
 
 Two modules in `gomnote-cloud`: `entitlements` (granted by hand until billing exists) and `sync`. One R2 bucket, in Asia-Pacific. Sending, restoring and
-setting the keys need Pro; reading, deleting and removing a computer need only the account.
+setting the keys need Pro; reading, deleting, a new code and removing a computer need only the account. Content is given only to computers in the list (409
+`device_required`): one that was removed gets none, even signed in again.
 
 | Endpoint | |
 |---|---|
 | `GET /v1/sync` | keys, `epoch`, space used, computers |
 | `POST /v1/sync/keys` | sets the keys, only if there are none (409 `already_set_up`) |
-| `DELETE /v1/sync?epoch=` | deletes everything, keys too |
-| `PUT`, `DELETE /v1/sync/device` | registers or renames this computer; removes one and ends its session |
+| `PUT /v1/sync/code` | a new recovery code, if the one it replaces is still there (409 `conflict`) |
+| `DELETE /v1/sync?epoch=` | deletes everything, the keys and the list of computers too |
+| `PUT`, `DELETE /v1/sync/device` | registers or renames this computer; removes one and ends its session (not one's own) |
 | `GET /v1/sync/changes?after=` | items and parts changed since |
 | `POST /v1/sync/fetch` | contents of several parts |
 | `PUT /v1/sync/part` | sends one part |
@@ -244,7 +263,7 @@ setting the keys need Pro; reading, deleting and removing a computer need only t
 | Table | Holds |
 |---|---|
 | `entitlements` | workspace, feature, until when |
-| `account_keys` | user, account key encrypted with the code |
+| `account_keys` | user, account key encrypted with the code, the code encrypted with the account key |
 | `workspace_keys` | workspace, key version, encrypted workspace key |
 | `devices` | user, id chosen by the app, session, encrypted name, last seen |
 | `sync_state` | workspace, `seq`, `epoch`, minimum app version, bytes used |
@@ -267,15 +286,16 @@ Before release: load-test D1 on its own database ([pro.md](pro.md#storage)), wit
 | core | `core/cloud.ts`, `core/schema/sync.ts`, `sync-library.ts` | API calls; schemas of the parts and the local state |
 | domain | `domain/sync/recovery-code.ts`, `cloud-folder.ts`, `parts.ts`, `merge.ts`, `library.ts` | the code; is a folder synced by another service; session.json + note.json + notes.md ↔ parts; merging a meeting; merging the library |
 | adapters | `adapters/cloud/crypto.ts`, `adapters/cloud/parts.ts`, `adapters/storage/sync-state.ts` | encryption; a part ↔ what is sent (JSON, gzip, encrypted); `sync/` |
-| app | `app/sync.ts` | `SyncService`: the keys |
+| app | `app/sync.ts` | `SyncService`: the keys, the code, the list of computers, turning off, deleting |
 | | `app/sync-engine.ts` | `SyncEngine`: when, what, order, retries, deletions, keeping a meeting here |
 | | `app/sync-files.ts` | the files of a meeting: find, has it changed, read, write |
 | | `app/sync-library.ts` | the library's files ↔ parts; meetings and notes follow folders and contacts that became one |
-| electron | IPC, `renderer/app/sync.ts` | turning on, status, recently deleted; later the computers. Marks and menu of a meeting: `ui.ts` `syncText`, `meeting.ts` `keepItem` |
+| electron | IPC, `renderer/app/sync.ts` | turning on and off, code, computers, status, recently deleted. Marks and menu of a meeting: `ui.ts` `syncText`, `meeting.ts` `keepItem` |
 
 A request goes through `AccountService.call`: it keeps the access token until the server refuses it, then refreshes the session once. Every 10 minutes at
 most, a computer that is set up checks that its keys still hold: a new `epoch` with the same keys is taken over, other keys mean the new code is needed, no
-keys mean sync is off. Without a clear answer nothing changes.
+keys mean sync is off, and a computer that is not in the list was removed. Without a clear answer nothing changes. A computer that does not sync asks once after
+the start or signing in, only to know whether there is something to delete; never when the account never had the feature.
 
 Files are read and written through the existing repos. Recorder, pipeline and CLI do not know about sync.
 
@@ -319,11 +339,11 @@ Not the port your own app uses: a server with another database ends its session.
 2. Done: server: sync. Recovery code and keys: turning on, second computer, starting over.
 3. Done: meetings: send, receive, merge, delete, restore, keep on one computer.
 4. Done: library: folders, terms, fixes, templates, contacts.
-5. Computers list, turning off, deleting synced data, a new recovery code.
+5. Done: list of computers, turning off, deleting synced data, a new recovery code.
 6. Load test, two real computers for a week, then release.
 
 Tests: merging as pure functions, every pair of edits; computers in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders
-(`test/app/sync-engine.test.ts`), also with random histories on three computers: `SYNC_RUNS=300 SYNC_FROM=1000` runs more and other ones than the 40 of `npm test`. Run some after every change of
+(`test/app/sync-engine.test.ts`), also with random histories on three computers that turn sync off and on: `SYNC_RUNS=300 SYNC_FROM=1000` runs more and other ones than the 40 of `npm test`. Run some after every change of
 the engine or of merging. Speaker
 names and ticks unchanged after a round trip; a meeting kept on one computer never reaches the server; server tests that one workspace cannot reach another; the cases in [pro.md](pro.md#adding-a-pro-feature).
 

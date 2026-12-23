@@ -247,7 +247,59 @@ export function installIpc(c: IpcContext): void {
   handle("syncEnter", (code) => sync().enter(code));
   handle("syncStartOver", () => sync().startOver());
   handle("syncCancel", () => c.sync?.cancel());
-  handle("syncCode", () => c.sync?.code() ?? null);
+  handle("syncCode", async (fresh) => {
+    if (fresh) await c.sync?.check();
+    return c.sync?.code() ?? null;
+  });
+  handle("syncChangeCode", () => sync().changeCode());
+  handle("syncComputers", () => sync().computers());
+  /** Asks, then does it. */
+  const sure = async (message: string, detail: string, button: string, run: () => Promise<string | null>) => {
+    const { response } = await dialog.showMessageBox(win(), {
+      type: "warning",
+      message,
+      detail,
+      buttons: [button, t("Cancel")],
+      defaultId: 1,
+      cancelId: 1,
+    });
+    if (response !== 0) return { ok: false, canceled: true };
+    const error = await run();
+    return error ? { ok: false, error } : { ok: true };
+  };
+  handle("syncRemove", (id, name) =>
+    sure(
+      t("Remove “{name}”?", { name }),
+      t(
+        "It is signed out and can no longer sync. What is already on it stays there. If someone else may have it, make a new recovery code as well.",
+      ),
+      t("Remove"),
+      () => sync().remove(id),
+    ),
+  );
+  handle("syncTurnOff", () =>
+    sure(
+      t("Turn off sync on this computer?"),
+      t(
+        "Everything on this computer stays, and so does what is on the server and on your other computers. Meetings you delete here while sync is off come back when you turn it on again.",
+      ),
+      t("Turn off"),
+      async () => {
+        await sync().turnOff();
+        return null;
+      },
+    ),
+  );
+  handle("syncDeleteAll", () =>
+    sure(
+      t("Delete all synced data?"),
+      t(
+        "Everything is deleted from the server right away, and sync ends on all your computers. What is on each computer stays. Meetings that are only on the server, also recently deleted ones, are lost.",
+      ),
+      t("Delete"),
+      () => sync().deleteAll(),
+    ),
+  );
   handle("saveSyncCode", async () => {
     const code = sync().code();
     const a = c.account?.view;
@@ -366,13 +418,18 @@ export function installIpc(c: IpcContext): void {
   });
   handle("setLocalOnly", async (id, on) => {
     const m = meeting(id);
-    if (on && ms.isSynced(m)) {
+    const synced = ms.isSynced(m);
+    if (on && (synced || ms.wasSynced(m))) {
       const { response } = await dialog.showMessageBox(win(), {
         type: "warning",
         message: t("Keep “{title}” only on this computer?", { title: ms.get(m)?.title ?? m }),
-        detail: t(
-          "It is deleted from the server right away, and your other computers move their copy to the Trash. What is on this computer stays.",
-        ),
+        detail: synced
+          ? t(
+              "It is deleted from the server right away, and your other computers move their copy to the Trash. What is on this computer stays.",
+            )
+          : t(
+              "The server and your other computers still have it. When you turn on sync here again, it is deleted from the server, and your other computers move their copy to the Trash.",
+            ),
         buttons: [t("Keep only here"), t("Cancel")],
         defaultId: 1,
         cancelId: 1,

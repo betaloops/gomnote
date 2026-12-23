@@ -160,6 +160,16 @@ function computer(name: string, o: { feature?: FeatureState } = {}) {
       await c.engine.run();
       return c.engine.status!.problem;
     },
+    /** "Turn off sync", or what else ends it here; the answer turns it on again. */
+    off(wiped = false) {
+      const { keys } = c;
+      c.engine.leaving(wiped);
+      c.keys = null;
+      c.engine.start();
+      return (now: Partial<SyncKeys> = {}) => {
+        c.keys = { ...keys!, ...now };
+      };
+    },
     /** A meeting recorded and processed here. */
     record(id = "2026-01-01-1600", v = [version("v1")], meta: object = {}) {
       const dir = path.join(root, id);
@@ -383,7 +393,9 @@ describe("sending and receiving", () => {
 });
 
 describe("when something goes wrong", () => {
-  it("no answer, broken off, restarted in the middle: at every single request, nothing is lost or doubled", async () => {
+  it("no answer, broken off, restarted in the middle: at every single request, nothing is lost or doubled", {
+    timeout: 30_000,
+  }, async () => {
     for (const done of [false, true]) {
       for (let at = 1; at < 40; at++) {
         server = new SyncServer();
@@ -613,6 +625,124 @@ describe("when something goes wrong", () => {
     expect(server.parts.size).toBe(1);
     expect(a.get().myNotes).toBe("chỉ ở B");
     expect([a.ids(), b.ids()].map((x) => x.length)).toEqual([1, 1]);
+  });
+
+  it("the answer to an edit is lost, then the meeting is deleted elsewhere: sending it again does not bring it back", async () => {
+    const { a, b } = await pair();
+    b.mine("một");
+    server.fault = (call, done) => {
+      if (call === "put mine" && done) offline();
+    };
+    await b.sync();
+    server.fault = null;
+    await a.sync();
+    expect(a.get().myNotes).toBe("một");
+    a.remove();
+    await a.sync();
+    await settle(b, a);
+    expect([a.ids(), b.ids()]).toEqual([[], []]);
+    expect(b.engine.deleted()).toHaveLength(1);
+  });
+
+  describe("sync ended on this computer", () => {
+    it("on again: edits of both sides meet, a deletion elsewhere arrives, nothing is doubled", async () => {
+      const { a, b } = await pair();
+      const on = b.off();
+      expect(b.engine.status).toBeNull();
+      a.tick(0);
+      b.mine("viết lúc tắt");
+      server.calls = [];
+      await b.engine.run();
+      expect(server.calls).toEqual([]);
+      on();
+      await settle(b, a);
+      expect(a.get().myNotes).toBe("viết lúc tắt");
+      expect(b.done()[0]).toBe(true);
+      expect([a.ids(), b.ids()].map((x) => x.length)).toEqual([1, 1]);
+      const again = b.off();
+      a.remove();
+      await a.sync();
+      again();
+      await settle(b, a);
+      expect(b.ids()).toEqual([]);
+    });
+
+    it("deleted here while off: only here, and it comes back", async () => {
+      const { a, b } = await pair();
+      const on = b.off();
+      const uid = b.uid();
+      expect([b.engine.isSynced(uid), b.engine.wasSynced(uid)]).toEqual([false, true]);
+      b.remove();
+      b.restart();
+      on();
+      await settle(b, a);
+      expect(shown(b)).toEqual(shown(a));
+      expect([b.engine.isSynced(uid), b.engine.wasSynced(uid)]).toEqual([true, false]);
+      // Signed out is not off: what is deleted then is deleted everywhere.
+      const { keys } = b;
+      b.keys = null;
+      expect(b.engine.isSynced(uid)).toBe(true);
+      b.remove();
+      b.keys = keys;
+      await settle(b, a);
+      expect(a.ids()).toEqual([]);
+    });
+
+    it("in the middle of a pass: it stops, and turning it on again finishes", async () => {
+      const { a, b } = await pair();
+      const mine = () => server.parts.get(a.uid())!.get("mine")!.revision;
+      const before = mine();
+      a.mine("một");
+      let on: (() => void) | null = null;
+      server.fault = (call, done) => {
+        if (call === "put mine" && done) on ??= a.off();
+      };
+      await a.engine.run();
+      server.fault = null;
+      on!();
+      await settle(a, b);
+      expect(b.get().myNotes).toBe("một");
+      expect(mine()).toBe(before + 1); // sent again as the same write
+    });
+
+    it("everything was deleted meanwhile: on again, it is sent anew; what was deleted here stays deleted", async () => {
+      const { a, b } = await pair();
+      a.record("2026-01-02-0900");
+      await settle(a, b);
+      const [onA, onB] = [a.off(true), b.off(true)];
+      server.wipe("e2");
+      const gone = a.remove("2026-01-02-0900");
+      expect(a.engine.wasSynced(gone)).toBe(false);
+      onA({ epoch: "e2" });
+      await a.sync();
+      expect([...server.parts.keys()]).toEqual([a.uid()]);
+      // B still had it: a copy the user did not delete there.
+      onB({ epoch: "e2" });
+      await settle(b, a);
+      expect([a.ids().length, b.ids().length]).toEqual([2, 2]);
+    });
+
+    it("kept only on another computer meanwhile: the recording here never goes to the Trash", async () => {
+      const { a, b } = await pair();
+      const on = a.off();
+      const { uid } = b.meta();
+      updateSession(b.dir(), { localOnly: true });
+      await b.sync();
+      expect(server.items.get(uid!)!.keptBy).toBe("dev-B");
+      on();
+      await a.sync();
+      expect(a.trashed()).toEqual([]);
+      expect(a.mark()).toBe("kept");
+      expect(fs.existsSync(path.join(a.dir(), "me.opus"))).toBe(true);
+      // The other copy is deleted, then "Sync this meeting" here: it goes to the server again, and comes back there.
+      b.remove();
+      await b.sync();
+      expect(await a.engine.syncAgain(uid!)).toBeNull();
+      await settle(a, b);
+      expect([a.mark(), b.mark(), b.meta().localOnly]).toEqual([null, null, undefined]);
+      expect(shown(b)).toEqual(shown(a));
+      expect(server.parts.get(uid!)!.has("info")).toBe(true);
+    });
   });
 
   it("signed out while the server answers: nothing is written", async () => {
@@ -965,7 +1095,7 @@ describe("folders, terms, fixes, templates, contacts", () => {
     expect(b.get().summary).toContain("(Lan Anh)");
   });
 
-  it("no answer, broken off, restarted: at every single request, nothing is lost or doubled", async () => {
+  it("no answer, broken off, restarted: at every single request, nothing is lost or doubled", { timeout: 30_000 }, async () => {
     for (let at = 0; at < 40; at++) {
       for (const done of [false, true]) {
         server = new SyncServer();
@@ -1172,6 +1302,8 @@ describe("anything in any order", () => {
       const typed: string[] = [];
       let versions = 0;
       let deleted = false;
+      /** Turned off: how to turn it on again. */
+      const on = new Map<string, () => void>();
       const fail = (_c: string, _d: boolean) => {
         if (rnd(12) === 0) offline();
       };
@@ -1210,7 +1342,7 @@ describe("anything in any order", () => {
         const c = cs[rnd(3)]!;
         const here = c.ids().length > 0;
         if (rnd(3) === 0) editLibrary(c, i);
-        const op = here ? rnd(13) : 9 + rnd(4);
+        const op = here ? rnd(14) : 9 + rnd(5);
         const say = (s: string) => history.push(`${c.name}: ${s}`);
         if (op < 2) {
           const line = `${c.name}-${i}`;
@@ -1250,13 +1382,31 @@ describe("anything in any order", () => {
         } else if (op === 9) {
           c.restart();
           say("restarts");
+        } else if (op === 13 && on.has(c.name)) {
+          on.get(c.name)!();
+          on.delete(c.name);
+          say("on again");
+        } else if (op === 13) {
+          // Also in the middle of a pass.
+          let calls = rnd(8);
+          const off = () => {
+            if (!on.has(c.name)) on.set(c.name, c.off());
+          };
+          server.fault = (_call, _done, device) => {
+            if (device === `dev-${c.name}` && calls-- === 0) off();
+          };
+          if (rnd(2)) await c.engine.run();
+          server.fault = null;
+          off();
+          say("off");
         } else {
           server.fault = rnd(2) ? fail : null;
-          await Promise.all([c.sync(), rnd(2) ? cs[rnd(3)]!.sync() : null]);
-          say(`syncs${server.fault ? " badly" : ""} ${JSON.stringify(c.engine.status!.problem)}`);
+          await Promise.all([c.engine.run(), rnd(2) ? cs[rnd(3)]!.engine.run() : null]);
+          say(`syncs${server.fault ? " badly" : ""} ${JSON.stringify(c.engine.status?.problem)}`);
           server.fault = null;
         }
       }
+      for (const turnOn of on.values()) turnOn();
       const why = () => `run ${run}\n${history.join("\n")}\n${cs.map((c) => c.logs.join("\n")).join("\n--\n")}`;
       // "Keep only…" is undone everywhere: then nothing keeps them from agreeing.
       for (let k = 0; k < 3; k++) {

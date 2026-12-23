@@ -162,6 +162,8 @@ export const syncStateSchema = z.object({
   seq: z.number(),
   /** Meetings of another account that were here when sync was turned on; `library` = its folders, terms, contacts… too. */
   excluded: z.array(z.string()).default([]),
+  /** Sync was ended here (not: signed out). What is deleted meanwhile is deleted only here. */
+  off: z.boolean().default(false),
 });
 export type SyncState = z.infer<typeof syncStateSchema>;
 

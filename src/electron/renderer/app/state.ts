@@ -87,18 +87,22 @@ export interface State {
   lockDlg: FeatureId | null;
   /** The dialog that turns sync on or shows its code (sync.ts), null = closed. */
   syncDlg: {
-    step: "intro" | "new-code" | "enter-code" | "start-over" | "show" | "deleted";
+    step: "intro" | "new-code" | "enter-code" | "start-over" | "show" | "deleted" | "computers";
     busy: boolean;
     error: string | null;
     /** Said beside Copy and Save. */
     note: string;
     code: string;
     cloudFolder: string | null;
+    /** Step "new-code": sync is on, this code is to replace the one there is. */
+    replaces: boolean;
     /** "I have saved the code" is ticked. */
     saved: boolean;
     typed: string;
     /** Step "deleted": what can be restored. */
     deleted: DeletedMeeting[];
+    /** Step "computers"; null = asking the server. */
+    computers: SyncComputer[] | null;
   } | null;
   setPane: SetPane;
   /** Cài đặt → Model AI: pushed by main while downloads run. */

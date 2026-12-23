@@ -35,6 +35,7 @@ type FeatureId = import("../ipc/views.js").FeatureId;
 type SyncStatus = import("../ipc/views.js").SyncStatus;
 type DeletedMeeting = import("../ipc/views.js").DeletedMeeting;
 type SyncStep = import("../ipc/views.js").SyncStep;
+type SyncComputer = import("../ipc/views.js").SyncComputer;
 type Folder = import("../ipc/views.js").Folder;
 type TemplateItem = import("../ipc/views.js").TemplateItem;
 type TemplateDraft = import("../ipc/views.js").TemplateDraft;

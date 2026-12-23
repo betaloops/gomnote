@@ -62,7 +62,9 @@ export interface MeetingServiceDeps {
 }
 
 /** What meetings need of sync (sync-engine.ts, sync.ts). */
-export interface MeetingSync extends SyncLook, Pick<SyncEngine, "edited" | "isSynced" | "deleting" | "deletedHere" | "syncAgain"> {}
+export interface MeetingSync
+  extends SyncLook,
+    Pick<SyncEngine, "edited" | "isSynced" | "wasSynced" | "deleting" | "deletedHere" | "syncAgain"> {}
 
 export type Outcome = { ok: true } | { ok: false; error: string };
 
@@ -280,6 +282,11 @@ export class MeetingService {
   /** The server has it: deleting it, or keeping it only here, takes it from the other computers. */
   isSynced(id: string): boolean {
     return !!this.d.sync?.isSynced(readSession(this.sessions.dir(id)).uid);
+  }
+
+  /** The server had it when sync was turned off here: keeping it only here takes effect when it is turned on again. */
+  wasSynced(id: string): boolean {
+    return !!this.d.sync?.wasSynced(readSession(this.sessions.dir(id)).uid);
   }
 
   /** "Keep only on this computer" / "Sync this meeting" (also for one that is left out for another reason). */

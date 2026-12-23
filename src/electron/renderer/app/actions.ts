@@ -35,7 +35,19 @@ import { liveTermAct, pickAbout, setLiveFolder } from "./live.js";
 import { loadSettings } from "./settings.js";
 import { closeKeyDialog, connectKey, keyOf, openKeyDialog, ownerName, removeKeyText } from "./key-dialog.js";
 import { closeLockDialog, openLockDialog } from "./lock.js";
-import { closeSync, openSync, restoreDeleted, showDeleted, showSyncCode, syncNote, syncStep } from "./sync.js";
+import {
+  closeSync,
+  deleteSynced,
+  openSync,
+  removeComputer,
+  restoreDeleted,
+  showComputers,
+  showDeleted,
+  showSyncCode,
+  syncNote,
+  syncStep,
+  turnOffSync,
+} from "./sync.js";
 import { obAct } from "./onboarding.js";
 import { addTermFrom, filterTerms, loadTerms, termsAct } from "./terms.js";
 import { leaveTpl, tplAct, tplTyped } from "./tpl-edit.js";
@@ -358,6 +370,16 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return;
     case "showSyncCode":
       return showSyncCode();
+    case "syncChangeCode":
+      return syncStep(() => B.syncChangeCode());
+    case "showComputers":
+      return showComputers();
+    case "removeComputer":
+      return removeComputer(el.dataset.id!);
+    case "syncTurnOff":
+      return turnOffSync();
+    case "syncDeleteAll":
+      return deleteSynced();
     case "copySyncCode":
       if (S.syncDlg) await B.copy(S.syncDlg.code);
       return syncNote(tr("Copied"));

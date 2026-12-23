@@ -42,6 +42,7 @@ import type {
   VoiceItem,
   ContactItem,
   DeletedMeeting,
+  SyncComputer,
   SyncStep,
 } from "./views.js";
 
@@ -190,7 +191,16 @@ export interface IpcMethods {
   syncStartOver: M<[], SyncStep>;
   syncCancel: M<[], void>;
   /** The recovery code, to show it; null = not set up. */
-  syncCode: M<[], string | null>;
+  /** `fresh`: asks the server first, the code may have been changed on another computer. */
+  syncCode: M<[fresh: boolean], string | null>;
+  /** A new code to save; then syncConfirm. */
+  syncChangeCode: M<[], SyncStep>;
+  /** The computers that sync, this one first. */
+  syncComputers: M<[], { computers: SyncComputer[]; error: string | null }>;
+  /** These three ask first. */
+  syncRemove: M<[id: string, name: string], Result>;
+  syncTurnOff: M<[], Result>;
+  syncDeleteAll: M<[], Result>;
   /** Asks where, then writes the code to a text file. */
   saveSyncCode: M<[], Result>;
 }
@@ -298,6 +308,11 @@ export const IPC_CHANNELS = {
   syncStartOver: "sync:startOver",
   syncCancel: "sync:cancel",
   syncCode: "sync:code",
+  syncChangeCode: "sync:changeCode",
+  syncComputers: "sync:computers",
+  syncRemove: "sync:remove",
+  syncTurnOff: "sync:turnOff",
+  syncDeleteAll: "sync:deleteAll",
   saveSyncCode: "sync:saveCode",
 } as const satisfies Record<IpcMethod, string>;
 
