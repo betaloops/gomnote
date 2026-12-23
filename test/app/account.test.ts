@@ -435,7 +435,7 @@ describe("requests of a feature", () => {
 });
 
 it("cloudOrigin: https, or this computer", () => {
-  expect(cloudOrigin("https://api.gomnote.app/")).toBe("https://api.gomnote.app");
+  expect(cloudOrigin("https://notes.gomnote.app/")).toBe("https://notes.gomnote.app");
   expect(cloudOrigin("http://localhost:8787")).toBe("http://localhost:8787");
-  expect(() => cloudOrigin("http://api.gomnote.app")).toThrow(/https/);
+  expect(() => cloudOrigin("http://notes.gomnote.app")).toThrow(/https/);
 });

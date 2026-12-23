@@ -328,8 +328,8 @@ meetings always start in the private one.
 - Someone invited only signs in: no recovery code and no waiting for another computer. Stopping or removing them takes effect at once on the server. What they
   already downloaded cannot be taken back.
 - Only the person who shares needs Pro. Someone who only reads does not.
-- Pages people open in a browser (a shared meeting, reading notes on the web) are at `notes.<APP.domain>`: links are `https://notes.<APP.domain>/<id>`. Not at `api.`, which
-  only the app calls, and not on the main domain: these pages show what users wrote, so they stay apart from the website. The same Worker can serve both addresses.
+- One address, `notes.<APP.domain>`, for the server and for pages people open in a browser: the app calls `/v1/…`, a shared meeting is `https://notes.<APP.domain>/<id>`.
+  Not on the main domain: these pages show what users wrote, so they stay apart from the website.
 - Links on the web, live editing by several people, and search or questions across a team's meetings on the server are possible for shared content. Each is decided on its own.
 
 What the first version does for this: every row has a workspace; a part records whether it is encrypted, so team workspaces use the same tables and the same sending and
