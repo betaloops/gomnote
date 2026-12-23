@@ -301,21 +301,7 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
       cells: [tr("On-device"), tr("Nothing"), gb(main.ramBytes), tr("Free"), tr("Not needed")],
       action: html`${localAction(main, local && main.selected)}${errorLine(main)}`,
     });
-  for (const p of apiIds) {
-    const api = s.apis[p];
-    const on = s.provider === p;
-    cols.push({
-      name: api.model,
-      badge: api.name,
-      recommended: false,
-      blurb: tr("Faster, and better on long meetings with many topics."),
-      on,
-      cells: [tr("Cloud"), tr("Transcript and “My notes”"), DASH, cost(api.costPerHour[api.model]), keyState(s, p)],
-      action: cloudAction(s, p, `api:${p}:${api.model}`, on),
-    });
-  }
-
-  // The user's own Claude Code: their Claude plan, no key here. Not installed → how to get it instead of "Use".
+  // The user's own Claude Code, before the Anthropic API: the same models, on their Claude plan, no key here. Not installed → how to get it instead of "Use".
   const cc = s.claudeCode;
   const ccAction = (model: string, on: boolean): Html =>
     on
@@ -333,6 +319,20 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
     cells: [tr("Cloud"), tr("Transcript and “My notes”"), DASH, tr("Included in your Claude plan"), tr("Not needed")],
     action: ccAction(cc.model, ccOn),
   });
+  for (const p of apiIds) {
+    const api = s.apis[p];
+    const on = s.provider === p;
+    cols.push({
+      name: api.model,
+      badge: api.name,
+      recommended: false,
+      blurb: tr("Faster, and better on long meetings with many topics."),
+      on,
+      cells: [tr("Cloud"), tr("Transcript and “My notes”"), DASH, cost(api.costPerHour[api.model]), keyState(s, p)],
+      action: cloudAction(s, p, `api:${p}:${api.model}`, on),
+    });
+  }
+
   const ccOthers = cc.models.filter((x) => x !== cc.model);
   const ccGroup = () =>
     html`<div class="grow-row cmp-group"><span class="label">Claude Code</span>${
@@ -360,7 +360,7 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
   };
   const custom = local && !chosen;
   const list = () =>
-    html`${models.filter((i) => i !== main).map((i) => localRow(i, local && i.selected))}${custom ? customRow(m.llm.name) : ""}${apiIds.map(apiGroup)}${ccGroup()}`;
+    html`${models.filter((i) => i !== main).map((i) => localRow(i, local && i.selected))}${custom ? customRow(m.llm.name) : ""}${ccGroup()}${apiIds.map(apiGroup)}`;
   const count =
     models.filter((i) => i !== main).length + (custom ? 1 : 0) + apiIds.reduce((n, p) => n + others(p).length, 0) + ccOthers.length;
 

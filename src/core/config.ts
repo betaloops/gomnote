@@ -241,7 +241,7 @@ export interface Config {
     /**
      * The user's own Claude Code (`claude -p`, adapters/llm/claude-code/), signed in with their Claude plan.
      * Never picked by "auto": only when chosen. `command` "" = look for `claude` (claude-code.ts findClaude);
-     * `model` is what `claude --model` takes (an alias such as "sonnet", or a full model id).
+     * `model` is what `claude --model` takes: a full model id, as for the Anthropic API (an alias such as "sonnet" works too).
      */
     claudeCode: { command: string; model: string; timeoutMs: number };
     local: {
@@ -491,7 +491,7 @@ export function defaultConfig(): Config {
       provider: "auto",
       model: "claude-sonnet-5-5",
       openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-6.2-sol", timeoutMs: 15 * 60_000 },
-      claudeCode: { command: "", model: "sonnet", timeoutMs: 15 * 60_000 },
+      claudeCode: { command: "", model: "claude-opus-5-5", timeoutMs: 15 * 60_000 },
       local: {
         model: "qwen3.5-9b",
         contextSize: 32768,

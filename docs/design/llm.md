@@ -89,7 +89,7 @@ Design notes: how this area works, why, and the measurements we have.
 ## Claude Code (`claude -p`)
 
 `adapters/llm/claude-code/claude-code.ts`, `llm.provider: "claude-code"`, config `llm.claudeCode` (`command` "" = look for it, `model` = what
-`claude --model` takes, default the alias `sonnet`, `timeoutMs`). Uses the user's own Claude Code and Claude plan: no key in the app.
+`claude --model` takes, default `claude-opus-5-5`: full ids as the Anthropic API names them, so the note and the Settings column name the same model as the API column; aliases work too, `timeoutMs`). Uses the user's own Claude Code and Claude plan: no key in the app.
 `auto` never picks it. Runs off this machine, so live-context may use it while recording (`isRemoteLlm`); tầng 4 on, summary in 1 pass, like the APIs.
 
 - One `claude -p --output-format json` process per call; the user prompt on **stdin** (never on the command line), `--system-prompt` = ours,

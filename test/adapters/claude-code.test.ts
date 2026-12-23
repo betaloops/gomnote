@@ -30,7 +30,7 @@ afterEach(async () => {
 function make(mode = "ok", extraEnv: NodeJS.ProcessEnv = {}, timeoutMs = 10_000) {
   const provider = new ClaudeCodeProvider({
     command: BIN,
-    model: "sonnet",
+    model: "claude-opus-5-5",
     timeoutMs,
     env: { ...process.env, FAKE_CLAUDE_LOG: logFile, FAKE_CLAUDE_MODE: mode, ...extraEnv },
   });
@@ -54,7 +54,7 @@ describe("ClaudeCodeProvider", () => {
     expect(c!.stdin).toBe("đét lai thứ 6");
     expect(c!.argv).not.toContain("đét lai thứ 6"); // never on the command line
     expect(flag(c!.argv, "--system-prompt")).toBe("SYS");
-    expect(flag(c!.argv, "--model")).toBe("sonnet");
+    expect(flag(c!.argv, "--model")).toBe("claude-opus-5-5");
     expect(flag(c!.argv, "--effort")).toBe("high");
     expect(flag(c!.argv, "--output-format")).toBe("json");
     const schema = JSON.parse(flag(c!.argv, "--json-schema")!);
@@ -162,7 +162,7 @@ describe("finding and choosing Claude Code", () => {
     const cfg = defaultConfig();
     cfg.llm.provider = "claude-code";
     cfg.llm.claudeCode.command = BIN;
-    expect(resolveLlm(cfg, {})).toEqual({ kind: "claude-code", label: "claude-code:sonnet", command: BIN });
+    expect(resolveLlm(cfg, {})).toEqual({ kind: "claude-code", label: "claude-code:claude-opus-5-5", command: BIN });
     cfg.llm.claudeCode.command = path.join(tmp, "nope");
     const none = resolveLlm(cfg, {});
     expect(none.kind).toBe("none");
@@ -178,8 +178,8 @@ describe("finding and choosing Claude Code", () => {
     cfg.llm.provider = "claude-code";
     cfg.llm.claudeCode.command = BIN;
     const choice = resolveLlm(cfg, {});
-    expect(setChoiceModel(cfg, choice.kind, "opus")).toBe(true);
-    expect(createProvider(cfg, choice, {})?.label).toBe("claude-code:opus");
+    expect(setChoiceModel(cfg, choice.kind, "claude-sonnet-5-5")).toBe(true);
+    expect(createProvider(cfg, choice, {})?.label).toBe("claude-code:claude-sonnet-5-5");
     expect(isRemoteLlm(choice.kind)).toBe(true);
     expect(isRemoteLlm("local")).toBe(false);
     expect(setChoiceModel(cfg, "local", "x")).toBe(false);
