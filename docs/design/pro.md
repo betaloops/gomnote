@@ -4,7 +4,7 @@ Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Dec
 
 **Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides.
 **Not built yet:** billing, the website's upgrade page, any complete Pro feature ([sync](sync.md#building-it) is under way). The server is deployed, but its Google client is not set up, so nobody can sign in. `CLOUD_URL` (`core/app.ts`) is null and
-Settings → Profile shows no account and no lock. Set it to `https://api.<APP.domain>` only once the server is live **and** every feature in `FEATURES`
+Settings → Profile shows no account and no lock. Set it to `https://notes.<APP.domain>` only once the server is live **and** every feature in `FEATURES`
 works, because the lock offers them for sale; update "Privacy" in both READMEs in the same change.
 
 This file covers only what every Pro feature shares. The features themselves, prices and plans are not decided here.
