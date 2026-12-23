@@ -121,7 +121,7 @@ Everything stored belongs to a `workspaceId`, not a user (except the profile). A
 One D1 database for all workspaces, in Asia-Pacific (`--location apac`, given at creation), plus R2 for content. R2 is not set up yet:
 the first feature that stores content adds it.
 
-- **R2**: audio, transcripts, notes, encrypted by the app, under `<workspaceId>/…`. **D1**: accounts, entitlements, and the index of what is in R2
+- **R2**: content (transcripts, notes…), encrypted by the app unless shared, under `<workspaceId>/…`. **D1**: accounts, entitlements, and the index of what is in R2
   (which meeting, version, changed when).
 - Not one database per workspace: sign-in and entitlements need a shared one anyway, every migration would run on each database, and a Worker
   has to declare its D1 databases in its config.
@@ -138,14 +138,17 @@ the ceiling is 1,000 queries/s, at 100 ms it is 10. Past that, queries wait, the
 
 Look at this again when a feature needs:
 
-- several people editing the same thing live: Durable Objects, one per workspace, pass encrypted changes along and the apps merge them; accounts
+- several people editing the same thing live: Durable Objects, one per team workspace; accounts
   stay in D1.
 - more load than one D1 database takes: Postgres (reachable from Workers through Hyperdrive).
 
 ### End-to-end encryption
 
-Not built yet. Meeting content is encrypted on the device before upload and decrypted only on the devices of people who may read it. The server
+Not built yet. Content in a private workspace is encrypted on the device before upload and decrypted only on the user's own devices. The server
 never gets a key, so neither we nor anyone who gets into the server can read it.
+
+**Shared content is the exception:** what a user shares with people or moves to a team is readable by the server
+([sync.md](sync.md#prepared-for-sharing)). The app says so before the first share. The rest of this section is about private content.
 
 | Encrypted | The server can read |
 |---|---|
@@ -162,12 +165,10 @@ What follows from it:
   another device or from a recovery method.
 - Someone who loses every device and the recovery method loses what is on the server. We cannot restore it, and the app must say so before the
   first upload. Files on a device stay readable without the key.
-- A removed member keeps what they already downloaded; content added later needs a new key.
 - Standard algorithms from a maintained library or WebCrypto, never our own. The format carries a version, so it can change later.
 - The encryption code is in this repo, so anyone can check the claim. "Privacy" in the READMEs promises it only once it is built.
 
-To decide in the design file of the first feature that stores content, before any code: the recovery method, how a new device gets the key, how a
-workspace shares it with its members, algorithms and format.
+The recovery method, how a new device gets the key, the keys, algorithms and format: [sync.md](sync.md#keys), the first feature that stores content.
 
 ### Errors
 
@@ -191,7 +192,6 @@ Errors the client treats specially:
 
 ## Decided later
 
-- Which features are Pro, prices, plans, trials.
-- Features where the server itself must read content (a public link to a meeting, processing in our cloud): whether to have any, and how the user
-  agrees to it.
+- Which features besides [sync](sync.md) are Pro, prices, plans, trials.
+- Features where the server reads shared content (a public link to a meeting, processing in our cloud): which ones, and how the user agrees to each.
 - Other sign-in methods, payment providers.

@@ -236,6 +236,7 @@ and record new decisions/measurements **in that file**, not here. Docs describe 
 | App layer, Electron, IPC, renderer, i18n, onboarding, folders | [docs/design/app.md](docs/design/app.md) |
 | Release build (.dmg), signing, permissions across updates | [docs/design/release.md](docs/design/release.md) |
 | Pro features: account; entitlements, lock (not built yet) | [docs/design/pro.md](docs/design/pro.md) |
+| Sync between a user's computers (design, not built yet) | [docs/design/sync.md](docs/design/sync.md) |
 | My notes, versions, comparison, action items, player, audio export | [docs/design/notes.md](docs/design/notes.md) |
 
 Overview for contributors: [docs/README.md](docs/README.md).
