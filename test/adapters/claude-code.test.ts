@@ -162,7 +162,7 @@ describe("finding and choosing Claude Code", () => {
     const cfg = defaultConfig();
     cfg.llm.provider = "claude-code";
     cfg.llm.claudeCode.command = BIN;
-    expect(resolveLlm(cfg, {})).toEqual({ kind: "claude-code", label: "claude-code:claude-opus-5-5", command: BIN });
+    expect(resolveLlm(cfg, {})).toEqual({ kind: "claude-code", label: "claude-code:claude-opus-5-6", command: BIN });
     cfg.llm.claudeCode.command = path.join(tmp, "nope");
     const none = resolveLlm(cfg, {});
     expect(none.kind).toBe("none");

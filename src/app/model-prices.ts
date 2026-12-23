@@ -8,7 +8,7 @@ import type { Config } from "../core/config.js";
 import type { ApiProviderId } from "../adapters/llm/apis.js";
 
 /** The day every price below was read; shown next to the estimates. */
-export const PRICES_AS_OF = "2026-12-16";
+export const PRICES_AS_OF = "2026-12-23";
 
 /** USD per 1M tokens, standard tier, short prompts (every prompt of a meeting is below the long-prompt tiers). */
 interface TokenPrice {
@@ -20,6 +20,7 @@ const PRICES: Record<ApiProviderId, Record<string, TokenPrice>> = {
   // https://platform.claude.com/docs/en/about-claude/pricing
   anthropic: {
     "claude-sonnet-5-5": { input: 2, output: 10 },
+    "claude-opus-5-6": { input: 4, output: 20 },
     "claude-opus-5-5": { input: 4, output: 20 },
     "claude-haiku-5-5": { input: 0.1, output: 0.5 },
   },

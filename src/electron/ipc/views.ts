@@ -382,7 +382,7 @@ export interface AiSettings {
   apis: Record<ApiProviderId, ApiSettings>;
   local: { model: string; missing: string | null };
   /** The user's own Claude Code (`claude -p`, their Claude plan): `command` null = not found on this machine. */
-  claudeCode: { model: string; models: string[]; command: string | null };
+  claudeCode: { model: string; models: string[]; recommended: string; command: string | null };
   /** What the next note will use. */
   effective: AppState["llm"];
   asr: {

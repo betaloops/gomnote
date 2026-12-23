@@ -663,7 +663,7 @@ describe("AiSettingsService", () => {
     let answer: () => Promise<string[]> = async () => ["claude-sonnet-5-5", "claude-x"];
     const { s } = make({ ANTHROPIC_API_KEY: "sk-ant-api03-xxxxxxxxxxxx" }, () => answer());
     expect(await s.testKey("anthropic")).toMatchObject({ ok: true });
-    expect(s.settings().apis.anthropic.models).toEqual(["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"]);
+    expect(s.settings().apis.anthropic.models).toEqual(["claude-sonnet-5-5", "claude-opus-5-6", "claude-opus-5-5", "claude-haiku-5-5"]);
     answer = async () => ["claude-x"];
     expect((await s.testKey("anthropic")).error).toMatch(/does not list the model claude-sonnet-5-5/);
     answer = async () => {

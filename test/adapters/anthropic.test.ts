@@ -105,6 +105,11 @@ describe("AnthropicProvider", () => {
     expect(body.output_config.format).toMatchObject({ type: "json_schema" });
   });
 
+  it("json: an answer the API could not fit to the schema is an error, even when it parses", async () => {
+    const p = await provider((_req, res) => streamMessage(res, JSON.stringify({ title: "Họp", items: [] }), "schema_enforcement_failed"));
+    await expect(p.json({ system: "S", user: "U", schema: Out, effort: "medium" })).rejects.toThrow("does not match the schema");
+  });
+
   it("json: invalid JSON and JSON of the wrong shape are errors", async () => {
     let text = "không phải JSON";
     const p = await provider((_req, res) => streamMessage(res, text));

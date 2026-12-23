@@ -670,6 +670,8 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       renderMain();
       $<HTMLInputElement>("#customModel")?.focus();
       return;
+    case "openClaudeCodeSetup":
+      return void B.openClaudeCodeSetup();
     case "revealModels":
       return void B.revealModels();
     case "theme":
