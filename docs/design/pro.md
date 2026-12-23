@@ -116,6 +116,61 @@ Cloudflare Workers + D1, where the domain and the website already are. Four part
 
 Everything stored belongs to a `workspaceId`, not a user (except the profile). A personal account is a workspace of one, so teams can come later without moving data.
 
+### Storage
+
+One D1 database for all workspaces, in Asia-Pacific (`--location apac`, given at creation), plus R2 for content. R2 is not set up yet:
+the first feature that stores content adds it.
+
+- **R2**: audio, transcripts, notes, encrypted by the app, under `<workspaceId>/…`. **D1**: accounts, entitlements, and the index of what is in R2
+  (which meeting, version, changed when).
+- Not one database per workspace: sign-in and entitlements need a shared one anyway, every migration would run on each database, and a Worker
+  has to declare its D1 databases in its config.
+- Every store function for feature data takes a `workspaceId`; SQL lives only in store files; indexes on feature tables start with `workspace_id`.
+  Each feature tests that one workspace cannot read or change another's data.
+
+D1 runs one query at a time per database. Cloudflare's figures: an indexed read takes under 1 ms, a write can take several; at 1 ms on average
+the ceiling is 1,000 queries/s, at 100 ms it is 10. Past that, queries wait, then fail as "overloaded". So:
+
+- Every query on a request path uses an index. Measured with SQLite on an M1 Pro (not D1), 200,000 users: 0.007 ms with an index, 7.4 ms without.
+- Sync asks "what changed since version X", writes only real changes, and groups its queries with `batch()`.
+- The client saves locally first and retries later, as the profile does.
+- Before a sync feature ships: load-test a separate D1 database, measuring the wait seen by the Worker (`meta.duration` leaves out queueing).
+
+Look at this again when a feature needs:
+
+- several people editing the same thing live: Durable Objects, one per workspace, pass encrypted changes along and the apps merge them; accounts
+  stay in D1.
+- more load than one D1 database takes: Postgres (reachable from Workers through Hyperdrive).
+
+### End-to-end encryption
+
+Not built yet. Meeting content is encrypted on the device before upload and decrypted only on the devices of people who may read it. The server
+never gets a key, so neither we nor anyone who gets into the server can read it.
+
+| Encrypted | The server can read |
+|---|---|
+| audio, transcripts, summaries, notes, action items | account: email, name, "About you and your work" |
+| meeting titles, people's names, voices, tags, terms, folder names | workspaces, members, entitlements |
+| | meeting `uid`, version, times of change, file sizes |
+
+What follows from it:
+
+- Anything that reads content runs in the app: search, summaries, questions across meetings, merging two edits of the same note. The server only
+  stores and passes on.
+- File names, R2 paths, logs and error messages never carry content.
+- Google sign-in proves who the user is but gives no key: signing in on a new computer is not enough to read the content. The key has to come from
+  another device or from a recovery method.
+- Someone who loses every device and the recovery method loses what is on the server. We cannot restore it, and the app must say so before the
+  first upload. Files on a device stay readable without the key.
+- A removed member keeps what they already downloaded; content added later needs a new key.
+- Standard algorithms from a maintained library or WebCrypto, never our own. The format carries a version, so it can change later.
+- The encryption code is in this repo, so anyone can check the claim. "Privacy" in the READMEs promises it only once it is built.
+
+To decide in the design file of the first feature that stores content, before any code: the recovery method, how a new device gets the key, how a
+workspace shares it with its members, algorithms and format.
+
+### Errors
+
 Errors the client treats specially:
 
 | Answer | Client |
@@ -127,7 +182,7 @@ Errors the client treats specially:
 
 ## Adding a Pro feature
 
-1. Write its own design file: what leaves the device, how long it is kept, how it is deleted.
+1. Write its own design file: what leaves the device, what of it the server can read, how long it is kept, how it is deleted.
 2. Server: a module, behind its entitlement check.
 3. Client: an id in `FeatureId`, its calls in `CloudClient`, a use case in `app/`, a control that uses the shared lock.
 4. Refer to a meeting by `uid`, never `id` ([data-files.md](data-files.md#meeting-identity-id-and-uid)).
@@ -137,5 +192,6 @@ Errors the client treats specially:
 ## Decided later
 
 - Which features are Pro, prices, plans, trials.
-- Whether the server can read content or it is end-to-end encrypted. Decide **before the first feature that stores meeting content**: hard to change after.
-- Hosting region, other sign-in methods, payment providers.
+- Features where the server itself must read content (a public link to a meeting, processing in our cloud): whether to have any, and how the user
+  agrees to it.
+- Other sign-in methods, payment providers.
