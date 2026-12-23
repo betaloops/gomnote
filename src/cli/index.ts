@@ -129,7 +129,7 @@ program
     "--llm <provider>",
     "auto (default: first of ANTHROPIC_API_KEY / OPENAI_API_KEY, else local) | anthropic | openai | local | claude-code",
   )
-  .option("--llm-model <id>", "model of the chosen provider (llm.model / llm.openai.model / llm.claudeCode.model, e.g. sonnet)")
+  .option("--llm-model <id>", "model of the chosen provider (llm.model / llm.openai.model / llm.claudeCode.model, e.g. claude-opus-5-5)")
   .option("--no-llm", "disable all LLM calls (tầng 4 + summary)")
   .option("--notes <file>", "the user's notes for the summary (default with --session: its notes.md)")
   .option("--template <id>", `summary template (default with --session: its own, else general): ${TEMPLATE_IDS}`)

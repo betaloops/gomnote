@@ -18,13 +18,16 @@ import path from "node:path";
 import { z } from "zod";
 import type { Effort, LLMProvider } from "../../../core/llm.js";
 
-/** Models the app offers (`claude --model` aliases: always the latest of each); any other through config. */
-export const CLAUDE_CODE_MODELS = ["sonnet", "opus", "haiku"];
+/**
+ * Models the app offers, full ids as the Anthropic API names them (`claude --model` takes them as they are), so a note says
+ * which model wrote it and the column compares with the same model on the API. Any other through config.
+ */
+export const CLAUDE_CODE_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
 
 export interface ClaudeCodeOptions {
   /** Path of the `claude` executable (findClaude). */
   command: string;
-  /** What `claude --model` takes: an alias ("sonnet") or a full model id. */
+  /** What `claude --model` takes: a full model id ("claude-opus-5-5") or an alias. */
   model: string;
   timeoutMs: number;
   /** Base environment; secrets for other providers are filtered out (childEnv). */
