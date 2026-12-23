@@ -328,6 +328,8 @@ meetings always start in the private one.
 - Someone invited only signs in: no recovery code and no waiting for another computer. Stopping or removing them takes effect at once on the server. What they
   already downloaded cannot be taken back.
 - Only the person who shares needs Pro. Someone who only reads does not.
+- Pages people open in a browser (a shared meeting, reading notes on the web) are at `notes.<APP.domain>`: links are `https://notes.<APP.domain>/<id>`. Not at `api.`, which
+  only the app calls, and not on the main domain: these pages show what users wrote, so they stay apart from the website. The same Worker can serve both addresses.
 - Links on the web, live editing by several people, and search or questions across a team's meetings on the server are possible for shared content. Each is decided on its own.
 
 What the first version does for this: every row has a workspace; a part records whether it is encrypted, so team workspaces use the same tables and the same sending and
@@ -350,7 +352,7 @@ Not the port your own app uses: a server with another database ends its session.
 5. Done: list of computers, turning off, deleting synced data, a new recovery code.
 6. Load test: done on a development machine, on Cloudflare not yet. Then two real computers for a week (checklist in the README of `gomnote-cloud`), then release.
 
-For the release: the server deployed and `CLOUD_URL` set, `gomnote.app/pro` online (the lock's "Upgrade" opens it), a privacy policy page (Google asks for one), "Privacy" in both
+For the release: Google sign-in working on the deployed server, `CLOUD_URL` set, `gomnote.app/pro` online (the lock's "Upgrade" opens it), a privacy policy page (Google asks for one), "Privacy" in both
 READMEs.
 
 Tests: merging as pure functions, every pair of edits; computers in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders
