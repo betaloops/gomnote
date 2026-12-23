@@ -2,7 +2,11 @@
 
 Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Decision: [ADR 0014](../decisions/0014-pro-server-side.md).
 
-**Not built yet.** This file covers only what every Pro feature shares. The features themselves, prices and plans are not decided here.
+**Built:** the account (sign in with Google, stay signed in, sign out), on both sides. **Not built yet:** entitlements, the lock, billing, any Pro
+feature. The server is not deployed yet, so `CLOUD_URL` (`core/app.ts`) is null and the app shows no Account section; set it to
+`https://api.<APP.domain>` when the server is live, and update "Privacy" in both READMEs in the same change.
+
+This file covers only what every Pro feature shares. The features themselves, prices and plans are not decided here.
 
 ## Two repos
 
@@ -20,14 +24,14 @@ apps do not update themselves, so a version stays up as long as apps in use call
 
 | Layer | File | Role |
 |---|---|---|
-| core | `core/cloud.ts` | `CloudClient` interface, `FeatureId`, `Entitlements` |
+| core | `core/cloud.ts` | `CloudClient` interface; later `FeatureId`, `Entitlements` |
 | core | `core/schema/cloud.ts` | schemas of the server's answers |
-| domain | `domain/account/features.ts` | `featureState()`: pure, unit-tested |
-| adapters | `adapters/cloud/` | HTTP client, and a fake one for tests |
-| app | `app/account.ts` | `AccountService`: sign in/out, refresh, cache |
-| electron | IPC + renderer | account section in Settings, lock, upgrade dialog |
+| domain | `domain/account/features.ts` (not built yet) | `featureState()`: pure, unit-tested |
+| adapters | `adapters/cloud/client.ts`, `loopback.ts` | HTTP client; the listener that ends a browser sign-in |
+| app | `app/account.ts` | `AccountService`: sign in/out, saved session; later the entitlements cache |
+| electron | IPC, `renderer/app/account.ts` | Settings → Account; later the lock and the upgrade dialog |
 
-The base URL comes from `APP.domain`; `GOMNOTE_CLOUD_URL` overrides it for development. The usual layer rules apply
+`GOMNOTE_CLOUD_URL` overrides `CLOUD_URL` for development (https, or http on this computer only). The usual layer rules apply
 ([architecture.md](../architecture.md#directory-layout)). Recorder, pipeline and CLI do not know about accounts.
 
 ## Entitlements
@@ -51,13 +55,28 @@ featureState(id, signedIn, entitlements, now): FeatureState
 
 ## Sign-in
 
-1. The app opens the system browser: OAuth authorization code + PKCE, redirect to `http://127.0.0.1:<random port>`. No password is typed in the
-   app, and no URL scheme has to be registered.
-2. The refresh token is stored encrypted in `secrets.json` (`KeyStore`, Electron `safeStorage`), the access token in memory only.
-3. Tokens stay in the main process: never sent to the renderer, the CLI child process or the log.
-4. Sign out: revoke the token, delete it and the cached entitlements. Meetings on the device are untouched.
+Google only. The first sign-in creates the user and their personal workspace; there is no separate registration.
 
-Isolated runs (self-test, screenshots) use the fake client, never the real account.
+1. The app listens on `http://127.0.0.1:<random port>/callback` and opens `/v1/auth/google/start` in the system browser, with a PKCE challenge and
+   a random `state`. No password is typed in the app, and no URL scheme has to be registered.
+2. The server sends the browser to Google (its own PKCE, `state` and `nonce`; a cookie ties the answer to that browser), then back to the app's
+   listener with a one-time code (60 s). It redirects to `127.0.0.1` only.
+3. The app exchanges the code and its PKCE verifier at `POST /v1/auth/token`. Tokens never pass through the browser.
+
+- The refresh token and the user's name/email are saved encrypted in `secrets.json` (`KeyStore`, field `cloudSession`), with the server they belong
+  to: a session is never sent to another server. Never sent to the renderer (name and email only), the CLI child process or the log.
+- At launch the app shows the saved user at once, then calls `/v1/auth/refresh`. Offline or 5xx: still signed in. 401: signed out, with a message.
+- Every refresh replaces the refresh token. The one before still works for 60 s (the answer may have been lost); reused later, the session ends.
+  A session unused for 90 days ends.
+- The server also answers an access token (1 h). The app does not use it yet: the first feature will.
+- Sign out: the session is deleted here first, then on the server if it can be reached. Meetings on the device are untouched.
+- Signed out, the app never contacts the server.
+- Dev runs (self-test, screenshots) keep their session in memory, never the user's, unless `GOMNOTE_HOME_DIR` is set.
+
+Try it without a Google client: `npm run dev:fake` in `gomnote-cloud` (a fake Google that approves at once), then
+`GOMNOTE_CLOUD_URL=http://localhost:8787 npm run app`. Screenshot: `GOMNOTE_SCREENSHOT_VIEW=settings:account`.
+
+Not built yet: deleting an account from the app. Not tried yet: the real Google, Windows.
 
 ## The lock
 
@@ -73,7 +92,7 @@ Isolated runs (self-test, screenshots) use the fake client, never the real accou
 
 ## Server
 
-Four parts, kept apart:
+Cloudflare Workers + D1, where the domain and the website already are. Four parts, kept apart (only identity is built):
 
 - **identity**: users, sessions, tokens.
 - **billing**: payment providers and their webhooks. Writes entitlements; nothing else reads billing.
@@ -104,4 +123,4 @@ Errors the client treats specially:
 
 - Which features are Pro, prices, plans, trials.
 - Whether the server can read content or it is end-to-end encrypted. Decide **before the first feature that stores meeting content**: hard to change after.
-- Server stack, hosting region, sign-in methods, payment providers.
+- Hosting region, other sign-in methods, payment providers.

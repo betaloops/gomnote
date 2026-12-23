@@ -290,6 +290,12 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return B.openUpdate();
     case "dismissUpdate":
       return B.dismissUpdate();
+    case "signIn":
+      return B.signIn();
+    case "cancelSignIn":
+      return B.cancelSignIn();
+    case "signOut":
+      return B.signOut();
     case "deleteFolder": {
       const f = selFolder();
       if (f && (await B.deleteFolder(f.id))) {

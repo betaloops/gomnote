@@ -3,6 +3,7 @@ import { B, S } from "./state.js";
 import type { SetPane, Theme } from "./state.js";
 import { EMPTY, html, type Html } from "./html.js";
 import { ICON, LOCALE, tr } from "./ui.js";
+import { viewAccount } from "./account.js";
 import { viewAiModels } from "./ai-models.js";
 import { viewTerms } from "./terms.js";
 import { tplTitle, tplTools, viewTemplates } from "./tpl-edit.js";
@@ -19,7 +20,7 @@ export function viewSettings(): Html {
   return html`<div class="settings">
     <aside class="set-side">
       <div class="side-top drag"></div>
-      <nav class="nav">${nav("prefs", ICON.gear, tr("Preferences"))}${nav("models", ICON.chip, tr("AI models"))}${nav("terms", ICON.tag, tr("Terms"))}${nav("templates", ICON.note, tr("Summary templates"))}${nav("profile", ICON.user, tr("Profile"))}</nav>
+      <nav class="nav">${nav("prefs", ICON.gear, tr("Preferences"))}${nav("models", ICON.chip, tr("AI models"))}${nav("terms", ICON.tag, tr("Terms"))}${nav("templates", ICON.note, tr("Summary templates"))}${nav("profile", ICON.user, tr("Profile"))}${S.st?.account ? nav("account", ICON.voice, tr("Account")) : ""}</nav>
     </aside>
     <div class="set-main">
       <div class="set-head drag"><button class="back" data-action="back" title="${tr("Back (⌘[)")}" aria-label="${tr("Back")}">${ICON.back}</button><span class="grow">${PANES[S.setPane].title()}</span>${PANES[S.setPane].tools?.() ?? ""}</div>
@@ -34,6 +35,7 @@ const PANES: Record<SetPane, { title: () => string; body: () => Html; tools?: ()
   terms: { title: () => tr("Terms"), body: () => viewTerms() },
   templates: { title: tplTitle, body: viewTemplates, tools: tplTools },
   profile: { title: () => tr("Profile"), body: () => profilePane() },
+  account: { title: () => tr("Account"), body: viewAccount },
 };
 
 function prefsPane(): Html {

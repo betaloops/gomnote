@@ -21,6 +21,12 @@ export const APP = {
 /** The newest release, as the website publishes it (domain/update/). */
 export const UPDATE_URL = `https://${APP.domain}/latest.json`;
 
+/**
+ * The project's own server, for the optional account (docs/design/pro.md). null = this build has none: no Account in
+ * Settings. Set it to `https://api.${APP.domain}` once the server is live; <PREFIX>_CLOUD_URL overrides it (development).
+ */
+export const CLOUD_URL: string | null = null;
+
 export function env(name: string): string | undefined {
   return process.env[`${APP.envPrefix}_${name}`];
 }

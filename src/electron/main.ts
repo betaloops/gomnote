@@ -39,7 +39,9 @@ import {
   systemPreferences,
   Tray,
 } from "electron";
-import { APP, appSupportDir, env, UPDATE_URL } from "../core/app.js";
+import { APP, appSupportDir, CLOUD_URL, env, UPDATE_URL } from "../core/app.js";
+import { cloudOrigin, HttpCloudClient } from "../adapters/cloud/client.js";
+import { listenForCallback } from "../adapters/cloud/loopback.js";
 import { fetchLatest } from "../adapters/update/latest.js";
 import { loadConfig } from "../core/config.js";
 import { isLangPref, lang, resolveLang, setLang, t } from "../core/i18n/index.js";
@@ -75,6 +77,8 @@ import { PrefsFile } from "../app/prefs.js";
 import { ProcessingQueue } from "../app/queue.js";
 import { RecordingController } from "../app/recording.js";
 import { Store } from "../app/store.js";
+import { AccountService, MemorySlot } from "../app/account.js";
+import { KeyStore } from "../app/settings.js";
 import { UpdateService } from "../app/update.js";
 import { AppWindow, createCaptureWindow, PromptWindow, type Nav } from "./main/windows.js";
 import { ignoreBrokenStdio } from "./main/stdio.js";
@@ -134,6 +138,7 @@ const store = new Store({
   queueWait: null,
   termsPending: 0,
   update: null,
+  account: null,
 });
 const state = store.state;
 
@@ -166,6 +171,30 @@ const ai = new AiSettingsService({
 });
 state.llm = ai.llmInfo();
 state.asr = ai.asrView();
+
+/** The optional account; null while this build has no server. Dev runs keep their session in memory, never the user's. */
+const cloudUrl = env("CLOUD_URL") ?? CLOUD_URL;
+const account = cloudUrl ? createAccount(cloudOrigin(cloudUrl)) : null;
+state.account = account?.view ?? null;
+
+function createAccount(origin: string): AccountService {
+  return new AccountService({
+    client: new HttpCloudClient(origin, { version: app.getVersion() }),
+    origin,
+    slot:
+      isolated && !env("HOME_DIR")
+        ? new MemorySlot()
+        : new KeyStore(path.join(appSupportDir(), "secrets.json"), safeStorage, "cloudSession"),
+    listen: listenForCallback,
+    openBrowser: (url) => shell.openExternal(url),
+    onChange: (v, finished) => {
+      state.account = v;
+      store.changed();
+      if (finished) showWindow();
+    },
+    log,
+  });
+}
 
 const windowOptions = { dir: here, prefs, isolated, quitting: () => quitting, log };
 const appWindow = new AppWindow(windowOptions);
@@ -770,6 +799,7 @@ if (!app.requestSingleInstanceLock()) {
       meetings,
       prefs,
       update,
+      account,
       windows: { app: () => appWindow.get(), capture: () => captureWin, prompt: () => promptWindow.get() },
       promptSized: (w, h) => promptWindow.fit(w, h),
       send,
@@ -811,6 +841,7 @@ if (!app.requestSingleInstanceLock()) {
     store.changed();
     log(`${APP.name} ready; recordings: ${root()}; notes: ${cfg.paths.outputDir}`);
     log(`llm: ${state.llm.kind} (${state.llm.label})`);
+    void account?.restore();
     // Dev runs (screenshots, selftest) never call out; <PREFIX>_UPDATE_URL checks there too, right away (test).
     if (env("UPDATE_URL")) await update.check();
     else if (cfg.update.check && !isolated) update.start();

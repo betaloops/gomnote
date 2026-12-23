@@ -105,6 +105,9 @@ export const IPC_ARGS = {
   finishOnboarding: none,
   openUpdate: none,
   dismissUpdate: none,
+  signIn: none,
+  cancelSignIn: none,
+  signOut: none,
 } satisfies Record<IpcMethod, z.ZodType>;
 
 // Compile-time: each schema yields exactly the contract's argument tuple.

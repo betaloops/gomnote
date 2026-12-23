@@ -200,6 +200,12 @@ export type LiveContextState = {
 /** Steps of making notes, by the model they run on: whisper/cloud ASR, CAM++, glossary (no model), LLM. */
 export type ProcessingPhase = "asr" | "speakers" | "lexicon" | "llm" | "note";
 
+/** The optional account on the project's server (src/app/account.ts). */
+export type AccountView =
+  | { state: "signed-out"; error: string | null }
+  | { state: "signing-in"; error: null }
+  | { state: "signed-in"; email: string; name: string; error: string | null };
+
 export interface AppState {
   appName: string;
   recording: {
@@ -251,6 +257,8 @@ export interface AppState {
   termsPending: number;
   /** A newer version on the website (app/update.ts): home banner + tray line; null = none or put aside. */
   update: { version: string; notes: string } | null;
+  /** null = this build has no server (core/app.ts CLOUD_URL). */
+  account: AccountView | null;
 }
 
 /** Overall progress of the models in the download line (src/app/models.ts summary()). */

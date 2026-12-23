@@ -11,7 +11,7 @@ export type Tab = "summary" | "notes" | "speakers";
 
 export type Theme = "system" | "light" | "dark";
 
-export type SetPane = "prefs" | "models" | "terms" | "templates" | "profile";
+export type SetPane = "prefs" | "models" | "terms" | "templates" | "profile" | "account";
 
 export type Status = { kind: "ok" | "bad" | "busy"; text: string };
 
