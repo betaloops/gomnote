@@ -1,5 +1,5 @@
 /**
- * Action items ("## Việc cần làm": `- [ ] <Tên> <việc> [hh:mm:ss]`) in a summary: tick one,
+ * Action items ("## Việc cần làm": `- [ ] (<Tên>) <việc> [hh:mm:ss]`) in a summary: tick one,
  * and keep the ticks when the summary is regenerated. Pure, no I/O.
  */
 import { norm } from "../lang/normalize.js";

@@ -1,6 +1,6 @@
 /**
  * The summary as data: the model fills a JSON
- * schema, code checks it (rules) and writes the markdown. The form the app reads ("## Việc cần làm", `- [ ] <Tên>
+ * schema, code checks it (rules) and writes the markdown. The form the app reads ("## Việc cần làm", `- [ ] (<Tên>)
  * <việc> [hh:mm:ss]`, then "## <nhóm>" sections) is made here only, so a model cannot get it wrong; what models
  * get wrong in free text ("## ##", a pronoun as owner, "(không rõ)", timestamps in round
  * brackets or ranges, topic bullets repeating an action item) is a rule on fields. Pure, no I/O.
@@ -80,11 +80,13 @@ const UNKNOWN = /^\(?\s*(?:không rõ|chưa rõ|chưa có|n\/a|unknown)\s*\)?$/i
 const LEADING_PRONOUN = /^(?:[Ee]m|[Aa]nh|[Cc]hị|[Bb]ạn|[Mm]ình|[Aa]d|[Cc]ậu|[Tt]ớ)\s*[:,–-]?\s+(?=\p{Ll})/u;
 const LEADING_UNKNOWN = /^\(không rõ\)\s*[:,–-]?\s*/iu;
 
-/** Owner of a task: a name, or "" for a pronoun / "(không rõ)". */
+/** Owner of a task: a name, or "" for a pronoun / "(không rõ)". The brackets are added when writing, not kept. */
 function cleanOwner(raw: string): string {
   const s = raw
     .replace(/\*\*/g, "")
     .replace(/[:：,]\s*$/, "")
+    .trim()
+    .replace(/^\(\s*(.*?)\s*\)$/u, "$1")
     .trim();
   return PRONOUN.test(s) || UNKNOWN.test(s) ? "" : s;
 }
@@ -114,8 +116,9 @@ function todo(x: { owner: string; task: string; time: string }, duration: number
     const lead = LEADING_UNKNOWN.exec(text) ?? LEADING_PRONOUN.exec(text);
     if (lead) text = upperFirst(text.slice(lead[0].length));
   } else if (itemKey(text).startsWith(`${itemKey(owner)} `)) {
-    // "Lan" + "Lan gửi report": the name once.
-    text = text.slice(owner.length).replace(/^[\s:,–-]+/, "");
+    // "Lan" + "Lan gửi report": the name once (renderNote writes it in brackets). The task may bracket it too.
+    const lead = new RegExp(String.raw`^\(?\s*${owner.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\s*\)?[\s:,–-]*`, "iu").exec(text);
+    if (lead) text = upperFirst(text.slice(lead[0].length));
   }
   owner = owner.replace(/\s+/g, " ");
   return text ? { owner, text, t: p.t } : null;
@@ -240,11 +243,12 @@ export function addTopic(n: MeetingNote, name: string, add: { points: NotePoint[
 
 /**
  * The markdown the app reads (todos.ts, the note view): "## Việc cần làm" first, then the sections.
- * `- [ ] <Tên> <việc> [hh:mm:ss]`; no task = one plain line, which is not a checkbox.
+ * `- [ ] (<Tên>) <việc> [hh:mm:ss]`; no task = one plain line, which is not a checkbox.
+ * The owner in brackets so a glance down the list tells who takes what (renderer markdown.ts reads it back).
  */
 export function renderNote(n: MeetingNote): string {
   const at = (t: number | null) => (t === null ? "" : ` [${formatTime(t)}]`);
-  const todos = n.todos.length ? n.todos.map((x) => `- [ ] ${x.owner ? `${x.owner} ` : ""}${x.text}${at(x.t)}`) : [NO_TODOS];
+  const todos = n.todos.length ? n.todos.map((x) => `- [ ] ${x.owner ? `(${x.owner}) ` : ""}${x.text}${at(x.t)}`) : [NO_TODOS];
   const sections = n.sections.flatMap((s) => ["", `## ${s.heading}`, ...s.points.map((p) => `- ${p.text}${at(p.t)}`)]);
   return [`## ${TODO_HEADING}`, ...todos, ...sections].join("\n");
 }

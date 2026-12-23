@@ -92,7 +92,7 @@ describe("summarizeTranscript", () => {
     );
     expect(order).toEqual(["llm:start", "llm:json", "llm:stop"]);
     expect(r).toMatchObject({ title: "Họp thử project", llmLabel: "local:fake", warnings: [] });
-    expect(r.markdown).toBe("## Việc cần làm\n- [ ] Nam gửi báo cáo SLA [00:00:01]\n\n## Ngân sách\n- Chốt giữ budget [00:00:01]");
+    expect(r.markdown).toBe("## Việc cần làm\n- [ ] (Nam) gửi báo cáo SLA [00:00:01]\n\n## Ngân sách\n- Chốt giữ budget [00:00:01]");
     expect(r.note).toMatchObject({ todos: [{ owner: "Nam", text: "gửi báo cáo SLA", t: 1 }] });
     expect(r.timings).toHaveProperty("summary");
     expect(events.map((e) => e.t)).toEqual(["llm-load", "summary"]);
