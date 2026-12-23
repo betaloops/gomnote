@@ -34,8 +34,8 @@ export interface SyncOverview {
   workspaceId: string;
   /** Changes when everything has to be compared again; null = never turned on. */
   epoch: string | null;
-  /** null = not turned on (or the synced data was deleted). */
-  keys: { account: string; workspace: { version: number; wrapped: string }[] } | null;
+  /** null = not turned on (or the synced data was deleted). `code`: the recovery code, encrypted with the account key. */
+  keys: { account: string; code: string; workspace: { version: number; wrapped: string }[] } | null;
   devices: { id: string; name: string; lastSeen: string; current: boolean }[];
 }
 
@@ -94,10 +94,14 @@ export interface CloudClient {
   updateProfile(accessToken: string, p: Partial<Profile>): Promise<CloudUser>;
   syncOverview(accessToken: string): Promise<SyncOverview>;
   /** Only when there are none yet: HttpError `already_set_up` otherwise. */
-  setSyncKeys(accessToken: string, keys: { account: string; workspace: string }): Promise<SyncOverview>;
+  setSyncKeys(accessToken: string, keys: { account: string; code: string; workspace: string }): Promise<SyncOverview>;
+  /** A new recovery code. `was`: the encrypted account key it replaces; HttpError `conflict` when that is another one by now. */
+  changeSyncCode(accessToken: string, keys: { account: string; code: string; was: string }): Promise<void>;
   /** Registers the computer of this session, or renames it. */
   saveDevice(accessToken: string, d: { id: string; name: string }): Promise<void>;
-  /** Deletes all synced content and the keys from the server, if `epoch` is still the current one. */
+  /** Out of the list: it gets and sends nothing any more. Another computer is signed out, this one is not. */
+  removeDevice(accessToken: string, id: string): Promise<void>;
+  /** Deletes all synced content, the keys and the list of computers from the server, if `epoch` is still the current one. */
   wipeSync(accessToken: string, epoch: string): Promise<void>;
   syncChanges(accessToken: string, after: number): Promise<SyncChanges>;
   /** 40 at most. */

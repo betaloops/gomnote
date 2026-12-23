@@ -155,6 +155,14 @@ export class SyncEngine {
     this.d.onStatus();
   }
 
+  /** Sync is about to end here: turned off, removed from the list, deleted, started over. Not signing out. */
+  leaving(wiped: boolean): void {
+    const s = this.open();
+    if (wiped) s?.reset("");
+    if (s?.state) s.saveState({ ...s.state, off: true });
+    this.store = null; // also ends the pass under way
+  }
+
   /** The app quits. */
   stop(): void {
     this.stopped = true;
@@ -267,35 +275,53 @@ export class SyncEngine {
       .sort((a, b) => b.deletedAt.localeCompare(a.deletedAt));
   }
 
-  /** The server has this meeting: deleting it deletes it everywhere. */
+  /** The server has this meeting: deleting it deletes it everywhere, once signed in again if signed out. */
   isSynced(uid: string | undefined): boolean {
-    const st = uid && this.d.keys() ? this.open()?.items.get(uid) : undefined;
-    return !!st?.seq && !st.keptBy && !st.deletedAt;
+    return this.onServer(uid, false);
+  }
+
+  /** The server had this meeting when sync was turned off here. */
+  wasSynced(uid: string | undefined): boolean {
+    return this.onServer(uid, true);
+  }
+
+  private onServer(uid: string | undefined, off: boolean): boolean {
+    const now = this.open();
+    return (now ? [now] : new SyncStateRepo(this.d.home).all()).some((s) => {
+      const st = uid ? s.items.get(uid) : undefined;
+      return !!s.state?.off === off && !!st?.seq && !st.keptBy && !st.deletedAt;
+    });
   }
 
   // ── what the user asks for ──
 
-  /** Before its files go to the Trash: saved first, and for every account that has it, signed in or not. */
+  /**
+   * Before its files go to the Trash: saved first, and for every account that has it, signed in or not. Where sync was turned
+   * off, it is only gone from here: turned on again, it comes back.
+   */
   deleting(uid: string): void {
     this.inTrash.add(uid);
-    this.eachStore(uid, (st) => (st.deleting = true));
+    this.eachStore(uid, (st, off) => {
+      if (!off) st.deleting = true;
+    });
   }
 
   /** `done` false: they could not be moved, the meeting stays. */
   deletedHere(uid: string, done: boolean): void {
-    this.eachStore(uid, (st) => {
-      if (done) Object.assign(st, { removed: true, dir: null });
+    this.eachStore(uid, (st, off) => {
+      if (off) Object.assign(st, done ? { dir: null, sig: "" } : {});
+      else if (done) Object.assign(st, { removed: true, dir: null });
       else st.deleting = false;
     });
     this.inTrash.delete(uid);
     this.edited(500);
   }
 
-  private eachStore(uid: string, f: (st: ItemState) => void): void {
+  private eachStore(uid: string, f: (st: ItemState, off: boolean) => void): void {
     const now = this.open();
     for (const s of [...(now ? [now] : []), ...new SyncStateRepo(this.d.home).all().filter((x) => x.dir !== now?.dir)]) {
       if (!s.items.has(uid)) continue;
-      f(s.item(uid));
+      f(s.item(uid), !!s.state?.off);
       s.saveItem(uid);
     }
   }
@@ -361,8 +387,9 @@ export class SyncEngine {
       // Another account was synced here: what is here does not go to this one unless the user says so.
       const other = repo.all().length > 0;
       const excluded = other ? [...findMeetings(this.d.root()).keys(), ...(libraryOf(this.d).isUsed ? [LIBRARY] : [])] : [];
-      this.store.saveState({ version: 1, epoch: k.epoch, seq: 0, excluded });
+      this.store.saveState({ version: 1, epoch: k.epoch, seq: 0, excluded, off: false });
     }
+    if (this.store.state?.off) this.store.saveState({ ...this.store.state, off: false });
     // What this app could not read before, it may read after an update.
     for (const [uid, st] of this.store.items) {
       if (st.problem !== "newer" && st.problem !== "unreadable") continue;
@@ -376,7 +403,7 @@ export class SyncEngine {
   private context(): Pass | null {
     const store = this.open();
     const keys = this.d.keys();
-    return store && keys ? new Pass(this.d, store, keys, this.inTrash, () => this.stopped) : null;
+    return store && keys ? new Pass(this.d, store, keys, this.inTrash, () => this.stopped || this.store !== store) : null;
   }
 
   private async pass(): Promise<void> {
@@ -859,12 +886,13 @@ class Pass {
     }
     if (st.problem === "kept") return;
     const sig = signature(f);
-    if (!st.removed && !(await this.hasUnsent(uid, st, f))) {
+    // The recording never goes to the Trash for this: this computer was out of the list when another one was given the choice.
+    if (!st.removed && !hasRecording(f) && !(await this.hasUnsent(uid, st, f))) {
       if (await this.toTrash(uid, f, sig)) this.d.log(`sync: ${f.meta.id}: kept only on another computer, moved to the Trash`);
       return;
     }
     this.store.dropBase(uid);
-    st.removed = false;
+    Object.assign(st, { removed: false, sig: "" }); // once it may be synced again, all of it is sent
     this.setProblem(uid, "kept");
   }
 
@@ -1105,7 +1133,8 @@ class Pass {
       );
       if (!w.part.startsWith("transcript/")) base.parts[w.part] = w.content;
       st.parts[w.part] = { rev: r.revision, seq: r.seq, key: w.key, device: this.k.deviceId, have: r.revision };
-      Object.assign(st, { seq: Math.max(st.seq, r.seq), deletedAt: null, purged: false });
+      // It brings a deleted meeting back, unless this is the answer to an earlier try and the meeting was deleted after that.
+      if (r.seq > st.seq) Object.assign(st, { seq: r.seq, deletedAt: null, purged: false });
       drop();
       return true;
     } catch (e) {

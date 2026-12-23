@@ -86,6 +86,7 @@ function setup() {
     hasDevice: vi.fn((id: string) => id !== "removed"),
     edited: vi.fn(),
     isSynced: vi.fn((uid?: string) => uid === "synced"),
+    wasSynced: vi.fn(() => false),
     deleting: vi.fn(),
     deletedHere: vi.fn(),
     syncAgain: vi.fn(async (): Promise<string | null> => null),

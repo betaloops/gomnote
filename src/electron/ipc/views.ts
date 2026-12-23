@@ -225,9 +225,21 @@ export type AccountView =
 export type FeatureId = "sync";
 export type FeatureState = "locked" | "expired" | "available";
 
+/**
+ * Why sync ended on this computer: turned off here, removed from the list on another computer, everything synced deleted, or
+ * started over with a new code.
+ */
+export type SyncEnded = "off" | "removed" | "deleted" | "restarted";
+
 /** Sync between computers, on this one (app/sync.ts). `ask`: offer it once, the account can use it. */
 export interface SyncView {
-  state: "off" | "on" | "needs-code";
+  state: "off" | "on";
+  /** null = on, or never was. */
+  ended: SyncEnded | null;
+  /** The server has synced data of this account. False also when it is not known. */
+  data: boolean;
+  /** Computers that sync. null = not known. */
+  computers: number | null;
   ask: boolean;
   /** null = not on here. */
   status: SyncStatus | null;
@@ -256,9 +268,19 @@ export interface DeletedMeeting {
   deletedAt: string;
 }
 
-/** What the sync dialog shows next. `failed`: stays where it is, with the reason. */
+export interface SyncComputer {
+  id: string;
+  /** null = it cannot be read. */
+  name: string | null;
+  /** ISO time, to the hour. */
+  lastSeen: string;
+  current: boolean;
+}
+
+/** What the sync dialog shows next. `failed`: stays where it is, with the reason. `replaces`: sync is on, this is to be the new code. */
 export type SyncStep =
-  | { step: "new-code"; code: string; cloudFolder: string | null }
+  | { step: "new-code"; code: string; cloudFolder: string | null; replaces: boolean }
+  | { step: "show"; code: string; error?: string }
   | { step: "enter-code"; error?: string }
   | { step: "done" }
   | { step: "failed"; error: string };

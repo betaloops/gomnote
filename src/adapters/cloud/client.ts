@@ -67,12 +67,20 @@ export class HttpCloudClient implements CloudClient {
     return syncOverviewSchema.parse(await this.send("GET", "/v1/sync", undefined, accessToken));
   }
 
-  async setSyncKeys(accessToken: string, keys: { account: string; workspace: string }): Promise<SyncOverview> {
+  async setSyncKeys(accessToken: string, keys: { account: string; code: string; workspace: string }): Promise<SyncOverview> {
     return syncOverviewSchema.parse(await this.send("POST", "/v1/sync/keys", keys, accessToken));
+  }
+
+  async changeSyncCode(accessToken: string, keys: { account: string; code: string; was: string }): Promise<void> {
+    await this.send("PUT", "/v1/sync/code", keys, accessToken);
   }
 
   async saveDevice(accessToken: string, d: { id: string; name: string }): Promise<void> {
     await this.send("PUT", "/v1/sync/device", d, accessToken);
+  }
+
+  async removeDevice(accessToken: string, id: string): Promise<void> {
+    await this.send("DELETE", `/v1/sync/device?${new URLSearchParams({ id })}`, undefined, accessToken);
   }
 
   async wipeSync(accessToken: string, epoch: string): Promise<void> {

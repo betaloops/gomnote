@@ -222,6 +222,7 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
     computerName,
     folders: () => [cfg.paths.outputDir, cfg.paths.recordingsDir],
     asked: { read: () => prefs.read().syncAsked, write: (syncAsked) => prefs.write({ syncAsked }) },
+    leaving: (wiped) => engine.leaving(wiped),
     onChange: () => {
       engine.start();
       showStatus.now();
@@ -540,6 +541,7 @@ const meetings = new MeetingService({
     hasDevice: (id) => cloud.sync.hasDevice(id),
     edited: (ms) => cloud.engine.edited(ms),
     isSynced: (uid) => cloud.engine.isSynced(uid),
+    wasSynced: (uid) => cloud.engine.wasSynced(uid),
     deleting: (uid) => cloud.engine.deleting(uid),
     deletedHere: (uid, done) => cloud.engine.deletedHere(uid, done),
     syncAgain: (uid) => cloud.engine.syncAgain(uid),

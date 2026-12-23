@@ -121,7 +121,12 @@ export const IPC_ARGS = {
   syncEnter: z.tuple([z.string().max(200)]),
   syncStartOver: none,
   syncCancel: none,
-  syncCode: none,
+  syncCode: z.tuple([z.boolean()]),
+  syncChangeCode: none,
+  syncComputers: none,
+  syncRemove: z.tuple([z.string().max(64), z.string().max(300)]),
+  syncTurnOff: none,
+  syncDeleteAll: none,
   saveSyncCode: none,
 } satisfies Record<IpcMethod, z.ZodType>;
 
