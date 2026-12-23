@@ -29,6 +29,16 @@ export interface CloudSession {
   entitlements: Entitlements;
 }
 
+/** Sync of the user's private workspace, as the server knows it. Keys and names are encrypted by the app. */
+export interface SyncOverview {
+  workspaceId: string;
+  /** Changes when everything has to be compared again; null = never turned on. */
+  epoch: string | null;
+  /** null = not turned on (or the synced data was deleted). */
+  keys: { account: string; workspace: { version: number; wrapped: string }[] } | null;
+  devices: { id: string; name: string; lastSeen: string; current: boolean }[];
+}
+
 export interface CloudClient {
   /** Page to open in the browser; it ends at `redirectUri` with `state` and a one-time code, or an error. */
   signInUrl(o: { redirectUri: string; challenge: string; state: string }): string;
@@ -37,4 +47,11 @@ export interface CloudClient {
   signOut(refreshToken: string): Promise<void>;
   /** Changes only the fields given. */
   updateProfile(accessToken: string, p: Partial<Profile>): Promise<CloudUser>;
+  syncOverview(accessToken: string): Promise<SyncOverview>;
+  /** Only when there are none yet: HttpError `already_set_up` otherwise. */
+  setSyncKeys(accessToken: string, keys: { account: string; workspace: string }): Promise<SyncOverview>;
+  /** Registers the computer of this session, or renames it. */
+  saveDevice(accessToken: string, d: { id: string; name: string }): Promise<void>;
+  /** Deletes all synced content and the keys from the server, if `epoch` is still the current one. */
+  wipeSync(accessToken: string, epoch: string): Promise<void>;
 }

@@ -40,6 +40,7 @@ const state = (): AppState => ({
   update: null,
   account: null,
   features: null,
+  sync: null,
 });
 
 let tmp: string;

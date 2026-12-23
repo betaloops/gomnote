@@ -85,6 +85,19 @@ export interface State {
   keyDlg: { owner: KeyOwner; choice: string | null } | null;
   /** The dialog of a locked Pro feature (lock.ts), null = closed. */
   lockDlg: FeatureId | null;
+  /** The dialog that turns sync on or shows its code (sync.ts), null = closed. */
+  syncDlg: {
+    step: "intro" | "new-code" | "enter-code" | "start-over" | "show";
+    busy: boolean;
+    error: string | null;
+    /** Said beside Copy and Save. */
+    note: string;
+    code: string;
+    cloudFolder: string | null;
+    /** "I have saved the code" is ticked. */
+    saved: boolean;
+    typed: string;
+  } | null;
   setPane: SetPane;
   /** Cài đặt → Model AI: pushed by main while downloads run. */
   models: ModelsView | null;
@@ -187,6 +200,7 @@ export const S: State = {
   allModels: { asr: false, llm: false },
   keyDlg: null,
   lockDlg: null,
+  syncDlg: null,
   setPane: "prefs",
   models: null,
   modelsStatus: null,

@@ -20,6 +20,8 @@ export class HttpError extends Error {
   constructor(
     readonly status: number,
     message: string,
+    /** The project's server names what went wrong. */
+    readonly code?: string,
   ) {
     super(message);
   }

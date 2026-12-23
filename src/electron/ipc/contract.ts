@@ -41,6 +41,7 @@ import type {
   TranscriptDiff,
   VoiceItem,
   ContactItem,
+  SyncStep,
 } from "./views.js";
 
 type M<A extends unknown[], R> = { args: A; ret: R };
@@ -170,6 +171,17 @@ export interface IpcMethods {
   cancelSignIn: M<[], void>;
   signOut: M<[], void>;
   openUpgrade: M<[feature: FeatureId], void>;
+  /** The question after signing in was shown. */
+  syncAsked: M<[], void>;
+  syncStart: M<[], SyncStep>;
+  syncConfirm: M<[], SyncStep>;
+  syncEnter: M<[code: string], SyncStep>;
+  syncStartOver: M<[], SyncStep>;
+  syncCancel: M<[], void>;
+  /** The recovery code, to show it; null = not set up. */
+  syncCode: M<[], string | null>;
+  /** Asks where, then writes the code to a text file. */
+  saveSyncCode: M<[], Result>;
 }
 
 export type IpcMethod = keyof IpcMethods;
@@ -263,6 +275,14 @@ export const IPC_CHANNELS = {
   cancelSignIn: "account:cancelSignIn",
   signOut: "account:signOut",
   openUpgrade: "account:openUpgrade",
+  syncAsked: "sync:asked",
+  syncStart: "sync:start",
+  syncConfirm: "sync:confirm",
+  syncEnter: "sync:enter",
+  syncStartOver: "sync:startOver",
+  syncCancel: "sync:cancel",
+  syncCode: "sync:code",
+  saveSyncCode: "sync:saveCode",
 } as const satisfies Record<IpcMethod, string>;
 
 /** Events main pushes to a window (webContents.send) → their payload. */

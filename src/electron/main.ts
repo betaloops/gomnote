@@ -24,6 +24,7 @@
  * The app never plays a sound (loopback would record it): notifications are silent, status is visual.
  */
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -78,6 +79,7 @@ import { ProcessingQueue } from "../app/queue.js";
 import { RecordingController } from "../app/recording.js";
 import { Store } from "../app/store.js";
 import { AccountService, MemorySlot } from "../app/account.js";
+import { SyncService } from "../app/sync.js";
 import { ProfileService } from "../app/profile.js";
 import { KeyStore } from "../app/settings.js";
 import { UpdateService } from "../app/update.js";
@@ -141,6 +143,7 @@ const store = new Store({
   update: null,
   account: null,
   features: null,
+  sync: null,
 });
 const state = store.state;
 
@@ -179,30 +182,45 @@ const profile = new ProfileService({ cfg, configFile: userConfig, store });
 
 /** The optional account; null while this build has no server. Dev runs keep their session in memory, never the user's. */
 const cloudUrl = env("CLOUD_URL") ?? CLOUD_URL;
-const account = cloudUrl ? createAccount(cloudOrigin(cloudUrl)) : null;
-state.account = account?.view ?? null;
-state.features = account?.features ?? null;
+const cloud = cloudUrl ? createCloud(cloudOrigin(cloudUrl)) : null;
+state.account = cloud?.account.view ?? null;
+state.features = cloud?.account.features ?? null;
+state.sync = cloud?.sync.view ?? null;
 
-function createAccount(origin: string): AccountService {
-  const service: AccountService = new AccountService({
-    client: new HttpCloudClient(origin, { version: app.getVersion() }),
+function createCloud(origin: string): { account: AccountService; sync: SyncService } {
+  const client = new HttpCloudClient(origin, { version: app.getVersion() });
+  const slot = (field: string) =>
+    isolated && !env("HOME_DIR") ? new MemorySlot() : new KeyStore(path.join(appSupportDir(), "secrets.json"), safeStorage, field);
+  const account: AccountService = new AccountService({
+    client,
     origin,
-    slot:
-      isolated && !env("HOME_DIR")
-        ? new MemorySlot()
-        : new KeyStore(path.join(appSupportDir(), "secrets.json"), safeStorage, "cloudSession"),
+    slot: slot("cloudSession"),
     profile,
     listen: listenForCallback,
     openBrowser: (url) => shell.openExternal(url),
     onChange: (v, finished) => {
       state.account = v;
-      state.features = service.features;
-      store.changed();
+      state.features = account.features;
+      sync.accountChanged(); // also tells the windows
       if (finished) showWindow();
     },
     log,
   });
-  return service;
+  const sync: SyncService = new SyncService({
+    account,
+    client,
+    origin,
+    slot: slot("syncKeys"),
+    computerName: os.hostname().replace(/\.local$/, ""),
+    folders: () => [cfg.paths.outputDir, cfg.paths.recordingsDir],
+    asked: { read: () => prefs.read().syncAsked, write: (syncAsked) => prefs.write({ syncAsked }) },
+    onChange: (v) => {
+      state.sync = v;
+      store.changed();
+    },
+    log,
+  });
+  return { account, sync };
 }
 
 const windowOptions = { dir: here, prefs, isolated, quitting: () => quitting, log };
@@ -752,7 +770,7 @@ if (!app.requestSingleInstanceLock()) {
   ]);
   app.on("second-instance", () => showWindow());
   app.on("activate", () => showWindow());
-  app.on("browser-window-focus", () => account?.focused());
+  app.on("browser-window-focus", () => cloud?.account.focused());
   app.on("window-all-closed", () => {
     /* stays alive in the menu bar */
   });
@@ -809,7 +827,8 @@ if (!app.requestSingleInstanceLock()) {
       meetings,
       prefs,
       update,
-      account,
+      account: cloud?.account ?? null,
+      sync: cloud?.sync ?? null,
       profile,
       windows: { app: () => appWindow.get(), capture: () => captureWin, prompt: () => promptWindow.get() },
       promptSized: (w, h) => promptWindow.fit(w, h),
@@ -852,7 +871,7 @@ if (!app.requestSingleInstanceLock()) {
     store.changed();
     log(`${APP.name} ready; recordings: ${root()}; notes: ${cfg.paths.outputDir}`);
     log(`llm: ${state.llm.kind} (${state.llm.label})`);
-    account?.start();
+    cloud?.account.start();
     // Dev runs (screenshots, selftest) never call out; <PREFIX>_UPDATE_URL checks there too, right away (test).
     if (env("UPDATE_URL")) await update.check();
     else if (cfg.update.check && !isolated) update.start();

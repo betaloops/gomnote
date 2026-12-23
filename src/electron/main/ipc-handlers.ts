@@ -17,7 +17,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
-import { UPGRADE_URL } from "../../core/app.js";
+import { APP, UPGRADE_URL } from "../../core/app.js";
 import type { Profile } from "../../core/cloud.js";
 import type { Config } from "../../core/config.js";
 import { dictOf, isLangPref, lang, t } from "../../core/i18n/index.js";
@@ -32,6 +32,7 @@ import type { MeetingService } from "../../app/meeting-service.js";
 import { writeMeetingDetect, writeUiLanguage } from "../../app/settings.js";
 import { CLAUDE_CODE_SETUP_URL } from "../../adapters/llm/claude-code/claude-code.js";
 import type { AccountService } from "../../app/account.js";
+import type { SyncService } from "../../app/sync.js";
 import type { AiSettingsService } from "../../app/ai-settings.js";
 import type { ModelManager } from "../../app/models.js";
 import type { MeetingDetectController } from "../../app/meeting-detect.js";
@@ -70,6 +71,7 @@ export interface IpcContext {
   prefs: PrefsFile;
   update: UpdateService;
   account: AccountService | null;
+  sync: SyncService | null;
   profile: ProfileService;
   /** The windows calls may come from (null = not open). */
   windows: { app: () => BrowserWindow | null; capture: () => BrowserWindow | null; prompt: () => BrowserWindow | null };
@@ -230,6 +232,30 @@ export function installIpc(c: IpcContext): void {
   handle("openUpgrade", async (feature) => {
     c.account?.upgradeOpened();
     await shell.openExternal(`${UPGRADE_URL}?feature=${feature}`);
+  });
+  const sync = () => {
+    if (!c.sync) throw new Error("no server in this build");
+    return c.sync;
+  };
+  handle("syncAsked", () => c.sync?.asked());
+  handle("syncStart", () => sync().start());
+  handle("syncConfirm", () => sync().confirm());
+  handle("syncEnter", (code) => sync().enter(code));
+  handle("syncStartOver", () => sync().startOver());
+  handle("syncCancel", () => c.sync?.cancel());
+  handle("syncCode", () => c.sync?.code() ?? null);
+  handle("saveSyncCode", async () => {
+    const code = sync().code();
+    const a = c.account?.view;
+    if (!code || a?.state !== "signed-in") return { ok: false };
+    const title = t("{app} recovery code", { app: APP.name });
+    const r = await dialog.showSaveDialog(win(), { title, defaultPath: path.join(app.getPath("documents"), `${title}.txt`) });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    const about = t("With this code, a new computer can read the synced meetings of {email}. Keep it where only you can read it.", {
+      email: a.email,
+    });
+    fs.writeFileSync(r.filePath, `${title}\n\n${code}\n\n${about}\n`, { mode: 0o600 });
+    return { ok: true };
   });
   handle("finishOnboarding", () => {
     c.prefs.write({ onboarding: "done" });

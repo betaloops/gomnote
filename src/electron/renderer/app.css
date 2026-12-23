@@ -680,6 +680,10 @@ ul.ctx-opts { list-style: none; padding: 0; margin-bottom: 0; }
 .dlg-warn b { font-weight: 600; color: var(--fg); }
 .dlg-foot { display: flex; justify-content: flex-end; gap: 8px; margin-top: 18px; }
 .dlg-foot .dlg-left { margin-right: auto; }
+.sync-code { padding: 12px; border: 1px solid var(--menu-line); border-radius: 9px; font: 600 14px/1.5 ui-monospace, Menlo, Consolas, monospace; text-align: center; user-select: text; }
+.sync-tools { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 12.5px; color: var(--muted); }
+.sync-check { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; }
+.sync-input { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
 .model-row { align-items: flex-start; padding-top: 11px; padding-bottom: 11px; }
 .model-name { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; font-weight: 600; }
 .model-row .label small.bad { color: var(--warn); }

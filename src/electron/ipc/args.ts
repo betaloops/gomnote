@@ -110,6 +110,14 @@ export const IPC_ARGS = {
   cancelSignIn: none,
   signOut: none,
   openUpgrade: z.tuple([z.enum(FEATURES)]),
+  syncAsked: none,
+  syncStart: none,
+  syncConfirm: none,
+  syncEnter: z.tuple([z.string().max(200)]),
+  syncStartOver: none,
+  syncCancel: none,
+  syncCode: none,
+  saveSyncCode: none,
 } satisfies Record<IpcMethod, z.ZodType>;
 
 // Compile-time: each schema yields exactly the contract's argument tuple.

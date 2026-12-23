@@ -22,6 +22,8 @@ export interface Prefs {
   modelsHeld?: string[];
   /** The newer version the user put aside ("Để sau"): not shown again; a later one is (app/update.ts). */
   updateSkipped?: string;
+  /** The account that was asked whether to turn sync on (app/sync.ts): asked once. */
+  syncAsked?: string;
 }
 
 export const BOUNDS_V = 2;
