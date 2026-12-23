@@ -127,6 +127,12 @@ export const templateOf = (m: { template: string | null; folder: string | null }
 /** Folder selected in the sidebar, if it is a real folder (not "all" / "Chưa phân loại"). */
 export const selFolder = (): Folder | null => (S.folderSel ? (folders().find((f) => f.id === S.folderSel) ?? null) : null);
 
+/** How many avatar colours there are (app.css .tone0…). */
+export const TONES = 8;
+
+/** Avatar colour of someone with no place in a list: from the id, so it stays when the name or the order changes. */
+export const tone = (id: string) => [...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 9973, 7) % TONES;
+
 export function initials(name: string): string {
   const w = name.trim().split(/\s+/).filter(Boolean);
   if (!w.length) return "?";

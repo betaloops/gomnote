@@ -5,7 +5,7 @@
  */
 import { $, B, S } from "./state.js";
 import { html, type Html } from "./html.js";
-import { ICON, LOCALE, initials, minutes, toast, tr } from "./ui.js";
+import { ICON, LOCALE, initials, minutes, toast, tone, tr } from "./ui.js";
 import { fold } from "./search.js";
 import { toggleSample } from "./meeting.js";
 import { renderMain, renderSidebar } from "./shell.js";
@@ -19,10 +19,6 @@ export function contactsKey(): string {
   return `${S.contactsQuery}:${JSON.stringify(S.contacts)}`;
 }
 
-/** Avatar colour of a contact (app.css .ct-c0…): from its id, so it stays when the name or the order changes. */
-const TONES = 6;
-const tone = (id: string) => [...id].reduce((n, ch) => (n * 31 + ch.charCodeAt(0)) % 9973, 7) % TONES;
-
 /** S.playing key of a contact's sample. */
 export const contactKey = (id: string) => `contact/${id}`;
 
@@ -33,7 +29,7 @@ function contactRow(c: ContactItem): Html {
     date: new Date(c.updatedAt).toLocaleDateString(LOCALE),
   });
   return html`<div class="ct">
-    <button class="avatar ct-c${tone(c.id)}${S.playing?.key === contactKey(c.id) ? " on" : ""}" data-action="playContact" data-voice="${c.id}" aria-label="${tr("Play a sample of {name}", { name: c.name })}" title="${
+    <button class="avatar tone${tone(c.id)}${S.playing?.key === contactKey(c.id) ? " on" : ""}" data-action="playContact" data-voice="${c.id}" aria-label="${tr("Play a sample of {name}", { name: c.name })}" title="${
       locked ? tr("No playback while recording") : `${tr("Play sample")} · ${voice}`
     }"${locked ? " disabled" : ""}><span>${initials(c.name)}</span>${ICON.play}${ICON.stop}</button>
     <input class="input ct-name" data-contact="${c.id}" data-field="name" value="${c.name}" maxlength="60" spellcheck="false" autocomplete="off" aria-label="${tr("Contact name")}">

@@ -2,7 +2,7 @@
 import { $, S } from "./state.js";
 import { html, setHtml, type Html, type HtmlValue } from "./html.js";
 import { findAll } from "./search.js";
-import { ICON, initials, stamp, statusOf, tr } from "./ui.js";
+import { ICON, TONES, initials, stamp, statusOf, tone, tr } from "./ui.js";
 import { asrModelText } from "./shell.js";
 import { cmpBar, cmpTargets, versionLabel } from "./meeting.js";
 import { ensurePlayer, playerBar } from "./player.js";
@@ -138,6 +138,9 @@ function diffText(s: Seg, q: string, df: TranscriptDiff, other: string): Html {
 function txRows(segs: Seg[], speakers: SpeakerView[], live = false): Html {
   const q = (S.txQuery ?? "").trim();
   const names = new Map(speakers.map((x) => [x.id, x.display]));
+  // One avatar colour per person (app.css .tone0…), by place in the speaker list so two speakers of the same
+  // meeting never share one. "Me" keeps its own colour; a track with nobody identified stays grey.
+  const tones = new Map(speakers.map((x, i) => [x.id, i % TONES]));
   const shown = q ? segs.filter((s) => findAll(s.text, q).length > 0) : segs;
   // Click a paragraph to hear it (finished meetings with audio; not the live transcript).
   const seekable = !live && !!S.player && !S.player.error && S.detail?.id === S.player.id && !S.st?.recording;
@@ -156,8 +159,10 @@ function txRows(segs: Seg[], speakers: SpeakerView[], live = false): Html {
       const tag = hint
         ? html`<span class="hint" title="${tr("Recognized from a saved voice ({pct}% match). Final names come after recording stops.", { pct: Math.round(hint.similarity * 100) })}">${tr("by voice")}</span>`
         : "";
+      const colour =
+        s.track === "me" ? "" : s.speaker ? ` tone${tones.get(s.speaker) ?? tone(s.speaker)}` : hint ? ` tone${tone(hint.name)}` : "";
       out.push(
-        html`<div class="turn ${s.track}"><div class="turn-head"><span class="av">${initials(who)}</span><b>${who}</b>${tag}<span class="at">${stamp(s.start)}</span></div>`,
+        html`<div class="turn ${s.track}"><div class="turn-head"><span class="av${colour}">${initials(who)}</span><b>${who}</b>${tag}<span class="at">${stamp(s.start)}</span></div>`,
       );
       stampedAt = s.start;
     } else if (s.start - stampedAt >= 30) {
