@@ -277,7 +277,15 @@ setting the keys need Pro; reading, deleting, a new code and removing a computer
 - "Delete at once" (kept on one computer, starting over) also deletes older revisions still waiting for their 24 h.
 - Nightly job: due objects, content of meetings deleted over 30 days ago, content 90 days after Pro expired.
 
-Before release: load-test D1 on its own database ([pro.md](pro.md#storage)), with one "what changed" query per computer every 5 minutes.
+- Every query of a request uses an index; a server test runs each endpoint and fails on one that reads a whole table.
+- "What changed" with no news is by far the most frequent request: 3 trips to the database, 8 rows read. Sending a part: 6 trips, 14 rows read.
+- Measured on a development machine (local D1, not Cloudflare), 1,000 accounts: 200 requests/s with a median of 5 ms, queueing from 400/s. 100 requests/s are about 27,000
+  computers with the app open, each asking every 5 minutes.
+
+Not measured yet: how long D1 on Cloudflare makes a request wait. `npm run load` in `gomnote-cloud` does it, with a Worker, database and bucket of its own.
+
+**In the app**, 500 meetings with a 225 KB `note.json` each, against a server on the same machine (so without the network's delay): the first computer sends all in 19 s, a new
+one receives all in 2.5 s, a pass with nothing new takes 0.03 s. The main process, which also writes the recording, was never held longer than 144 ms.
 
 ## App modules
 
@@ -340,11 +348,12 @@ Not the port your own app uses: a server with another database ends its session.
 3. Done: meetings: send, receive, merge, delete, restore, keep on one computer.
 4. Done: library: folders, terms, fixes, templates, contacts.
 5. Done: list of computers, turning off, deleting synced data, a new recovery code.
-6. Load test, two real computers for a week, then release.
+6. Load test: done on a development machine, on Cloudflare not yet. Then two real computers for a week (checklist in the README of `gomnote-cloud`), then release.
+
+For the release: the server deployed and `CLOUD_URL` set, `gomnote.app/pro` online (the lock's "Upgrade" opens it), a privacy policy page (Google asks for one), "Privacy" in both
+READMEs.
 
 Tests: merging as pure functions, every pair of edits; computers in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders
 (`test/app/sync-engine.test.ts`), also with random histories on three computers that turn sync off and on: `SYNC_RUNS=300 SYNC_FROM=1000` runs more and other ones than the 40 of `npm test`. Run some after every change of
 the engine or of merging. Speaker
 names and ticks unchanged after a round trip; a meeting kept on one computer never reaches the server; server tests that one workspace cannot reach another; the cases in [pro.md](pro.md#adding-a-pro-feature).
-
-To change in the same release: "Privacy" in both READMEs.
