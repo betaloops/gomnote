@@ -204,7 +204,8 @@ export type ProcessingPhase = "asr" | "speakers" | "lexicon" | "llm" | "note";
 export type AccountView =
   | { state: "signed-out"; error: string | null }
   | { state: "signing-in"; error: null }
-  | { state: "signed-in"; email: string; name: string; error: string | null };
+  /** `unsynced`: profile edits the server could not be given yet. */
+  | { state: "signed-in"; email: string; unsynced: boolean; error: string | null };
 
 export interface AppState {
   appName: string;

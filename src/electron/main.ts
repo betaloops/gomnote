@@ -78,6 +78,7 @@ import { ProcessingQueue } from "../app/queue.js";
 import { RecordingController } from "../app/recording.js";
 import { Store } from "../app/store.js";
 import { AccountService, MemorySlot } from "../app/account.js";
+import { ProfileService } from "../app/profile.js";
 import { KeyStore } from "../app/settings.js";
 import { UpdateService } from "../app/update.js";
 import { AppWindow, createCaptureWindow, PromptWindow, type Nav } from "./main/windows.js";
@@ -172,6 +173,9 @@ const ai = new AiSettingsService({
 state.llm = ai.llmInfo();
 state.asr = ai.asrView();
 
+/** Cài đặt → Hồ sơ; signed in, kept the same as the account's. */
+const profile = new ProfileService({ cfg, configFile: userConfig, store });
+
 /** The optional account; null while this build has no server. Dev runs keep their session in memory, never the user's. */
 const cloudUrl = env("CLOUD_URL") ?? CLOUD_URL;
 const account = cloudUrl ? createAccount(cloudOrigin(cloudUrl)) : null;
@@ -185,6 +189,7 @@ function createAccount(origin: string): AccountService {
       isolated && !env("HOME_DIR")
         ? new MemorySlot()
         : new KeyStore(path.join(appSupportDir(), "secrets.json"), safeStorage, "cloudSession"),
+    profile,
     listen: listenForCallback,
     openBrowser: (url) => shell.openExternal(url),
     onChange: (v, finished) => {
@@ -800,6 +805,7 @@ if (!app.requestSingleInstanceLock()) {
       prefs,
       update,
       account,
+      profile,
       windows: { app: () => appWindow.get(), capture: () => captureWin, prompt: () => promptWindow.get() },
       promptSized: (w, h) => promptWindow.fit(w, h),
       send,
@@ -841,7 +847,7 @@ if (!app.requestSingleInstanceLock()) {
     store.changed();
     log(`${APP.name} ready; recordings: ${root()}; notes: ${cfg.paths.outputDir}`);
     log(`llm: ${state.llm.kind} (${state.llm.label})`);
-    void account?.restore();
+    account?.start();
     // Dev runs (screenshots, selftest) never call out; <PREFIX>_UPDATE_URL checks there too, right away (test).
     if (env("UPDATE_URL")) await update.check();
     else if (cfg.update.check && !isolated) update.start();

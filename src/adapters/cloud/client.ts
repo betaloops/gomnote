@@ -1,8 +1,8 @@
 /** HTTP client of the project's server. Sends the app name and version, and what each call names; nothing else. */
 import { APP } from "../../core/app.js";
-import type { CloudClient, CloudSession } from "../../core/cloud.js";
+import type { CloudClient, CloudSession, CloudUser, Profile } from "../../core/cloud.js";
 import { HttpError } from "../../core/errors.js";
-import { cloudErrorSchema, cloudSessionSchema } from "../../core/schema/cloud.js";
+import { cloudErrorSchema, cloudSessionSchema, cloudUserSchema } from "../../core/schema/cloud.js";
 
 /** The server's origin, checked: https, or this computer (development). Tokens go there, so never plain http elsewhere. */
 export function cloudOrigin(raw: string): string {
@@ -35,10 +35,22 @@ export class HttpCloudClient implements CloudClient {
     await this.post("/v1/auth/signout", { refreshToken });
   }
 
-  private async post(path: string, body: Record<string, string>): Promise<unknown> {
+  async updateProfile(accessToken: string, p: Partial<Profile>): Promise<CloudUser> {
+    return cloudUserSchema.parse(await this.send("PATCH", "/v1/me", p, accessToken)).user;
+  }
+
+  private post(path: string, body: Record<string, string>): Promise<unknown> {
+    return this.send("POST", path, body);
+  }
+
+  private async send(method: string, path: string, body: object, accessToken?: string): Promise<unknown> {
     const res = await fetch(this.origin + path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "User-Agent": `${APP.name}/${this.o.version}` },
+      method,
+      headers: {
+        "Content-Type": "application/json",
+        "User-Agent": `${APP.name}/${this.o.version}`,
+        ...(accessToken && { Authorization: `Bearer ${accessToken}` }),
+      },
       body: JSON.stringify(body),
       redirect: "error",
       signal: AbortSignal.timeout(this.o.timeoutMs ?? 15_000),

@@ -1,16 +1,19 @@
 /**
  * The optional account on the project's server (docs/design/pro.md): sign in with Google through the browser, stay
- * signed in, sign out. The refresh token stays here and in secrets.json (encrypted): never in the log, the renderer or
- * the CLI. Nothing else in the app depends on being signed in.
+ * signed in, sign out, and keep the profile (Settings → Profile) the same as the account's. The refresh token stays
+ * here and in secrets.json (encrypted): never in the log, the renderer or the CLI. Nothing else in the app depends on
+ * being signed in.
  */
 import { createHash, randomBytes } from "node:crypto";
-import type { CloudClient, CloudSession, CloudUser } from "../core/cloud.js";
+import type { CloudClient, CloudSession, CloudUser, Profile } from "../core/cloud.js";
 import { HttpError } from "../core/errors.js";
 import { t } from "../core/i18n/index.js";
 import type { Loopback } from "../adapters/cloud/loopback.js";
 import type { AccountView } from "../electron/ipc/views.js";
 
 export const SIGN_IN_TIMEOUT_MS = 5 * 60_000;
+/** Signed in: how often the profile is compared with the account (changed on another computer, unsent edits). */
+export const SYNC_EVERY_MS = 3600_000;
 
 /** Where the session is kept: one encrypted string (KeyStore), or memory in dev runs. */
 export interface SecretSlot {
@@ -26,13 +29,18 @@ export class MemorySlot implements SecretSlot {
   };
 }
 
-/** `origin`: a session belongs to one server; its token is never sent to another (a development server). */
-type Saved = CloudSession & { origin: string };
+/**
+ * `origin`: a session belongs to one server; its token is never sent to another (a development server).
+ * `pending`: profile fields edited here that the server does not have yet.
+ */
+type Saved = Omit<CloudSession, "accessToken"> & { origin: string; pending?: Partial<Profile> };
 
 export interface AccountDeps {
   client: CloudClient;
   origin: string;
   slot: SecretSlot;
+  /** This computer's copy of the profile (profile.ts). `set` throws when the value is not acceptable. */
+  profile: { readonly value: Profile; set(p: Partial<Profile>): unknown };
   listen: (state: string, page: (ok: boolean) => string) => Promise<Loopback>;
   openBrowser: (url: string) => Promise<void>;
   /** The account to show changed. `finished`: a sign-in in the browser just ended, bring the app forward. */
@@ -50,13 +58,17 @@ export class AccountService {
   private cancel: (() => void) | null = null;
   /** Changes with every sign-in and sign-out: an answer to an older request is dropped. */
   private turn = 0;
+  /** The last try to sync the profile failed with edits still to send. */
+  private unsynced = false;
+  private syncing: Promise<void> = Promise.resolve();
+  private timer: NodeJS.Timeout | null = null;
 
   constructor(private readonly d: AccountDeps) {}
 
   get view(): AccountView {
     if (this.cancel) return { state: "signing-in", error: null };
     return this.user
-      ? { state: "signed-in", email: this.user.email, name: this.user.name, error: this.error }
+      ? { state: "signed-in", email: this.user.email, unsynced: this.unsynced, error: this.error }
       : { state: "signed-out", error: this.error };
   }
 
@@ -66,19 +78,74 @@ export class AccountService {
     if (!saved) return;
     this.user = saved.user;
     this.changed();
+    await this.sync();
+  }
+
+  /** restore(), then a sync every hour while the app runs. */
+  start(): void {
+    void this.restore();
+    this.timer ??= setInterval(() => void this.sync(), SYNC_EVERY_MS);
+    this.timer.unref?.();
+  }
+
+  /** The user changed these profile fields here: send them now, or at a later sync when the server cannot be reached. */
+  profileEdited(p: Partial<Profile>): void {
+    const saved = this.saved();
+    if (!saved || !this.user) return;
+    this.write({ ...saved, pending: { ...saved.pending, ...p } });
+    void this.sync();
+  }
+
+  /**
+   * Sends unsent edits, then takes the account's profile. Never throws. One at a time: each refresh replaces the
+   * refresh token, so two at once could leave the older one saved.
+   */
+  sync(): Promise<void> {
+    this.syncing = this.syncing.then(() => this.syncNow());
+    return this.syncing;
+  }
+
+  private async syncNow(): Promise<void> {
+    const saved = this.saved();
+    if (!saved || !this.user) return;
     const turn = this.turn;
     try {
       const s = await this.d.client.refresh(saved.refreshToken);
       if (turn !== this.turn) return;
-      this.save(s);
+      this.save(s, this.pending());
+      const sent = this.pending();
+      if (Object.keys(sent).length) {
+        const user = await this.d.client.updateProfile(s.accessToken, sent);
+        if (turn !== this.turn) return;
+        // Edited again meanwhile: that value is still to send.
+        const left = Object.entries(this.pending()).filter(([k, v]) => sent[k as keyof Profile] !== v);
+        this.save({ ...s, user }, Object.fromEntries(left));
+      }
+      this.takeProfile();
+      this.unsynced = false;
       this.changed();
     } catch (e) {
       if (turn !== this.turn) return;
-      this.d.log(`account: refresh failed: ${(e as Error).message}`);
-      if (!(e instanceof HttpError && e.status === 401)) return; // offline, server down: still signed in
-      this.forget();
-      this.error = t("Your session has ended. Sign in again.");
+      this.d.log(`account: sync failed: ${(e as Error).message}`);
+      if (e instanceof HttpError && e.status === 401) {
+        this.forget();
+        this.error = t("Your session has ended. Sign in again.");
+      } else {
+        // Offline, server down: still signed in.
+        this.unsynced = Object.keys(this.pending()).length > 0;
+      }
       this.changed();
+    }
+  }
+
+  /** The account's profile becomes this computer's, except for edits not sent yet. */
+  private takeProfile(): void {
+    if (!this.user) return;
+    const { name, about } = this.user;
+    try {
+      this.d.profile.set({ name, about, ...this.pending() });
+    } catch (e) {
+      this.d.log(`account: profile not taken: ${(e as Error).message}`);
     }
   }
 
@@ -121,7 +188,11 @@ export class AccountService {
           await this.d.client.signOut(s.refreshToken).catch(() => {});
           return;
         }
-        this.save(s);
+        // The account's profile wins; what it does not have yet comes from this computer.
+        const own = Object.entries(this.d.profile.value).filter(([k, v]) => v && !s.user[k as keyof Profile]);
+        this.save(s, Object.fromEntries(own));
+        this.takeProfile();
+        if (own.length) void this.sync();
         this.d.log("account: signed in");
       }
     } catch (e) {
@@ -170,14 +241,23 @@ export class AccountService {
     }
   }
 
-  private save(s: CloudSession): void {
-    const saved: Saved = { origin: this.d.origin, refreshToken: s.refreshToken, user: s.user };
-    this.d.slot.set(JSON.stringify(saved));
+  private pending(): Partial<Profile> {
+    return this.saved()?.pending ?? {};
+  }
+
+  private save(s: CloudSession, pending: Partial<Profile>): void {
     this.user = s.user;
+    this.write({ origin: this.d.origin, refreshToken: s.refreshToken, user: s.user, pending });
+  }
+
+  private write({ pending, ...s }: Saved): void {
+    const saved: Saved = pending && Object.keys(pending).length ? { ...s, pending } : s;
+    this.d.slot.set(JSON.stringify(saved));
   }
 
   private forget(): void {
     this.user = null;
+    this.unsynced = false;
     this.d.slot.set(null);
   }
 

@@ -3,7 +3,7 @@ import { $, B, S, applyTheme, pref } from "./state.js";
 import type { Route, SetPane, Tab, Theme } from "./state.js";
 import { html, setHtml, type HtmlValue } from "./html.js";
 import { ICON, folderOf, folderTemplate, folders, selFolder, statusOf, templateName, templateOf, templates, toast, tr } from "./ui.js";
-import { renderMain, renderSidebar } from "./shell.js";
+import { dropDraft, renderMain, renderSidebar } from "./shell.js";
 import { startNew } from "./home.js";
 import { cmpTargets, flushNotes, loadCompare, notesTyped, requestStop, stepDiff, stopPlaying, toggleSample } from "./meeting.js";
 import {
@@ -605,8 +605,8 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       S.todoWho = el.dataset.who ?? "";
       return renderMain();
     case "saveProfile": {
-      const v = $<HTMLInputElement>("#profileName")?.value ?? "";
-      const r = await B.setProfileName(v);
+      const r = await B.setProfileName($<HTMLInputElement>("#profileName")?.value ?? "");
+      if (r.ok) dropDraft("#profileName", r.name);
       if (S.st) S.st.profileName = r.name;
       S.profileStatus = r.ok
         ? {
@@ -617,8 +617,8 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return renderMain();
     }
     case "saveAbout": {
-      const v = $<HTMLTextAreaElement>("#profileAbout")?.value ?? "";
-      const r = await B.setProfileAbout(v);
+      const r = await B.setProfileAbout($<HTMLTextAreaElement>("#profileAbout")?.value ?? "");
+      if (r.ok) dropDraft("#profileAbout", r.about);
       if (S.st) S.st.profileAbout = r.about;
       S.aboutStatus = r.ok
         ? {

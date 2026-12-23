@@ -19,7 +19,10 @@ import {
   writeProvider,
   type Cipher,
 } from "../../src/app/settings.js";
+import { ProfileService } from "../../src/app/profile.js";
+import { Store } from "../../src/app/store.js";
 import { loadConfig } from "../../src/core/config.js";
+import type { AppState } from "../../src/electron/ipc/views.js";
 
 let tmp: string;
 beforeEach(() => (tmp = fs.mkdtempSync(path.join(os.tmpdir(), "hn-settings-"))));
@@ -177,5 +180,20 @@ describe("normalizeProfileAbout", () => {
     expect(normalizeProfileAbout("  Team  kế toán\r\n\r\n\r\nthuế  ")).toBe("Team kế toán\nthuế");
     expect(normalizeProfileAbout(undefined)).toBe("");
     expect(() => normalizeProfileAbout("x".repeat(601))).toThrow();
+  });
+});
+
+describe("ProfileService", () => {
+  it("saves to config.json, the config and the state; too long saves nothing", () => {
+    const f = path.join(tmp, "config.json");
+    const cfg = { profile: { name: "", about: "" } };
+    const store = new Store({ profileName: "", profileAbout: "" } as AppState);
+    const p = new ProfileService({ cfg, configFile: f, store });
+    expect(p.set({ name: "  Minh  Anh ", about: "a\r\n\r\nb" })).toEqual({ name: "Minh Anh", about: "a\nb" });
+    expect(loadConfig(f).profile).toEqual({ name: "Minh Anh", about: "a\nb" });
+    expect(p.value).toEqual(cfg.profile);
+    expect(store.state).toMatchObject({ profileName: "Minh Anh", profileAbout: "a\nb" });
+    expect(() => p.set({ name: "X", about: "x".repeat(601) })).toThrow();
+    expect(p.value.name).toBe("Minh Anh");
   });
 });

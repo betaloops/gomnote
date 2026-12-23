@@ -833,5 +833,10 @@
   "Not signed in": "Chưa đăng nhập",
   "The first sign-in creates your account": "Lần đăng nhập đầu tiên sẽ tạo tài khoản",
   "Continue with Google": "Tiếp tục với Google",
-  "An account is optional: recording, transcripts and summaries work without one. Signing in sends no meeting to the server; it stores only your name, email address and Google account ID.": "Không bắt buộc có tài khoản: ghi âm, transcript và tóm tắt vẫn dùng bình thường. Đăng nhập không gửi cuộc họp nào lên server; server chỉ lưu tên, email và mã tài khoản Google của bạn."
+  "Changes to your profile are not synced yet. {app} will try again.": "Thay đổi trong hồ sơ chưa đồng bộ được. {app} sẽ tự thử lại.",
+  "Your profile is synced with this account": "Hồ sơ được đồng bộ với tài khoản này",
+  "The server stores only your email address, Google account ID and the profile below, never a meeting. Signing out keeps the profile on this computer.": "Server chỉ lưu email, mã tài khoản Google và hồ sơ bên dưới, không lưu cuộc họp nào. Đăng xuất thì hồ sơ vẫn còn trên máy này.",
+  "An account is optional: recording, transcripts and summaries work without one. The server stores only your email address, Google account ID and the profile below, never a meeting. If the account already has a profile, it replaces the one below.": "Không bắt buộc có tài khoản: ghi âm, transcript và tóm tắt vẫn dùng bình thường. Server chỉ lưu email, mã tài khoản Google và hồ sơ bên dưới, không lưu cuộc họp nào. Nếu tài khoản đã có hồ sơ thì hồ sơ đó thay cho hồ sơ bên dưới.",
+  "Shown instead of “Me” in action items, and offered as a choice when filtering items by person. Leave empty to show “Me”.": "Hiện thay cho “Tôi” trong danh sách việc cần làm, và là một lựa chọn khi lọc việc theo người. Để trống thì app ghi “Tôi”.",
+  "Given to the AI with every meeting, so the summary and the proofreading use the words and the point of view of your field. Stored in your account, and sent to the AI provider you chose (not with the local model). Leave empty for no context.": "Gửi kèm cho AI ở mọi cuộc họp, để bản tóm tắt và bước hiệu đính dùng đúng từ ngữ và góc nhìn của lĩnh vực bạn làm. Được lưu trong tài khoản của bạn, và gửi tới nhà cung cấp AI bạn đã chọn (dùng model local thì không gửi). Để trống nếu không cần."
 }
