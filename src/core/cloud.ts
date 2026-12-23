@@ -39,6 +39,51 @@ export interface SyncOverview {
   devices: { id: string; name: string; lastSeen: string; current: boolean }[];
 }
 
+export interface SyncItem {
+  id: string;
+  seq: number;
+  deletedAt: string | null;
+  /** Deleted, and its content is gone from the server. */
+  purged: boolean;
+  /** Computer it is kept on ("Keep only on this computer"). */
+  keptBy: string | null;
+}
+
+/** What changed after a `seq`. `parts` name the newest revision only; the contents are fetched apart. */
+export interface SyncChanges {
+  epoch: string;
+  /** Older apps must not write; "" = any may. */
+  minApp: string;
+  items: SyncItem[];
+  parts: { item: string; part: string; revision: number; seq: number; keyVersion: number; size: number; device: string }[];
+  next: number;
+  more: boolean;
+}
+
+/** Contents asked for, by their place in the request. */
+export interface FetchedParts {
+  parts: { i: number; keyVersion: number; content: Uint8Array }[];
+  /** They have another revision by now. */
+  changed: number[];
+  /** Lost on the server. */
+  missing: number[];
+  /** Did not fit: ask again. */
+  later: number[];
+}
+
+export interface PartWrite {
+  item: string;
+  part: string;
+  /** Revision it replaces; 0 = none. */
+  base: number;
+  epoch: string;
+  keyVersion: number;
+  /** The same id again gives the same answer: for when the answer was lost. */
+  writeId: string;
+}
+
+export type ItemOp = "delete" | "restore" | "keep" | "release";
+
 export interface CloudClient {
   /** Page to open in the browser; it ends at `redirectUri` with `state` and a one-time code, or an error. */
   signInUrl(o: { redirectUri: string; challenge: string; state: string }): string;
@@ -54,4 +99,11 @@ export interface CloudClient {
   saveDevice(accessToken: string, d: { id: string; name: string }): Promise<void>;
   /** Deletes all synced content and the keys from the server, if `epoch` is still the current one. */
   wipeSync(accessToken: string, epoch: string): Promise<void>;
+  syncChanges(accessToken: string, after: number): Promise<SyncChanges>;
+  /** 40 at most. */
+  fetchParts(accessToken: string, parts: { item: string; part: string; revision: number }[]): Promise<FetchedParts>;
+  /** HttpError `conflict`: there is a newer revision. */
+  putPart(accessToken: string, w: PartWrite, content: Uint8Array): Promise<{ revision: number; seq: number }>;
+  /** `seen`: the latest `seq` of the meeting known here; `conflict` when it was changed since. null = the server never had it. */
+  changeItem(accessToken: string, o: { item: string; op: ItemOp; epoch: string; seen: number }): Promise<SyncItem | null>;
 }

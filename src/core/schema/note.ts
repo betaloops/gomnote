@@ -13,11 +13,11 @@ export const NOTE_VERSION = 1;
 /** Steps from older note.json versions (none yet: version 1 is the only one ever written). */
 const NOTE_MIGRATIONS: Migration[] = [];
 
-const track = z.enum(["me", "them", "mixed"]);
+export const track = z.enum(["me", "them", "mixed"]);
 
-const layers = z.looseObject({ prompt: z.boolean(), lexicon: z.boolean(), refine: z.boolean(), summary: z.boolean() });
+export const layers = z.looseObject({ prompt: z.boolean(), lexicon: z.boolean(), refine: z.boolean(), summary: z.boolean() });
 
-const segment = z.looseObject({
+export const segment = z.looseObject({
   id: z.string(),
   track,
   start: z.number(),

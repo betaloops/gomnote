@@ -2,7 +2,7 @@
 import { $, S } from "./state.js";
 import { EMPTY, html, replaceHtml, setHtml, type Html } from "./html.js";
 import { ICON, clock, toast, tr } from "./ui.js";
-import { stopPlaying } from "./meeting.js";
+import { recordingAway, stopPlaying } from "./meeting.js";
 
 // ───────────────────────── recording playback (transcript player) ─────────────────────────
 //
@@ -127,6 +127,10 @@ function playerFrame(): void {
 
 /** The bar at the bottom of the transcript card. */
 export function playerBar(d: MeetingDetail): Html {
+  const away = recordingAway(d);
+  if (away)
+    return html`<div class="tx-player off" id="txPlayer"><button class="pl-btn" disabled aria-label="${tr("Play")}">${ICON.play}</button>
+      <span class="pl-note">${tr("The recording is on {computer}.", { computer: away })}</span></div>`;
   if (!d.audio.length) return EMPTY;
   if (S.st?.recording) {
     return html`<div class="tx-player off" id="txPlayer"><button class="pl-btn" disabled aria-label="${tr("Play")}">${ICON.play}</button>

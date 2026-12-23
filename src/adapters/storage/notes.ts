@@ -18,6 +18,12 @@ import { readNoteJsonFile } from "../../core/schema/note.js";
 import { DataFileError } from "../../core/errors.js";
 import { renderNoteFromJson } from "../../domain/output/markdown.js";
 
+/** Never half a file: written beside it, then moved over it. */
+function replace(file: string, text: string): void {
+  fs.writeFileSync(`${file}.tmp`, text);
+  fs.renameSync(`${file}.tmp`, file);
+}
+
 export class NoteRepo {
   /**
    * `dir`: the notes folder (config paths.outputDir), where new notes go. Reading and editing a note need
@@ -45,6 +51,17 @@ export class NoteRepo {
     return v?.clips === undefined ? null : path.join(this.clipDir(md), v.clips);
   }
 
+  /** Voice samples of a version that was replaced. "" = samples of an older note, loose in the folder. */
+  removeClips(md: string, v: SummaryVersion): void {
+    const dir = this.versionClipDir(md, v);
+    if (!dir) return;
+    if (v.clips) {
+      fs.rmSync(dir, { recursive: true, force: true });
+      return;
+    }
+    for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if (f.endsWith(".wav")) fs.rmSync(path.join(dir, f), { force: true });
+  }
+
   /** The note's JSON twin, checked (core/schema/note.ts). Missing or invalid → throws (DataFileError names the field). */
   read(md: string): NoteJson {
     return readNoteJsonFile(this.jsonPath(md));
@@ -62,13 +79,13 @@ export class NoteRepo {
   }
 
   writeJson(md: string, j: NoteJson): void {
-    fs.writeFileSync(this.jsonPath(md), JSON.stringify(j, null, 2));
+    replace(this.jsonPath(md), JSON.stringify(j, null, 2));
   }
 
   /** After an edit of note.json (speaker named, item ticked, version chosen): both files, the .md only when renderable. */
   save(md: string, j: NoteJson, myNotes: string): void {
     this.writeJson(md, j);
-    if (j.sources) fs.writeFileSync(md, renderNoteFromJson(j, myNotes));
+    if (j.sources) replace(md, renderNoteFromJson(j, myNotes));
   }
 
   /**
@@ -80,8 +97,7 @@ export class NoteRepo {
     if (!fs.existsSync(jsonPath)) return false;
     const j = readNoteJsonFile(jsonPath);
     if (!j.sources) return false;
-    fs.writeFileSync(`${md}.tmp`, renderNoteFromJson(j, myNotes));
-    fs.renameSync(`${md}.tmp`, md);
+    replace(md, renderNoteFromJson(j, myNotes));
     return true;
   }
 

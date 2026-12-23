@@ -16,6 +16,7 @@ import {
   templateOf,
   toast,
   tr,
+  syncMark,
 } from "./ui.js";
 import { asrWhere, renderMain } from "./shell.js";
 import { notesBox, templateSuggestBar, titleInput } from "./meeting.js";
@@ -55,7 +56,7 @@ export function patchLive(d: MeetingDetail): boolean {
 
 function liveTop(d: MeetingDetail): Html {
   const r = S.st!.recording!;
-  const date = html`<div class="meta"><span>${`${dayLabel(d.createdAt)} · ${hhmm(d.createdAt)}`}</span><span class="dot" aria-hidden="true">·</span><button class="meta-pick" data-action="templateMenu" title="${tr("Summary template")}" aria-haspopup="menu">${tr("Template: {name}", { name: templateName(templateOf(d)) })}${ICON.caret}</button></div>`;
+  const date = html`<div class="meta"><span>${`${dayLabel(d.createdAt)} · ${hhmm(d.createdAt)}`}</span><span class="dot" aria-hidden="true">·</span><button class="meta-pick" data-action="templateMenu" title="${tr("Summary template")}" aria-haspopup="menu">${tr("Template: {name}", { name: templateName(templateOf(d)) })}${ICON.caret}</button>${d.localOnly ? html`<span class="dot" aria-hidden="true">·</span>${syncMark(d, true)}` : ""}</div>`;
   return html`${titleInput(d)}${date}${templateSuggestBar(d)}${r.warnings.map((w) => banner(WARN_TEXT[w]))}${liveBanner(r.live)}${setupCard(d)}${contextCard(r)}${termsCard(r.termHints ?? [], r.termsAdded ?? [])}`;
 }
 

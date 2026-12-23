@@ -80,6 +80,9 @@ export const SessionSchema = z.looseObject({
     // Display only: a bad `run` must not hide the meeting.
     .catch(undefined),
   source: z.string().optional(),
+  recordedOn: z.looseObject({ id: z.string(), name: z.string() }).optional().catch(undefined),
+  // Not `.catch`: a value that cannot be read must not turn into "may be sent".
+  localOnly: z.boolean().optional(),
 });
 
 // Compile-time: what the schema accepts is a SessionMeta (a required field added to SessionMeta and not

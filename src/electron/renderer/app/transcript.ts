@@ -4,7 +4,7 @@ import { html, setHtml, type Html, type HtmlValue } from "./html.js";
 import { findAll } from "./search.js";
 import { ICON, TONES, initials, stamp, statusOf, tone, tr } from "./ui.js";
 import { asrModelText } from "./shell.js";
-import { cmpBar, cmpTargets, versionLabel } from "./meeting.js";
+import { cmpBar, cmpTargets, recordingAway, versionLabel } from "./meeting.js";
 import { ensurePlayer, playerBar } from "./player.js";
 
 // ───────────────────────── transcript card ─────────────────────────
@@ -35,7 +35,7 @@ export function txCard(d: MeetingDetail): Html {
             : tr("No transcript yet.")
       }</div>`;
   const foot = [
-    d.asrModel ? asrModelText(d.asrModel) : tr("Recording stored on this Mac"),
+    d.asrModel ? asrModelText(d.asrModel) : recordingAway(d) ? "" : tr("Recording stored on this Mac"),
     d.llmModel ? tr("summary: {model}", { model: d.llmModel }) : "",
   ]
     .filter(Boolean)

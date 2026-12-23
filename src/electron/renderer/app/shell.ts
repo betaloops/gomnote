@@ -3,7 +3,7 @@ import { $, S } from "./state.js";
 import { html, setHtml, type Html } from "./html.js";
 import { ICON, clock, downloadTitle, etaText, folderOf, folders, selFolder, statusOf, tr } from "./ui.js";
 import { rowSub, viewHome } from "./home.js";
-import { keepNotes, patchSteps, stageNote, topMeeting, viewMeeting } from "./meeting.js";
+import { keepNotes, notesIncoming, patchSteps, stageNote, tellNotesFocus, topMeeting, viewMeeting } from "./meeting.js";
 import { patchPlayer } from "./player.js";
 import { drawWave, patchLive } from "./live.js";
 import { modelsKey } from "./ai-models.js";
@@ -133,13 +133,20 @@ function viewKey(): string {
     return `settings:${S.setPane}:${JSON.stringify(S.st?.account ?? null)}:${JSON.stringify(S.st?.features ?? null)}:${JSON.stringify(S.st?.sync ?? null)}:${S.theme}:${JSON.stringify(S.profileStatus)}:${S.st?.profileName ?? ""}:${JSON.stringify(S.aboutStatus)}:${S.st?.profileAbout ?? ""}:${JSON.stringify(S.settings)}:${JSON.stringify(S.keyStatus)}:${S.customModel}:${JSON.stringify(S.modelStatus)}:${JSON.stringify(S.st?.meetingDetect ?? null)}:${S.webAsking}:${modelsKey()}:${S.setPane === "terms" ? termsKey() : ""}:${S.setPane === "templates" ? tplKey() : ""}:${S.st?.termsPending ?? 0}`;
   if (S.route.view === "home")
     return `home:${S.st?.update?.version ?? ""}:${S.folderSel}:${JSON.stringify(folders())}:${S.query}:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.recording?.paused ?? ""}:${S.st?.processing?.id ?? ""}:${S.st?.queue.join() ?? ""}:${S.meetings
-      .map((m) => `${m.id}/${m.status}/${m.title}/${m.hasNote}/${m.todos?.done ?? ""}/${m.todos?.total ?? ""}/${m.folder}`)
+      .map(
+        (m) =>
+          `${m.id}/${m.status}/${m.title}/${m.hasNote}/${m.todos?.done ?? ""}/${m.todos?.total ?? ""}/${m.folder}/${m.sync}/${m.localOnly}`,
+      )
       .join("|")}`;
   const s = S.detail ? statusOf(S.detail) : "loading";
   return `m:${S.route.id}:${s}:${S.tab}:${S.todoWho}:${S.detail?.folder}:${S.detail?.template}:${JSON.stringify(S.detail?.templateSuggest ?? null)}:${JSON.stringify(S.st?.templates ?? [])}:${JSON.stringify(folders())}:${S.st?.profileName ?? ""}:${S.detail?.title}:${S.detail?.summary?.length ?? 0}/${S.detail?.summary?.match(/\[[xX]\]/g)?.length ?? 0}:${S.detail?.segments.length ?? 0}:${JSON.stringify(S.detail?.speakers ?? [])}:${
     S.st?.recording?.paused ?? ""
-  }:${S.st?.recording?.warnings.join(",") ?? ""}:${S.st?.busy ?? ""}:${S.detail?.status}:${liveKey()}:${S.playing?.key ?? ""}:${S.runOpen === S.route.id}:${S.detail?.run?.endedAt ?? ""}:${JSON.stringify(S.detail?.context ?? null)}`;
+  }:${S.st?.recording?.warnings.join(",") ?? ""}:${S.st?.busy ?? ""}:${S.detail?.status}:${liveKey()}:${S.playing?.key ?? ""}:${S.runOpen === S.route.id}:${S.detail?.run?.endedAt ?? ""}:${JSON.stringify(S.detail?.context ?? null)}:${S.detail ? syncKey(S.detail) : ""}`;
 }
+
+/** What sync changes on a meeting's page: its mark and menu, notes typed elsewhere, versions, where the recording is. */
+const syncKey = (d: MeetingDetail) =>
+  `${d.sync}/${d.localOnly}/${d.canKeep}/${d.recordedOn}/${d.audio.length}/${d.summaries.length}/${d.activeSummary}/${S.st?.sync?.state}/${S.st?.features?.sync}/${notesIncoming(d) ? d.myNotes.length : ""}`;
 
 /** "trên máy" for a local engine, "<name> (đám mây)" for a cloud one. Never hard-code either. */
 export function asrWhere(a: AsrView | undefined): string {
@@ -253,6 +260,7 @@ export function dropDraft(id: string, saved: string): void {
 
 /** In-place updates that must not rebuild the DOM (timer, stage text, waveform). */
 function patchMain(): void {
+  tellNotesFocus(); // the box may have gone with the last render
   tick();
   patchSteps();
   const note = $("#stageNote");

@@ -8,6 +8,7 @@ import path from "node:path";
 import {
   activeSummaryIndex,
   parseNoteMarkdown,
+  replaceSpeakerName,
   selectSummaryVersion,
   speakerName,
   summaryVersions,
@@ -18,6 +19,8 @@ import {
 import { NoteRepo } from "../adapters/storage/notes.js";
 import type { NoteJson, ProcessingRun, SessionMeta, SessionStatus } from "../core/data.js";
 import type { WarnCode } from "../core/recorder.js";
+import type { SyncMark } from "../electron/ipc/views.js";
+import { mergeText } from "../domain/sync/merge.js";
 import { transcriptDiff, type TranscriptDiff } from "../domain/output/diff.js";
 import { listTodos, setTodo } from "../domain/output/todos.js";
 import { enroll, normalizeName } from "../domain/speaker/voices.js";
@@ -58,7 +61,20 @@ export interface MeetingItem {
   error?: string;
   /** Action items of the summary (null without summary or without items). */
   todos: { done: number; total: number } | null;
+  /** Name of the computer that has the recording; null = this one (or none has it). */
+  recordedOn: string | null;
+  localOnly: boolean;
+  /** What sync has to say about this meeting; null = nothing. */
+  sync: SyncMark | null;
 }
+
+/** What sync knows about meetings (sync-engine.ts, sync.ts). */
+export interface SyncLook {
+  mark: (m: { dir: string; meta: SessionMeta }) => SyncMark | null;
+  /** Is that computer still in the account's list? null = not known. */
+  hasDevice: (id: string) => boolean | null;
+}
+const NO_SYNC: SyncLook = { mark: () => null, hasDevice: () => null };
 
 export interface MeetingDetail extends MeetingItem {
   notePath: string | null;
@@ -89,6 +105,8 @@ export interface MeetingDetail extends MeetingItem {
   activeSummary: number;
   /** Recorded tracks that can be played back (me + them, or one mixed track for an imported file); [] = none. */
   audio: PlayTrack[];
+  /** "Keep only on this computer" can be chosen here: the recording is here, or its computer is no longer in the list. */
+  canKeep: boolean;
   /** The user's own notes ("Ghi chú của tôi", `notes.md` in the session folder); "" = none. */
   myNotes: string;
   /** Steps of the last time the notes were made (session.json `run`); null = none kept. */
@@ -164,7 +182,12 @@ function noteTodos(note: string | undefined): MeetingItem["todos"] {
   return todos;
 }
 
-function item(meta: SessionMeta, note: { title?: string; summary?: string | null } | null): MeetingItem {
+function item(
+  m: { dir: string; meta: SessionMeta },
+  note: { title?: string; summary?: string | null } | null,
+  sync: SyncLook,
+): MeetingItem {
+  const { meta } = m;
   return {
     id: meta.id,
     title: meta.title || meta.autoTitle || note?.title || defaultTitle(meta.createdAt),
@@ -179,10 +202,12 @@ function item(meta: SessionMeta, note: { title?: string; summary?: string | null
     hasNote: !!meta.note && fs.existsSync(meta.note),
     error: meta.error,
     todos: note ? todoCount(note.summary) : noteTodos(meta.note),
+    recordedOn: meta.recordedOn?.name ?? null,
+    localOnly: !!meta.localOnly,
+    sync: sync.mark(m),
   };
 }
 
-/** Newest first. Self-test sessions are not meetings. */
 /**
  * A note whose recorded path is gone but whose file is in the current notes folder: the notes folder was moved or
  * renamed (paths.outputDir). Points session.json.note at it again; returns how many.
@@ -200,14 +225,15 @@ export function relinkNotes(root: string, outputDir: string): number {
   return n;
 }
 
-export function listMeetings(root: string): MeetingItem[] {
+/** Newest first. Self-test sessions are not meetings. */
+export function listMeetings(root: string, sync = NO_SYNC): MeetingItem[] {
   return new SessionRepo(root)
     .list()
     .filter((s) => s.meta.title !== "selftest")
-    .map((s) => item(s.meta, null));
+    .map((s) => item(s, null, sync));
 }
 
-export function getMeeting(root: string, id: string): MeetingDetail | null {
+export function getMeeting(root: string, id: string, sync = NO_SYNC): MeetingDetail | null {
   const dir = meetingDir(root, id);
   if (!hasSession(dir)) return null;
   const meta = readSession(dir);
@@ -223,7 +249,7 @@ export function getMeeting(root: string, id: string): MeetingDetail | null {
   }
   const clips = meta.note ? shownClipDir(meta.note, json) : null;
   return {
-    ...item(meta, note),
+    ...item({ dir, meta }, note, sync),
     notePath: meta.note && fs.existsSync(meta.note) ? meta.note : null,
     summary: note.summary,
     segments: note.segments,
@@ -242,6 +268,7 @@ export function getMeeting(root: string, id: string): MeetingDetail | null {
     llmModel: note.llmModel ?? null,
     ...versionInfo(json, note.summary),
     audio: playTracks(dir, meta),
+    canKeep: !!meta.uid && (!meta.recordedOn || sync.hasDevice(meta.recordedOn.id) === false),
     myNotes: readUserNotes(dir),
     run: meta.run ?? null,
     context: contextOf(meta),
@@ -265,16 +292,22 @@ export function saveMeetingRun(root: string, id: string, run: ProcessingRun): vo
 /** Cap on what the app saves (a typed note, not a document store). The summary gets at most USER_NOTES_MAX of it. */
 const MY_NOTES_MAX = 200_000;
 
-/** Save the user's notes (atomic: temp file + rename). Empty = remove the file. */
-export function writeMyNotes(root: string, id: string, text: string): void {
+/**
+ * Save the user's notes (atomic: temp file + rename). Empty = remove the file. `was`: the text the edit started from; if the
+ * file has another one by now (it came from another computer), both edits are kept. Returns what was saved.
+ */
+export function writeMyNotes(root: string, id: string, text: string, was?: { text: string; label: string }): string {
   const dir = meetingDir(root, id);
   if (!hasSession(dir)) throw new Error(`no meeting ${id}`);
-  const t = text.slice(0, MY_NOTES_MAX);
+  const now = was ? readUserNotes(dir) : "";
+  const moved = was && now !== was.text.slice(0, MY_NOTES_MAX) && (now || was.text.trim());
+  const t = (moved ? mergeText(was.text, text, now, was.label) : text).slice(0, MY_NOTES_MAX);
   writeUserNotes(dir, t);
   // The .md carries the notes too ("## Ghi chú của tôi"). While the note is being made, the CLI renders it
   // again at the end if the notes changed meanwhile.
   const meta = readSession(dir);
   if (meta.note && fs.existsSync(meta.note)) notes.rewriteMarkdown(meta.note, t);
+  return t;
 }
 
 /** Tracks with audio on disk (cheap: no join here, playbackFile does that on first play). */
@@ -383,24 +416,17 @@ export interface VoiceClip {
  * newest first until one fits, so only on a click.
  */
 export function voiceClip(root: string, voiceId: string): VoiceClip | null {
-  for (const { meta } of new SessionRepo(root).list()) {
+  for (const m of new SessionRepo(root).list()) {
+    const { meta } = m;
     const note = readNoteJson(meta.note);
     if (!meta.note || !note) continue;
     const hits = (note.speakers ?? []).filter((sp) => sp.voiceId === voiceId).sort((a, b) => b.sec - a.sec);
     for (const sp of hits) {
       const file = speakerClipFile(root, meta.id, sp.id);
-      if (file) return { file, title: item(meta, note).title, createdAt: meta.createdAt };
+      if (file) return { file, title: item(m, note, NO_SYNC).title, createdAt: meta.createdAt };
     }
   }
   return null;
-}
-
-const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Replace a speaker's old name in summary text, whole words only ("Người mới 1" ≠ "Người mới 12"). */
-export function replaceSpeakerName(text: string, from: string, to: string): string {
-  if (!from || from === to) return text;
-  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(from)}(?![\\p{L}\\p{N}])`, "gu"), to);
 }
 
 /**
@@ -418,17 +444,19 @@ export function nameSpeaker(root: string, id: string, speakerId: string, rawName
   const note = notes.read(meta.note);
   const sp = note.speakers?.find((x) => x.id === speakerId);
   if (!sp) throw new Error(t("Speaker not found."));
-  const store = voices.loadForWrite();
-  const voice = enroll(store, name, sp.centroid, sp.sec);
-  voices.save(store);
   const before = speakerName(sp);
-  sp.name = voice.name;
-  sp.voiceId = voice.id;
+  if (sp.centroid.length) {
+    const store = voices.loadForWrite();
+    const voice = enroll(store, name, sp.centroid, sp.sec);
+    voices.save(store);
+    sp.name = voice.name;
+    sp.voiceId = voice.id;
+  } else sp.name = name; // synced without its voice (docs/design/sync.md): nothing to recognise later
   // Only the version shown: other versions are other runs, whose "Người mới N" may be someone else.
   // They recognise the voice when run again.
   updateShown(note, {
     speakers: note.speakers,
-    ...(note.summary ? { summary: replaceSpeakerName(note.summary, before, voice.name) } : {}),
+    ...(note.summary ? { summary: replaceSpeakerName(note.summary, before, sp.name) } : {}),
   });
   notes.save(meta.note, note, readUserNotes(dir));
 }

@@ -80,6 +80,8 @@ import { RecordingController } from "../app/recording.js";
 import { Store } from "../app/store.js";
 import { AccountService, MemorySlot } from "../app/account.js";
 import { SyncService } from "../app/sync.js";
+import { SyncEngine } from "../app/sync-engine.js";
+import type { SyncView } from "./ipc/views.js";
 import { ProfileService } from "../app/profile.js";
 import { KeyStore } from "../app/settings.js";
 import { UpdateService } from "../app/update.js";
@@ -182,12 +184,15 @@ const profile = new ProfileService({ cfg, configFile: userConfig, store });
 
 /** The optional account; null while this build has no server. Dev runs keep their session in memory, never the user's. */
 const cloudUrl = env("CLOUD_URL") ?? CLOUD_URL;
+const computerName = os.hostname().replace(/\.local$/, "");
+/** Meeting whose "My notes" has the cursor (the window says so). */
+let notesFocus: string | null = null;
 const cloud = cloudUrl ? createCloud(cloudOrigin(cloudUrl)) : null;
 state.account = cloud?.account.view ?? null;
 state.features = cloud?.account.features ?? null;
-state.sync = cloud?.sync.view ?? null;
+state.sync = cloud?.view() ?? null;
 
-function createCloud(origin: string): { account: AccountService; sync: SyncService } {
+function createCloud(origin: string): { account: AccountService; sync: SyncService; engine: SyncEngine; view: () => SyncView } {
   const client = new HttpCloudClient(origin, { version: app.getVersion() });
   const slot = (field: string) =>
     isolated && !env("HOME_DIR") ? new MemorySlot() : new KeyStore(path.join(appSupportDir(), "secrets.json"), safeStorage, field);
@@ -211,16 +216,60 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
     client,
     origin,
     slot: slot("syncKeys"),
-    computerName: os.hostname().replace(/\.local$/, ""),
+    computerName,
     folders: () => [cfg.paths.outputDir, cfg.paths.recordingsDir],
     asked: { read: () => prefs.read().syncAsked, write: (syncAsked) => prefs.write({ syncAsked }) },
-    onChange: (v) => {
-      state.sync = v;
-      store.changed();
+    onChange: () => {
+      engine.start();
+      showStatus.now();
     },
     log,
   });
-  return { account, sync };
+  const engine: SyncEngine = new SyncEngine({
+    account,
+    client,
+    keys: () => sync.keys,
+    recheck: () => sync.check(),
+    // Isolated like the folders below.
+    get home() {
+      return path.join(isolated && !env("HOME_DIR") ? app.getPath("userData") : appSupportDir(), "sync");
+    },
+    root,
+    notesDir: () => cfg.paths.outputDir,
+    computerName,
+    appVersion: app.getVersion(),
+    busy: (id) => state.recording?.id === id || state.processing?.id === id || state.queue.includes(id),
+    editing: () => (appWindow.get() ? notesFocus : null),
+    trash: (file) => shell.trashItem(file),
+    changed: throttle(1000, () => showMeetings()),
+    onStatus: () => showStatus(),
+    notice: (text) => send("toast", text),
+    log,
+  });
+  const view = (): SyncView => ({ ...sync.view, status: engine.status });
+  const showStatus = throttle(300, () => {
+    state.sync = view();
+    store.changed();
+  });
+  return { account, sync, engine, view };
+}
+
+/** At most once per `ms`, the last call included; `now` = without waiting. */
+function throttle(ms: number, run: () => void): { (): void; now: () => void } {
+  let timer: NodeJS.Timeout | null = null;
+  let last = 0;
+  const now = () => {
+    if (timer) clearTimeout(timer);
+    timer = null;
+    last = Date.now();
+    run();
+  };
+  return Object.assign(
+    () => {
+      timer ??= setTimeout(now, Math.max(0, last + ms - Date.now()));
+    },
+    { now },
+  );
 }
 
 const windowOptions = { dir: here, prefs, isolated, quitting: () => quitting, log };
@@ -229,11 +278,17 @@ const send = appWindow.send;
 const showWindow = (nav?: Nav) => appWindow.show(nav);
 let termsRef: TermService | null = null;
 let termsTimer: NodeJS.Timeout | null = null;
-const meetingsChanged = () => {
+/** Meetings changed on disk: the window reloads them. */
+const showMeetings = () => {
   send("meetings");
   // A run may have suggested terms: recount the review queue (it reads every session.json, so not on every event).
   if (termsTimer) clearTimeout(termsTimer);
   termsTimer = setTimeout(() => termsRef?.refresh(), 500);
+};
+/** The same, changed on this computer: sync sends it. */
+const meetingsChanged = () => {
+  showMeetings();
+  cloud?.engine.edited();
 };
 const models = new ModelManager({
   cfg,
@@ -452,6 +507,16 @@ const meetings = new MeetingService({
   voices: () => new VoiceRepo(cfg.paths.voicesFile, cfg.speakers.model),
   templates: () => templates.own,
   changed: meetingsChanged,
+  computerName,
+  sync: cloud && {
+    mark: (m) => cloud.engine.mark(m),
+    hasDevice: (id) => cloud.sync.hasDevice(id),
+    edited: (ms) => cloud.engine.edited(ms),
+    isSynced: (uid) => cloud.engine.isSynced(uid),
+    deleting: (uid) => cloud.engine.deleting(uid),
+    deletedHere: (uid, done) => cloud.engine.deletedHere(uid, done),
+    syncAgain: (uid) => cloud.engine.syncAgain(uid),
+  },
 });
 
 // ───────────────────────── tray, menus ─────────────────────────
@@ -770,7 +835,10 @@ if (!app.requestSingleInstanceLock()) {
   ]);
   app.on("second-instance", () => showWindow());
   app.on("activate", () => showWindow());
-  app.on("browser-window-focus", () => cloud?.account.focused());
+  app.on("browser-window-focus", () => {
+    cloud?.account.focused();
+    cloud?.engine.focused();
+  });
   app.on("window-all-closed", () => {
     /* stays alive in the menu bar */
   });
@@ -788,11 +856,13 @@ if (!app.requestSingleInstanceLock()) {
       });
       if (choice !== 0) return;
       quitting = true;
+      cloud?.engine.stop();
       void recording.stop({ process: false }).finally(() => app.quit());
       return;
     }
     quitting = true;
     detect.stop();
+    cloud?.engine.stop();
   });
 
   void app.whenReady().then(async () => {
@@ -829,6 +899,12 @@ if (!app.requestSingleInstanceLock()) {
       update,
       account: cloud?.account ?? null,
       sync: cloud?.sync ?? null,
+      syncEngine: cloud?.engine ?? null,
+      notesFocus: (id) => {
+        const left = notesFocus !== null && id === null;
+        notesFocus = id;
+        if (left) cloud?.engine.edited(500);
+      },
       profile,
       windows: { app: () => appWindow.get(), capture: () => captureWin, prompt: () => promptWindow.get() },
       promptSized: (w, h) => promptWindow.fit(w, h),

@@ -149,7 +149,7 @@ Look at this again when a feature needs:
 
 ### End-to-end encryption
 
-The keys are built ([sync.md](sync.md#keys)); no content is sent yet. Content in a private workspace is encrypted on the device before upload and decrypted only on the user's own devices. The server
+Built for meetings ([sync.md](sync.md)). Content in a private workspace is encrypted on the device before upload and decrypted only on the user's own devices. The server
 never gets a key, so neither we nor anyone who gets into the server can read it.
 
 **Shared content is the exception:** what a user shares with people or moves to a team is readable by the server

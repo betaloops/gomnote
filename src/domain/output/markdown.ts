@@ -21,6 +21,14 @@ export function speakerName(sp: Pick<MeetingSpeaker, "label" | "name">): string 
   return sp.name ?? sp.label;
 }
 
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Replace a speaker's old name in summary text, whole words only ("Người mới 1" ≠ "Người mới 12"). */
+export function replaceSpeakerName(text: string, from: string, to: string): string {
+  if (!from || from === to) return text;
+  return text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escapeRe(from)}(?![\\p{L}\\p{N}])`, "gu"), to);
+}
+
 /** Who said a segment: an identified speaker's name, else Tôi / Họ / —. */
 export function whoSaid(s: { track: Track; speaker?: string }, speakers?: SpeakerRef[]): string {
   const sp = s.speaker ? speakers?.find((x) => x.id === s.speaker) : undefined;

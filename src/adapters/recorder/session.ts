@@ -155,6 +155,12 @@ export class RecordingSession implements RecorderSink {
     return this.meta.template;
   }
 
+  /** "Keep only on this computer" (session.json `localOnly`). */
+  setLocalOnly(on: boolean): void {
+    this.meta.localOnly = on || undefined;
+    writeSession(this.dir, this.meta);
+  }
+
   /** The template suggested for this meeting (SessionMeta.templateSuggest); undefined clears it. */
   setTemplateSuggest(s: SessionMeta["templateSuggest"]): void {
     this.meta.templateSuggest = s;

@@ -28,7 +28,19 @@ export interface MeetingItem {
   hasNote: boolean;
   error?: string;
   todos: { done: number; total: number } | null;
+  /** Name of the computer that has the recording; null = this one (or none has it). */
+  recordedOn: string | null;
+  /** "Keep only on this computer". */
+  localOnly: boolean;
+  /** What sync has to say about this meeting; null = nothing. */
+  sync: SyncMark | null;
 }
+
+/**
+ * `keeping`: to be kept only here, the server still has it. `excluded`: another account's. `kept`: kept only on another
+ * computer, with edits here that were not sent. `unsent`: the last sync failed and it has edits. The rest: why it is not synced.
+ */
+export type SyncMark = "local-only" | "keeping" | "excluded" | "kept" | "unsent" | "too-large" | "newer" | "unreadable" | "broken";
 
 export type Seg = {
   id: string;
@@ -112,6 +124,8 @@ export interface MeetingDetail extends MeetingItem {
     templateName: string | null;
   }[];
   activeSummary: number;
+  /** "Keep only on this computer" can be chosen here. */
+  canKeep: boolean;
   /** Recorded tracks the transcript player can play ([] = no audio on disk). */
   audio: SegTrack[];
   /** "Ghi chú của tôi" (notes.md); "" = none. */
@@ -215,6 +229,29 @@ export type FeatureState = "locked" | "expired" | "available";
 export interface SyncView {
   state: "off" | "on" | "needs-code";
   ask: boolean;
+  /** null = not on here. */
+  status: SyncStatus | null;
+}
+
+/** Sending and receiving (app/sync-engine.ts). */
+export interface SyncStatus {
+  /** Meetings of the pass under way; null = nothing to do now. */
+  progress: { done: number; total: number } | null;
+  /** ISO time of the last complete pass since the app started. */
+  syncedAt: string | null;
+  /** Why something is not synced, in the UI language. */
+  problem: string | null;
+  /** Meetings of another account on this computer, left out until the user says otherwise. */
+  excluded: number;
+  /** Meetings that can be restored. */
+  deleted: number;
+}
+
+export interface DeletedMeeting {
+  uid: string;
+  title: string;
+  createdAt: string;
+  deletedAt: string;
 }
 
 /** What the sync dialog shows next. `failed`: stays where it is, with the reason. */

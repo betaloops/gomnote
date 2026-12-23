@@ -5,26 +5,50 @@
 import { $, B, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
 import { featureText, lockButton } from "./lock.js";
-import { ICON, tr } from "./ui.js";
+import { ICON, dayLabel, hhmm, toast, tr } from "./ui.js";
 
 export function viewSync(): Html {
   const feature = S.st?.features?.sync;
   const sync = S.st?.sync;
   if (!feature || !sync) return EMPTY;
   const { name, what } = featureText("sync");
-  const row = (small: string, control: Html) =>
-    html`<div class="grow-row"><span class="label">${name}<small>${small}</small></span>${control}</div>`;
+  const row = (small: string, control: Html, bad = false, label = name) =>
+    html`<div class="grow-row"><span class="label">${label}<small${bad ? html` class="bad"` : ""}>${small}</small></span>${control}</div>`;
   if (feature === "locked") return row(what, lockButton("sync", tr("Turn on")));
   if (feature === "expired")
     return row(tr("Your access to this feature has ended. Everything on this computer is still here."), lockButton("sync", tr("Renew")));
   if (sync.state === "on")
-    return row(tr("This computer is set up"), html`<button class="btn" data-action="showSyncCode">${tr("Show recovery code")}</button>`);
+    return html`${row(statusText(sync.status), html`<button class="btn" data-action="showSyncCode">${tr("Show recovery code")}</button>`, !!sync.status?.problem && !sync.status.progress)}${
+      sync.status?.excluded
+        ? row(
+            tr("They are not synced with this one."),
+            html`<button class="btn" data-action="syncOthers">${tr("Sync them too")}</button>`,
+            false,
+            tr("{n} meetings here belong to another account", { n: sync.status.excluded }),
+          )
+        : ""
+    }${
+      sync.status?.deleted
+        ? row(
+            tr("{n} meetings can be brought back", { n: sync.status.deleted }),
+            html`<button class="btn" data-action="showDeleted">${tr("Show")}</button>`,
+            false,
+            tr("Recently deleted"),
+          )
+        : ""
+    }`;
   if (sync.state === "needs-code")
     return row(
       tr("Sync was started over on another computer. Enter its new recovery code to go on here."),
       html`<button class="btn" data-action="syncStart">${tr("Enter code")}</button>`,
     );
   return row(what, html`<button class="btn" data-action="openSync">${tr("Turn on")}</button>`);
+}
+
+function statusText(s: SyncStatus | null): string {
+  if (s?.progress) return tr("Syncing {done}/{total}…", s.progress);
+  if (s?.problem) return s.problem;
+  return s?.syncedAt ? tr("Synced at {time}", { time: hhmm(s.syncedAt) }) : tr("This computer is set up");
 }
 
 const warn = (text: string | Html) => html`<div class="dlg-warn">${ICON.info}<span>${text}</span></div>`;
@@ -76,6 +100,16 @@ function body(d: NonNullable<typeof S.syncDlg>): { title: string; main: Html; fo
         main: html`<p>${tr("Enter it on another computer to set up sync there. Keep it where only you can read it.")}</p>${codeBox(d.code)}`,
         foot: later(tr("Close")),
       };
+    case "deleted":
+      return {
+        title: tr("Recently deleted"),
+        main: html`<p>${tr("Notes stay on the server for 30 days. The recording is in the Trash of the computer that had it.")}</p>
+        <div class="group-card deleted-list">${d.deleted.map(
+          (m) =>
+            html`<div class="grow-row"><span class="label">${m.title}<small>${dayLabel(m.createdAt)} · ${hhmm(m.createdAt)}</small></span><button class="btn" data-action="restoreMeeting" data-uid="${m.uid}"${d.busy ? html` disabled` : ""}>${tr("Restore")}</button></div>`,
+        )}</div>`,
+        foot: later(tr("Close")),
+      };
   }
 }
 
@@ -96,7 +130,7 @@ export function renderSync(): void {
 }
 
 type Dlg = NonNullable<typeof S.syncDlg>;
-const fresh = { busy: false, error: null, note: "", code: "", cloudFolder: null, saved: false, typed: "" };
+const fresh = { busy: false, error: null, note: "", code: "", cloudFolder: null, saved: false, typed: "", deleted: [] };
 
 export function openSync(step: Dlg["step"], o: Partial<Dlg> = {}): void {
   S.syncDlg = { ...fresh, step, ...o };
@@ -135,6 +169,27 @@ export async function syncStep(run: () => Promise<SyncStep>): Promise<void> {
 export async function showSyncCode(): Promise<void> {
   const code = await B.syncCode();
   if (code) openSync("show", { code });
+}
+
+export async function showDeleted(): Promise<void> {
+  const deleted = await B.deletedMeetings();
+  if (deleted.length) openSync("deleted", { deleted });
+}
+
+export async function restoreDeleted(uid: string): Promise<void> {
+  const d = S.syncDlg;
+  if (!d || d.busy) return;
+  d.busy = true;
+  d.error = null;
+  renderSync();
+  const r = await B.restoreMeeting(uid);
+  if (r.ok) toast(tr("The meeting is back"));
+  if (S.syncDlg !== d) return; // closed meanwhile
+  d.busy = false;
+  d.error = r.ok ? null : (r.error ?? tr("unknown error"));
+  d.deleted = await B.deletedMeetings();
+  if (d.deleted.length) renderSync();
+  else closeSync();
 }
 
 export function syncNote(text: string): void {

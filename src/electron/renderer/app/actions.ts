@@ -5,7 +5,19 @@ import { html, setHtml, type HtmlValue } from "./html.js";
 import { ICON, folderOf, folderTemplate, folders, selFolder, statusOf, templateName, templateOf, templates, toast, tr } from "./ui.js";
 import { dropDraft, renderMain, renderSidebar } from "./shell.js";
 import { startNew } from "./home.js";
-import { cmpTargets, flushNotes, loadCompare, notesTyped, requestStop, stepDiff, stopPlaying, toggleSample } from "./meeting.js";
+import {
+  cmpTargets,
+  flushNotes,
+  keepItem,
+  loadCompare,
+  notesTyped,
+  recordingAway,
+  requestStop,
+  stepDiff,
+  stopPlaying,
+  tellNotesFocus,
+  toggleSample,
+} from "./meeting.js";
 import {
   RATES,
   closePlayer,
@@ -23,7 +35,7 @@ import { liveTermAct, pickAbout, setLiveFolder } from "./live.js";
 import { loadSettings } from "./settings.js";
 import { closeKeyDialog, connectKey, keyOf, openKeyDialog, ownerName, removeKeyText } from "./key-dialog.js";
 import { closeLockDialog, openLockDialog } from "./lock.js";
-import { closeSync, openSync, showSyncCode, syncNote, syncStep } from "./sync.js";
+import { closeSync, openSync, restoreDeleted, showDeleted, showSyncCode, syncNote, syncStep } from "./sync.js";
 import { obAct } from "./onboarding.js";
 import { addTermFrom, filterTerms, loadTerms, termsAct } from "./terms.js";
 import { leaveTpl, tplAct, tplTyped } from "./tpl-edit.js";
@@ -46,8 +58,10 @@ export async function loadDetail(): Promise<void> {
     return;
   }
   const id = S.route.id;
+  const rev = S.notesRev;
   const d = await B.getMeeting(id);
   if (d?.speakers.length) S.voices = await B.listVoices();
+  if (d && S.notes?.id === id && S.notesRev !== rev) d.myNotes = S.notes.saved; // read before that save
   if (S.route.view === "meeting" && S.route.id === id) S.detail = d;
   if (!d) S.route = { view: "home" };
 }
@@ -140,7 +154,13 @@ export function showMenu(anchor: HTMLElement, items: HtmlValue[]): void {
 
 function moreMenu(anchor: HTMLElement, d: MeetingDetail): void {
   const s = statusOf(d);
+  const keep = keepItem(d);
+  if (s === "recording") {
+    showMenu(anchor, [keep ?? ""]);
+    return;
+  }
   const busy = s === "processing" || s === "queued";
+  const away = recordingAway(d);
   const copy = [
     d.summary ? html`<button data-action="copySummary">${tr("Copy summary")}</button>` : "",
     d.segments.length ? html`<button data-action="copyTranscript">${tr("Copy transcript")}</button>` : "",
@@ -149,12 +169,13 @@ function moreMenu(anchor: HTMLElement, d: MeetingDetail): void {
     busy
       ? ""
       : d.notePath
-        ? html`<button data-action="resummarizeMenu">${tr("Summarize again")}…</button><button data-action="processMenu">${tr("Recreate notes")}…</button>`
+        ? html`<button data-action="resummarizeMenu">${tr("Summarize again")}…</button><button data-action="processMenu"${away ? html` disabled` : ""}>${tr("Recreate notes")}…</button>${away ? html`<div class="menu-note">${tr("The recording is on {computer}.", { computer: away })}</div>` : ""}`
         : html`<button data-action="process">${tr("Create notes")}</button>`,
     copy.length ? html`${busy ? "" : html`<hr>`}${copy}` : "",
     html`<hr><button data-action="moveMenu">${tr("Move to folder…")}</button>`,
+    keep ?? "",
     html`<hr><button data-action="reveal">${tr("Show in folder")}</button>`,
-    html`<button data-action="openLog">${tr("View processing log")}</button>`,
+    away && !d.run ? "" : html`<button data-action="openLog">${tr("View processing log")}</button>`,
     s === "processing" ? "" : html`<hr><button class="danger" data-action="trash">${tr("Move to Trash…")}</button>`,
   ]);
 }
@@ -224,7 +245,9 @@ export function exportMenu(anchor: HTMLElement, d: MeetingDetail): void {
     d.notePath ? html`<button data-action="openNote">${tr("Open notes file (.md)")}</button>` : "",
     d.audio.length && statusOf(d) !== "recording"
       ? html`<button data-action="exportAudio">${tr("Export recording")}${d.audio.includes("mixed") ? "" : " (.m4a)"}…</button>`
-      : "",
+      : recordingAway(d)
+        ? html`<button disabled>${tr("Export recording")}…</button><div class="menu-note">${tr("The recording is on {computer}.", { computer: recordingAway(d)! })}</div>`
+        : "",
     html`<button data-action="reveal">${tr("Show in folder")}</button>`,
   ]);
 }
@@ -326,6 +349,13 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return openSync("enter-code");
     case "syncStartOver":
       return syncStep(() => B.syncStartOver());
+    case "showDeleted":
+      return showDeleted();
+    case "restoreMeeting":
+      return restoreDeleted(el.dataset.uid!);
+    case "syncOthers":
+      await B.syncOthers();
+      return;
     case "showSyncCode":
       return showSyncCode();
     case "copySyncCode":
@@ -488,6 +518,15 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       closeMenu();
       await B.openLog(id);
       return;
+    case "keepHere": {
+      closeMenu();
+      const on = !!el.dataset.on;
+      const r = await B.setLocalOnly(id, on);
+      if (r.canceled) return;
+      if (!r.ok) return toast(r.error ?? tr("Could not save."), 5000);
+      toast(on ? tr("This meeting stays only on this computer") : tr("This meeting is synced"));
+      return;
+    }
     case "trash":
       closeMenu();
       if (await B.trash(id)) {
@@ -937,12 +976,14 @@ export function installActions(): void {
     passive: true,
   });
   document.addEventListener("pointerdown", (e) => (e.target as HTMLElement).id === "txBody" && (S.userScrollAt = Date.now()));
+  document.addEventListener("focusin", (e) => (e.target as HTMLElement).id === "myNotes" && tellNotesFocus());
   document.addEventListener(
     "blur",
     (e) => {
       const t = e.target;
       if (t instanceof HTMLTextAreaElement && t.id === "myNotes") {
         void flushNotes();
+        setTimeout(tellNotesFocus, 0); // once the focus has moved
         return;
       }
       if (t instanceof HTMLInputElement && t.id === "newFolderName" && S.addingFolder) {

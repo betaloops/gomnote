@@ -11,6 +11,8 @@ import {
   hhmm,
   minutes,
   statusOf,
+  syncMark,
+  syncText,
   templateName,
   templateOf,
   templates,
@@ -29,7 +31,7 @@ export function topMeeting(d: MeetingDetail): Html {
   const more = html`<button class="btn icon" data-action="more" aria-label="${tr("More")}" title="${tr("More")}">${ICON.more}</button>`;
   if (s === "recording") {
     const p = S.st!.recording!.paused;
-    return html`${back}<span class="pill rec${p ? " paused" : ""}"><span class="rec-dot"></span>${p ? tr("Pause") : tr("Recording")}</span><span class="grow"></span>`;
+    return html`${back}<span class="pill rec${p ? " paused" : ""}"><span class="rec-dot"></span>${p ? tr("Pause") : tr("Recording")}</span><span class="grow"></span>${keepItem(d) ? more : ""}`;
   }
   if (s === "processing" || s === "queued") {
     return html`${back}<span class="pill"><span class="spinner"></span>${s === "queued" ? tr("Waiting") : tr("Creating notes")}</span><span class="grow"></span>${more}`;
@@ -48,6 +50,21 @@ export function topMeeting(d: MeetingDetail): Html {
     ${more}`;
 }
 
+/**
+ * "Keep only on this computer" / "Sync this meeting" for the ⋯ menu; null = neither. Also before sync is turned on here, so
+ * that a meeting can be kept out from the start.
+ */
+export function keepItem(d: MeetingDetail): Html | null {
+  const st = S.st;
+  if (st?.sync?.state !== "on" && st?.features?.sync !== "available" && !d.localOnly) return null;
+  if (d.localOnly || d.sync === "excluded" || d.sync === "kept")
+    return html`<button data-action="keepHere" data-on="">${tr("Sync this meeting")}</button>`;
+  return d.canKeep ? html`<button data-action="keepHere" data-on="1">${tr("Keep only on this computer")}</button>` : null;
+}
+
+/** The recording is not here but on the user's other computer: its name. */
+export const recordingAway = (d: MeetingDetail): string | null => (d.audio.length ? null : d.recordedOn);
+
 /** One quiet line under the title: date · folder (click to move). Text, not pills; who spoke is the "Người nói" tab. */
 function metaOf(d: MeetingDetail): Html {
   const parts = [html`<span>${`${dayLabel(d.createdAt)} · ${hhmm(d.createdAt)}`}</span>`];
@@ -56,6 +73,7 @@ function metaOf(d: MeetingDetail): Html {
     html`<button class="meta-pick" data-action="folderMenu" title="${tr("Move to another folder")}" aria-haspopup="menu">${f?.name ?? tr("Unfiled")}${ICON.caret}</button>`,
     templateMeta(d),
   );
+  if (syncText(d)) parts.push(syncMark(d, true));
   return html`<div class="meta">${joinHtml(parts, html`<span class="dot" aria-hidden="true">·</span>`)}</div>`;
 }
 
@@ -109,9 +127,24 @@ const NOTES_SAVE_MS = 700;
 function notesOf(d: MeetingDetail): NonNullable<typeof S.notes> {
   if (S.notes?.id !== d.id) {
     void flushNotes();
-    S.notes = { id: d.id, text: d.myNotes, dirty: false, savedAt: null, failed: false };
-  }
+    S.notes = { id: d.id, text: d.myNotes, saved: d.myNotes, dirty: false, saving: null, savedAt: null, failed: false };
+  } else if (notesIncoming(d) && document.activeElement?.id !== "myNotes") S.notes.text = S.notes.saved = d.myNotes;
   return S.notes;
+}
+
+/** The text on disk is not the one shown, and nothing typed is waiting: it came from another computer. */
+export function notesIncoming(d: MeetingDetail): boolean {
+  const n = S.notes;
+  return !!n && n.id === d.id && !n.dirty && !n.saving && n.saved !== d.myNotes;
+}
+
+/** Main holds back what other computers changed in these notes while the cursor is in them. */
+export function tellNotesFocus(): void {
+  const box = document.hasFocus() && document.activeElement;
+  const id = box && box.id === "myNotes" ? (S.notes?.id ?? null) : null;
+  if (id === S.notesFocus) return;
+  S.notesFocus = id;
+  void B.notesFocus(id);
 }
 
 function notesStatus(): string {
@@ -157,6 +190,7 @@ export function keepNotes(prev: HTMLElement | null): void {
   prev.className = slot.className;
   const ph = slot.querySelector<HTMLTextAreaElement>("#myNotes")?.placeholder;
   if (area && ph) area.placeholder = ph;
+  if (area && S.notes && !S.notes.dirty && area.value !== S.notes.text && !had) area.value = S.notes.text;
   const hint = prev.querySelector(".notes-hint");
   const newHint = slot.querySelector(".notes-hint");
   if (hint && newHint) hint.textContent = newHint.textContent; // live → after the meeting
@@ -172,24 +206,51 @@ function patchNotesStatus(): void {
   if (el) el.textContent = notesStatus();
 }
 
-/** Save what was typed, if anything changed since the last save. */
+/** Save what was typed, if anything changed since the last save. One save at a time. */
 export async function flushNotes(): Promise<void> {
   clearTimeout(S.notesTimer);
   const n = S.notes;
+  while (n?.saving) await n.saving;
   if (!n?.dirty) return;
+  n.saving = saveNotes(n);
+  await n.saving;
+  if (S.notes === n) patchNotesStatus();
+}
+
+/** Never throws: what could not be saved is tried again. */
+async function saveNotes(n: NonNullable<typeof S.notes>): Promise<void> {
   const text = n.text;
   n.dirty = false;
+  S.notesRev++;
   try {
-    await B.saveNotes(n.id, text);
+    const saved = await B.saveNotes(n.id, text, n.saved);
     n.failed = false;
     n.savedAt = Date.now();
-    if (S.detail?.id === n.id) S.detail.myNotes = text;
+    // Another computer's edit is in it too. Typed on since: the next save compares with what was typed, and keeps both.
+    const same = n.text === text;
+    n.saved = same ? saved : text;
+    if (same && saved !== text) showNotes(n, saved);
+    if (S.detail?.id === n.id) S.detail.myNotes = n.saved;
   } catch {
     n.dirty = true;
     n.failed = true;
     S.notesTimer = window.setTimeout(() => void flushNotes(), 5000);
   }
-  if (S.notes === n) patchNotesStatus();
+  n.saving = null;
+  S.notesRev++;
+}
+
+/** Put a text in the editor, the cursor after the same words. */
+function showNotes(n: NonNullable<typeof S.notes>, text: string): void {
+  const before = n.text;
+  n.text = text;
+  const area = $<HTMLTextAreaElement>("#myNotes");
+  if (!area || S.notes !== n || area.value !== before) return;
+  const [at, end] = [area.selectionStart, before.length - area.selectionEnd];
+  area.value = text;
+  // Added above: count from the end; added below: from the start.
+  const pos = text.startsWith(before.slice(0, at)) ? at : Math.max(0, text.length - end);
+  if (document.activeElement === area) area.setSelectionRange(pos, pos);
 }
 
 export function notesTyped(text: string): void {

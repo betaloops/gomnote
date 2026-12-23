@@ -23,10 +23,10 @@ export function viewAccount(): Html {
     <div class="note${a.error ? " note-tight" : ""}">${ICON.info}<span>${
       a.state === "signed-in"
         ? tr(
-            "The server stores only your email address, Google account ID and the profile below, never a meeting. Signing out keeps the profile on this computer.",
+            "The server stores your email address, Google account ID and the profile below. With sync on, also your meetings, encrypted so that only your computers can read them. Signing out keeps everything on this computer.",
           )
         : tr(
-            "An account is optional: recording, transcripts and summaries work without one. The server stores only your email address, Google account ID and the profile below, never a meeting. If the account already has a profile, it replaces the one below.",
+            "An account is optional: recording, transcripts and summaries work without one. The server stores your email address, Google account ID and the profile below. Meetings are stored only if you turn on sync, encrypted so that only your computers can read them. If the account already has a profile, it replaces the one below.",
           )
     }</span></div>`;
 }

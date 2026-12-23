@@ -33,6 +33,7 @@ import { writeMeetingDetect, writeUiLanguage } from "../../app/settings.js";
 import { CLAUDE_CODE_SETUP_URL } from "../../adapters/llm/claude-code/claude-code.js";
 import type { AccountService } from "../../app/account.js";
 import type { SyncService } from "../../app/sync.js";
+import type { SyncEngine } from "../../app/sync-engine.js";
 import type { AiSettingsService } from "../../app/ai-settings.js";
 import type { ModelManager } from "../../app/models.js";
 import type { MeetingDetectController } from "../../app/meeting-detect.js";
@@ -72,6 +73,9 @@ export interface IpcContext {
   update: UpdateService;
   account: AccountService | null;
   sync: SyncService | null;
+  syncEngine: SyncEngine | null;
+  /** The meeting whose "My notes" has the cursor. */
+  notesFocus: (id: string | null) => void;
   profile: ProfileService;
   /** The windows calls may come from (null = not open). */
   windows: { app: () => BrowserWindow | null; capture: () => BrowserWindow | null; prompt: () => BrowserWindow | null };
@@ -331,11 +335,12 @@ export function installIpc(c: IpcContext): void {
     return true;
   });
   // "Ghi chú của tôi": typed by the user, saved as they type (debounced in the renderer).
-  handle("saveNotes", (id, text) => {
-    ms.saveMyNotes(meeting(id), String(text ?? ""));
+  handle("saveNotes", (id, text, was) => {
+    const saved = ms.saveMyNotes(meeting(id), String(text ?? ""), was);
     if (state.recording?.id === id) c.liveTerms.update(); // a term typed in the notes is offered at once
-    return true;
+    return saved;
   });
+  handle("notesFocus", (id) => c.notesFocus(id && meeting(id)));
   // The context guessed from the first minutes: the user picks another one, or none.
   handle("chooseAbout", (id, i) => (state.recording?.id === id ? c.liveContext.choose(i) : { ok: false, error: "not recording" }));
   handle("trash", async (id) => {
@@ -345,16 +350,43 @@ export function installIpc(c: IpcContext): void {
     const { response } = await dialog.showMessageBox(win(), {
       type: "warning",
       message: t("Move “{title}” to the Trash?", { title }),
-      detail: t("This meeting's recording and notes will be moved to the macOS Trash. You can restore them from there."),
+      detail: ms.isSynced(m)
+        ? t(
+            "The meeting is deleted on all your computers, including the recording on the computer that has it. Each moves its files to its Trash. For 30 days you can bring the notes back in Settings → Profile → Recently deleted.",
+          )
+        : t("This meeting's recording and notes will be moved to the macOS Trash. You can restore them from there."),
       buttons: [t("Move to Trash"), t("Cancel")],
       defaultId: 1,
       cancelId: 1,
     });
     if (response !== 0) return false;
-    for (const f of ms.files(m)) await shell.trashItem(f);
-    ms.trashed(m);
+    if (!ms.canTrash(m)) return false; // a run started while the question was open
+    await ms.trash(m, (f) => shell.trashItem(f));
     return true;
   });
+  handle("setLocalOnly", async (id, on) => {
+    const m = meeting(id);
+    if (on && ms.isSynced(m)) {
+      const { response } = await dialog.showMessageBox(win(), {
+        type: "warning",
+        message: t("Keep “{title}” only on this computer?", { title: ms.get(m)?.title ?? m }),
+        detail: t(
+          "It is deleted from the server right away, and your other computers move their copy to the Trash. What is on this computer stays.",
+        ),
+        buttons: [t("Keep only here"), t("Cancel")],
+        defaultId: 1,
+        cancelId: 1,
+      });
+      if (response !== 0) return { ok: false, canceled: true };
+    }
+    return ms.setLocalOnly(m, on);
+  });
+  handle("deletedMeetings", () => c.syncEngine?.deleted() ?? []);
+  handle("restoreMeeting", async (uid) => {
+    const error = await c.syncEngine?.restore(uid);
+    return error ? { ok: false, error } : { ok: true };
+  });
+  handle("syncOthers", () => c.syncEngine?.include());
   handle("openNote", (id) => {
     const n = ms.get(meeting(id))?.notePath;
     return n ? shell.openPath(n) : "";
