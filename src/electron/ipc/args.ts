@@ -75,6 +75,7 @@ export const IPC_ARGS = {
   getSettings: none,
   setProvider: z.tuple([z.enum(["auto", "anthropic", "openai", "local", "claude-code"])]),
   setClaudeCodeModel: z.tuple([str]),
+  openClaudeCodeSetup: none,
   setKey: z.tuple([api, str.nullable()]),
   testKey: z.tuple([api]),
   connectKey: z.tuple([z.union([api, z.literal("soniox")]), str]),

@@ -714,6 +714,7 @@
   "Runs through Claude Code on this computer with your Claude plan, and counts toward its usage limits.": "Chạy qua Claude Code trên máy này bằng gói Claude của bạn, và tính vào hạn mức sử dụng của gói.",
   "Included in your Claude plan": "Đã gồm trong gói Claude",
   "Not installed": "Chưa cài",
+  "How to install…": "Cách cài…",
   "Install Claude Code and sign in, then reopen this page.": "Cài Claude Code và đăng nhập, rồi mở lại trang này.",
   "Transcript and “My notes”": "Transcript và “Ghi chú của tôi”",
   "Model name": "Tên model",

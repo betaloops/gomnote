@@ -13,7 +13,7 @@ signed in with their own Claude plan, one process per call. The provider itself 
 - Keys are stored with the Keychain in the app and reach the CLI only through the child process's environment variables.
 - Each API's model is selectable in the app.
 - Local model: Qwen3.5-9B, 32k context (a ~50-minute meeting fits in one pass).
-- Claude Code: default `claude-opus-5-5`, full model ids as on the API (the plan is not billed per token).
+- Claude Code: default `claude-opus-5-6`, the model Settings recommends (the first-run provider is still `local`); full model ids as on the API (the plan is not billed per token).
 - Claude Code is used only when chosen (`auto` never picks it: it spends the user's plan, shared with their own use of Claude Code).
   Gomnote does not hold the sign-in and ships no part of Claude Code; each user runs their own install for their own meetings.
   It runs isolated (no tools, none of the user's settings/hooks/MCP servers, no session history, empty cwd, no API key in its

@@ -46,6 +46,8 @@ export class AnthropicProvider implements LLMProvider {
     });
     const res = await stream.finalMessage();
     if (res.stop_reason === "refusal") throw new Error("LLM refused the request");
+    // Opus 5.6 and later; not in this SDK version's types.
+    if ((res.stop_reason as string) === "schema_enforcement_failed") throw new Error("LLM returned output that does not match the schema");
     if (res.stop_reason === "max_tokens") throw new Error("LLM output truncated (max_tokens)");
     const text = res.content
       .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")

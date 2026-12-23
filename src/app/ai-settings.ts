@@ -11,7 +11,7 @@ import type { Config } from "../core/config.js";
 import { t } from "../core/i18n/index.js";
 import { API_PROVIDER_IDS, API_PROVIDERS, apiModel, isApiProvider, setApiModel, type ApiProviderId } from "../adapters/llm/apis.js";
 import { listApiModels, localMissing, resolveLlm } from "../adapters/llm/index.js";
-import { CLAUDE_CODE_MODELS, findClaude } from "../adapters/llm/claude-code/claude-code.js";
+import { CLAUDE_CODE_MODELS, CLAUDE_CODE_RECOMMENDED, findClaude } from "../adapters/llm/claude-code/claude-code.js";
 import { HttpError } from "../core/errors.js";
 import type { AiSettings, ApiSettings, AppState, AsrView } from "../electron/ipc/views.js";
 import { speechPicks } from "./model-picks.js";
@@ -166,6 +166,7 @@ export class AiSettingsService {
       claudeCode: {
         model: cfg.llm.claudeCode.model,
         models: [...new Set([cfg.llm.claudeCode.model, ...CLAUDE_CODE_MODELS])],
+        recommended: CLAUDE_CODE_RECOMMENDED,
         command: findClaude(cfg.llm.claudeCode.command, this.d.env),
       },
       effective: this.llmInfo(),

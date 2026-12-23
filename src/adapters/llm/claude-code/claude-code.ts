@@ -22,12 +22,17 @@ import type { Effort, LLMProvider } from "../../../core/llm.js";
  * Models the app offers, full ids as the Anthropic API names them (`claude --model` takes them as they are), so a note says
  * which model wrote it and the column compares with the same model on the API. Any other through config.
  */
-export const CLAUDE_CODE_MODELS = ["claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+export const CLAUDE_CODE_MODELS = ["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-5", "claude-haiku-5-5"];
+/** The one with the "Recommended" label and its own column in Settings → AI models; also the config default. */
+export const CLAUDE_CODE_RECOMMENDED = "claude-opus-5-6";
+
+/** How to install it and sign in (Settings → AI models, when it is not found). */
+export const CLAUDE_CODE_SETUP_URL = "https://code.claude.com/docs/en/setup";
 
 export interface ClaudeCodeOptions {
   /** Path of the `claude` executable (findClaude). */
   command: string;
-  /** What `claude --model` takes: a full model id ("claude-opus-5-5") or an alias. */
+  /** What `claude --model` takes: a full model id ("claude-opus-5-6") or an alias. */
   model: string;
   timeoutMs: number;
   /** Base environment; secrets for other providers are filtered out (childEnv). */
@@ -100,6 +105,7 @@ export function parseResult(stdout: string, stderr: string, code: number | null)
     throw new Error(`Claude Code: ${parsed.result?.trim() || parsed.subtype || "error"}`);
   }
   if (parsed.stop_reason === "refusal") throw new Error("LLM refused the request");
+  if (parsed.stop_reason === "schema_enforcement_failed") throw new Error("LLM returned output that does not match the schema");
   if (parsed.stop_reason === "max_tokens") throw new Error("LLM output truncated (max_tokens)");
   return parsed;
 }

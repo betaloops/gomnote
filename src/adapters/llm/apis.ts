@@ -29,7 +29,7 @@ export const API_PROVIDERS: Record<ApiProviderId, ApiProviderInfo> = {
     env: "ANTHROPIC_API_KEY",
     keyField: "anthropicApiKey",
     console: "console.anthropic.com",
-    suggested: ["claude-sonnet-5-5", "claude-opus-5-5", "claude-haiku-5-5"],
+    suggested: ["claude-sonnet-5-5", "claude-opus-5-6", "claude-opus-5-5", "claude-haiku-5-5"],
   },
   openai: {
     name: "OpenAI",

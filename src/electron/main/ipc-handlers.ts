@@ -35,6 +35,7 @@ import {
   writeProfileName,
   writeUiLanguage,
 } from "../../app/settings.js";
+import { CLAUDE_CODE_SETUP_URL } from "../../adapters/llm/claude-code/claude-code.js";
 import type { AiSettingsService } from "../../app/ai-settings.js";
 import type { ModelManager } from "../../app/models.js";
 import type { MeetingDetectController } from "../../app/meeting-detect.js";
@@ -136,6 +137,7 @@ export function installIpc(c: IpcContext): void {
   handle("setKey", (p, raw) => c.ai.setKey(p, raw));
   handle("setModel", (p, raw) => c.ai.setModel(p, raw));
   handle("setClaudeCodeModel", (raw) => c.ai.setClaudeCodeModel(raw));
+  handle("openClaudeCodeSetup", () => shell.openExternal(CLAUDE_CODE_SETUP_URL));
   handle("connectKey", (p, raw) => c.ai.connectKey(p, raw));
   handle("testKey", (p) => c.ai.testKey(p));
   handle("setAsrEngine", (e) => c.ai.setAsrEngine(e));

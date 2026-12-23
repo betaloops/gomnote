@@ -89,7 +89,7 @@ Design notes: how this area works, why, and the measurements we have.
 ## Claude Code (`claude -p`)
 
 `adapters/llm/claude-code/claude-code.ts`, `llm.provider: "claude-code"`, config `llm.claudeCode` (`command` "" = look for it, `model` = what
-`claude --model` takes, default `claude-opus-5-5`: full ids as the Anthropic API names them, so the note and the Settings column name the same model as the API column; aliases work too, `timeoutMs`). Uses the user's own Claude Code and Claude plan: no key in the app.
+`claude --model` takes, default `claude-opus-5-6`, which has the "Recommended" column in Settings (`CLAUDE_CODE_RECOMMENDED`; another one in use shows in the list below): full ids as the Anthropic API names them, so the note and the Settings column name the same model as the API column; aliases work too, `timeoutMs`). Uses the user's own Claude Code and Claude plan: no key in the app.
 `auto` never picks it. Runs off this machine, so live-context may use it while recording (`isRemoteLlm`); tầng 4 on, summary in 1 pass, like the APIs.
 
 - One `claude -p --output-format json` process per call; the user prompt on **stdin** (never on the command line), `--system-prompt` = ours,
@@ -103,6 +103,8 @@ Design notes: how this area works, why, and the measurements we have.
   `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin` and every nvm version are looked at, and the **newest** install wins (version read
   from the file name of the native installer or the npm package.json, without running it). Seen: a stale 2.0.32 in /opt/homebrew besides
   2.1.273 under nvm; first-found would have picked the old one. An old CLI that does not know a flag → the error says `claude update`.
+- Not found: the Settings column says "Not installed" with a "How to install…" button (`CLAUDE_CODE_SETUP_URL`, opened in the browser), and is
+  never "In use" even when it is the chosen provider; the line under the table then says the next notes will have no summary.
 - Measured on M1, Claude Code 2.1.273, `sonnet`: a call has ~2–4 s of overhead (process start + first token); summary of a 5-minute meeting
   (8.5k characters) at effort high 58 s; live-context guess 4.6 s. Summary quality not compared with the Anthropic API on the lab yet.
 

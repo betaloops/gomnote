@@ -294,8 +294,8 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
   if (main)
     cols.push({
       name: main.name,
-      badge: tr("Recommended"),
-      recommended: true,
+      badge: tr("On-device"),
+      recommended: false,
       blurb: tr("Private: nothing leaves this Mac. Slower, and weaker on long meetings with many topics."),
       on: local && main.selected,
       cells: [tr("On-device"), tr("Nothing"), gb(main.ramBytes), tr("Free"), tr("Not needed")],
@@ -303,21 +303,23 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
     });
   // The user's own Claude Code, before the Anthropic API: the same models, on their Claude plan, no key here. Not installed → how to get it instead of "Use".
   const cc = s.claudeCode;
+  const ccInstall = () => html`<button class="btn" data-action="openClaudeCodeSetup">${tr("How to install…")}</button>`;
   const ccAction = (model: string, on: boolean): Html =>
     on
       ? inUse()
       : cc.command
         ? html`<button class="btn" data-action="chooseAi" data-v="cc:${model}">${tr("Use")}</button>`
         : html`<small class="no-key">${tr("Not installed")}</small>`;
-  const ccOn = s.provider === "claude-code";
+  // Chosen but gone from this machine: it cannot run, so it is not "In use" (notesStatus says what happens to the next notes).
+  const ccOn = s.provider === "claude-code" && !!cc.command;
   cols.push({
-    name: cc.model,
-    badge: "Claude Code",
-    recommended: false,
+    name: cc.recommended,
+    badge: `${tr("Recommended")} · Claude Code`,
+    recommended: true,
     blurb: tr("Runs through Claude Code on this computer with your Claude plan, and counts toward its usage limits."),
-    on: ccOn,
+    on: ccOn && cc.model === cc.recommended,
     cells: [tr("Cloud"), tr("Transcript and “My notes”"), DASH, tr("Included in your Claude plan"), tr("Not needed")],
-    action: ccAction(cc.model, ccOn),
+    action: html`${ccAction(cc.recommended, ccOn && cc.model === cc.recommended)}${cc.command ? "" : ccInstall()}`,
   });
   for (const p of apiIds) {
     const api = s.apis[p];
@@ -333,14 +335,15 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
     });
   }
 
-  const ccOthers = cc.models.filter((x) => x !== cc.model);
+  // The column is always the recommended model; another one in use is in the list, named on its button (`other`).
+  const ccOthers = cc.models.filter((x) => x !== cc.recommended);
   const ccGroup = () =>
     html`<div class="grow-row cmp-group"><span class="label">Claude Code</span>${
       cc.command
         ? html`<small class="path">${cc.command}</small>`
-        : html`<small>${tr("Install Claude Code and sign in, then reopen this page.")}</small>`
+        : html`<small>${tr("Install Claude Code and sign in, then reopen this page.")}</small>${ccInstall()}`
     }</div>
-      ${ccOthers.map((x) => row(x, [], [tr("Included in your Claude plan")], ccAction(x, false)))}`;
+      ${ccOthers.map((x) => row(x, [], [tr("Included in your Claude plan")], ccAction(x, ccOn && x === cc.model)))}`;
 
   /** The provider's models other than the one in the comparison. */
   const others = (p: ApiProviderId) => s.apis[p].models.filter((x) => x !== s.apis[p].model);
@@ -375,7 +378,7 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
       "Estimate per hour of meeting, from list prices on {date}. The real bill depends on how much is said and how long the model thinks.",
       { date: priceDay(s) },
     ),
-    { count, list, other: custom ? m.llm.name : undefined },
+    { count, list, other: custom ? m.llm.name : ccOn && cc.model !== cc.recommended ? cc.model : undefined },
   )}
     ${needsKey ? keylessNote(needsKey, `local:${m.llm.ref}`, m.llm.name) : notesStatus(s, m)}
     ${statusLine(S.modelStatus)}`;

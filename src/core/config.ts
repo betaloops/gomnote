@@ -491,7 +491,7 @@ export function defaultConfig(): Config {
       provider: "auto",
       model: "claude-sonnet-5-5",
       openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-6.2-sol", timeoutMs: 15 * 60_000 },
-      claudeCode: { command: "", model: "claude-opus-5-5", timeoutMs: 15 * 60_000 },
+      claudeCode: { command: "", model: "claude-opus-5-6", timeoutMs: 15 * 60_000 },
       local: {
         model: "qwen3.5-9b",
         contextSize: 32768,
