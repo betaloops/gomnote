@@ -65,7 +65,7 @@ function rowPill(m: MeetingItem): Html {
 
 /** Folder page: name (click to rename), delete. */
 function folderHead(f: Folder): Html {
-  return html`<h1 class="h1 title-input" id="folderName" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="${tr("Folder name")}" title="${tr("Click to rename")}">${f.name}</h1>
+  return html`<h1 class="h1 title-input" id="folderName" data-was="${f.name}" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="${tr("Folder name")}" title="${tr("Click to rename")}">${f.name}</h1>
     <div class="folder-bar"><button class="meta-pick" data-action="folderTemplateMenu" title="${tr("Summary template of this folder's meetings, unless a meeting has its own")}" aria-haspopup="menu">${tr("Default template: {name}", { name: templateName(folderTemplate(f) ?? "general") })}${ICON.caret}</button><span class="grow"></span>
       <button class="btn" data-action="deleteFolder">${tr("Delete folder…")}</button></div>`;
 }

@@ -15,7 +15,8 @@ Design notes: how this part works, why, and the measurements we have.
   transcript lost. Not run on the `me` track (always "Me"). An unnamed voice = the fixed label "Người mới N" (New person N); the user names it in
   the app → `nameSpeaker` (app/meetings.ts) saves the voice (same name merges, weighted by seconds, at most 120 s per meeting),
   replaces the label in note.json, the summary and the .md. **Automatic matches are not written back to the voice library** (one wrong match cannot drag
-  a voice off). Voice samples are not played while recording (rule #2). Voiceprints are biometric data: they never go into the dataset.
+  a voice off). Voice samples are not played while recording (rule #2). Voiceprints are biometric data: they never go into the dataset, and
+  leave the computer only encrypted, once the user turns [sync](sync.md) on.
   **Avatar colour**: one colour per person, from the palette `.tone0…7` in `app.css` (8 hues, set as
   `--avatar` so every avatar reading that variable takes it; the tint is stronger in dark mode, `--tone-a`, where a pale tint on a dark card is hard to tell apart). In a transcript the colour comes from the speaker's place in the note's
   speaker list, so two speakers of one meeting never share a colour; `me` keeps the green of "Me", a track with nobody identified stays grey,

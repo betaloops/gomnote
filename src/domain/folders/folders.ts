@@ -10,7 +10,7 @@ import { t as tr } from "../../core/i18n/index.js";
 import { isFolderId } from "../../core/schema/folders.js";
 import type { Folder } from "../../core/data.js";
 
-const MAX_NAME = 60;
+export const MAX_NAME = 60;
 export { isFolderId };
 
 export function normalizeFolderName(raw: unknown): string {
@@ -23,7 +23,8 @@ export function normalizeFolderName(raw: unknown): string {
   return n;
 }
 
-const sameName = (a: string, b: string) => a.toLocaleLowerCase("vi") === b.toLocaleLowerCase("vi");
+/** Two folders must not have names that are the same here. */
+export const sameName = (a: string, b: string) => a.toLocaleLowerCase("vi") === b.toLocaleLowerCase("vi");
 
 /** New folder at the end. */
 export function createFolder(folders: Folder[], rawName: string): Folder {

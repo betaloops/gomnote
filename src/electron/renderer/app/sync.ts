@@ -19,12 +19,18 @@ export function viewSync(): Html {
     return row(tr("Your access to this feature has ended. Everything on this computer is still here."), lockButton("sync", tr("Renew")));
   if (sync.state === "on")
     return html`${row(statusText(sync.status), html`<button class="btn" data-action="showSyncCode">${tr("Show recovery code")}</button>`, !!sync.status?.problem && !sync.status.progress)}${
-      sync.status?.excluded
+      sync.status?.excluded || sync.status?.libraryExcluded
         ? row(
-            tr("They are not synced with this one."),
+            !sync.status.excluded
+              ? tr("They are not synced with this account.")
+              : sync.status.libraryExcluded
+                ? tr("They are not synced with this one, nor are the folders, terms and contacts here.")
+                : tr("They are not synced with this one."),
             html`<button class="btn" data-action="syncOthers">${tr("Sync them too")}</button>`,
             false,
-            tr("{n} meetings here belong to another account", { n: sync.status.excluded }),
+            sync.status.excluded
+              ? tr("{n} meetings here belong to another account", { n: sync.status.excluded })
+              : tr("The folders, terms and contacts here belong to another account"),
           )
         : ""
     }${

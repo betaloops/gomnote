@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { SummaryTemplate } from "../../core/data.js";
-import { readTemplatesFile } from "../../core/schema/templates.js";
+import { readTemplatesFile, readTemplatesRoot } from "../../core/schema/templates.js";
 import { usableTemplates } from "../../domain/prompts/templates.js";
 
 export class TemplateRepo {
@@ -17,8 +17,15 @@ export class TemplateRepo {
   }
 
   save(templates: SummaryTemplate[]): void {
+    this.saveRoot({ version: 1, templates });
+  }
+
+  /** The whole file, for sync; null when there is none. */
+  root = (): Record<string, unknown> | null => readTemplatesRoot(this.file);
+
+  saveRoot(body: { version: 1; templates: SummaryTemplate[] } & Record<string, unknown>): void {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify({ version: 1, templates }, null, 2));
+    fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(body, null, 2));
     fs.renameSync(`${this.file}.tmp`, this.file);
   }
 }

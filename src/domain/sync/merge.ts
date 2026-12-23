@@ -23,7 +23,7 @@ export function same(a: unknown, b: unknown): boolean {
 const empty = (v: unknown) => v == null || v === "" || (Array.isArray(v) && !v.length);
 
 /** One value. `base` undefined = no base: the account's value wins, unless it has none. */
-function pick<T>(base: { v: T } | undefined, ours: T, theirs: T): T {
+export function pick<T>(base: { v: T } | undefined, ours: T, theirs: T): T {
   if (ours === undefined) return theirs;
   if (theirs === undefined) return ours;
   if (!base) return empty(theirs) ? ours : theirs;
@@ -31,7 +31,7 @@ function pick<T>(base: { v: T } | undefined, ours: T, theirs: T): T {
 }
 
 /** Field by field. Fields this app does not know are only in `theirs`, and stay. */
-function mergeFields<T extends object>(base: T | undefined, ours: T, theirs: T): T {
+export function mergeFields<T extends object>(base: T | undefined, ours: T, theirs: T): T {
   const out = { ...theirs } as Record<string, unknown>;
   for (const [k, v] of Object.entries(ours))
     out[k] = pick(base && { v: (base as Record<string, unknown>)[k] }, v, (theirs as Record<string, unknown>)[k]);
@@ -39,12 +39,12 @@ function mergeFields<T extends object>(base: T | undefined, ours: T, theirs: T):
 }
 
 /** A list of words: what either side added is in, what either side removed is out. */
-function mergeList(base: string[] | null | undefined, ours: string[] | null, theirs: string[] | null): string[] | null {
+export function mergeList<L extends string[] | null>(base: string[] | null | undefined, ours: L, theirs: L): L {
   if (!ours || !theirs || same(ours, base)) return theirs ?? ours;
   if (same(theirs, base)) return ours;
   const was = new Set(base ?? []);
   const [o, t] = [new Set(ours), new Set(theirs)];
-  return [...ours.filter((x) => t.has(x) || !was.has(x)), ...theirs.filter((x) => !o.has(x) && !was.has(x))];
+  return [...ours.filter((x) => t.has(x) || !was.has(x)), ...theirs.filter((x) => !o.has(x) && !was.has(x))] as L;
 }
 
 export const versionKey = (v: Pick<VersionEntry, "llmModel" | "template">) => JSON.stringify([v.llmModel, v.template ?? "general"]);

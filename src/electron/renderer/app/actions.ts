@@ -1001,7 +1001,9 @@ export function installActions(): void {
       if (t instanceof HTMLElement && t.id === "folderName") {
         const f = selFolder();
         const v = (t.textContent ?? "").replace(/\s+/g, " ").trim();
-        if (f && v && v !== f.name) {
+        // `was`: as it was drawn. Untouched, the name known by now may be newer (synced from another computer).
+        if (f && v && v !== t.dataset.was && v !== f.name) {
+          t.dataset.was = v;
           void B.renameFolder(f.id, v).then((r) => {
             if (!r.ok) {
               toast(r.error ?? tr("Could not rename."), 4000);
@@ -1013,8 +1015,8 @@ export function installActions(): void {
       }
       if (!(t instanceof HTMLElement) || t.id !== "title" || !S.detail || S.route.view !== "meeting") return;
       const v = (t.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
-      if (v && v !== S.detail.title) {
-        S.detail.title = v;
+      if (v && v !== t.dataset.was && v !== S.detail.title) {
+        S.detail.title = t.dataset.was = v;
         void B.rename(S.detail.id, v).then(loadMeetings);
       } else t.textContent = S.detail.title;
     },

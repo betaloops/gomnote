@@ -8,10 +8,15 @@ import { findMeetings } from "../../src/app/sync-files.js";
 import { type MeetingDetail, getMeeting, listMeetings, nameSpeaker, setMeetingTodo, writeMyNotes } from "../../src/app/meetings.js";
 import { NoteRepo } from "../../src/adapters/storage/notes.js";
 import { readSession, readUserNotes, updateSession, writeSession } from "../../src/adapters/storage/sessions.js";
+import { FolderRepo } from "../../src/adapters/storage/folders.js";
+import { GlossaryRepo, LexiconRepo } from "../../src/adapters/storage/glossary.js";
+import { TemplateRepo } from "../../src/adapters/storage/templates.js";
 import { VoiceRepo } from "../../src/adapters/storage/voices.js";
 import { emptyStats, type NoteJson, type SessionMeta, type SummaryVersion } from "../../src/core/data.js";
 import type { FeatureState } from "../../src/core/cloud.js";
+import { enroll } from "../../src/domain/speaker/voices.js";
 import { selectSummaryVersion } from "../../src/domain/output/markdown.js";
+import { encodePart } from "../../src/adapters/cloud/parts.js";
 import { offline, refuse, SyncServer } from "../helpers/sync-server.js";
 
 const KEY = Buffer.alloc(32, 7).toString("base64");
@@ -57,6 +62,12 @@ const version = (id: string, o: Partial<SummaryVersion> = {}): SummaryVersion =>
   ...o,
 });
 
+/** As a new installation has it. */
+const STARTER = [
+  { term: "KPI", tags: ["core"], priority: 70 },
+  { term: "deadline", tags: ["core"], priority: 68 },
+];
+
 const all: { engine: SyncEngine }[] = [];
 function computer(name: string, o: { feature?: FeatureState } = {}) {
   const base = path.join(tmp, name);
@@ -66,9 +77,41 @@ function computer(name: string, o: { feature?: FeatureState } = {}) {
     fs.rmSync(path.join(trash, path.basename(f)), { recursive: true, force: true });
     fs.renameSync(f, path.join(trash, path.basename(f)));
   };
+  const file = (f: string) => path.join(base, f);
+  const lib = {
+    folders: new FolderRepo(file("folders.json")),
+    templates: new TemplateRepo(file("templates.json")),
+    glossary: new GlossaryRepo([file("glossary.json")]),
+    lexicon: new LexiconRepo([path.resolve("data/lexicon/general.json"), file("lexicon.json")]),
+    voices: new VoiceRepo(file("voices.json"), "m"),
+    starter: () => STARTER,
+  };
+  lib.glossary.saveRoot({ version: 1, terms: STARTER });
   const c = {
     name,
     root,
+    lib,
+    file,
+    libraryChanges: 0,
+    folder(id: string, name: string | null, template?: string) {
+      const l = lib.folders.load().filter((f) => f.id !== id);
+      if (name) l.push({ id, name, ...(template ? { template } : {}) });
+      lib.folders.save(l);
+    },
+    contact: (name: string, sec: number, id: string = crypto.randomUUID()) => {
+      const s = lib.voices.load();
+      const v = { id, name, centroid: [0.6, 0.8], sec, createdAt: "2026-01-01", updatedAt: `${sec}` };
+      lib.voices.save({ ...s, voices: [...s.voices.filter((x) => x.id !== id), v] });
+      return id;
+    },
+    /** Everything in the library, for comparing. */
+    library: () => ({
+      folders: lib.folders.load(),
+      templates: lib.templates.load(),
+      terms: lib.glossary.root(),
+      fixes: lib.lexicon.root(),
+      contacts: lib.voices.load().voices,
+    }),
     notesDir,
     trash,
     keys: {
@@ -84,7 +127,7 @@ function computer(name: string, o: { feature?: FeatureState } = {}) {
     editing: null as string | null,
     notices: [] as string[],
     logs: [] as string[],
-    voices: new VoiceRepo(path.join(base, "voices.json"), "m"),
+    voices: lib.voices,
     recheck: () => {},
     changes: 0,
     engine: null as unknown as SyncEngine,
@@ -99,6 +142,8 @@ function computer(name: string, o: { feature?: FeatureState } = {}) {
         home: path.join(base, "sync"),
         root: () => root,
         notesDir: () => notesDir,
+        library: lib,
+        libraryChanged: () => void c.libraryChanges++,
         computerName: name,
         appVersion: "1.0.0",
         busy: (id) => c.busy.has(id),
@@ -741,6 +786,40 @@ describe("keep only on this computer", () => {
     expect(b.done()).toEqual([true, false]);
   });
 
+  it("kept and synced again while another computer was sending a new version: that version arrives as a whole", async () => {
+    const { a, b } = await pair();
+    const other = computer("C");
+    other.record("2026-01-05-0900");
+    await other.sync(); // something else on the server, not to be asked for again
+    await b.sync();
+    const n = b.note();
+    n.summaries = [...n.summaries, version("v2", { createdAt: "2026-01-02T10:00:00.000Z", llmModel: "x" })];
+    selectSummaryVersion(n, 1);
+    notes.save(b.meta("2026-01-01-1600").note!, n, "");
+    let sent = "";
+    server.fault = (call, done) => {
+      if (done && call.startsWith("put")) sent = call;
+      else if (sent) offline();
+    };
+    await b.sync();
+    server.fault = null;
+    expect(sent).toBe("put transcript/v2");
+    const uid = a.uid("2026-01-01-1600");
+    updateSession(a.dir("2026-01-01-1600"), { localOnly: true });
+    await a.sync();
+    expect(server.parts.has(uid)).toBe(false);
+    updateSession(a.dir("2026-01-01-1600"), { localOnly: undefined });
+    await a.sync();
+    server.calls = [];
+    await b.sync();
+    expect(server.calls.filter((x) => x.includes("fetch")).length).toBeLessThan(4);
+    await settle(b, a);
+    expect(a.note("2026-01-01-1600").summaries.map((v) => [v.id, v.segments?.length])).toEqual([
+      ["v1", 2],
+      ["v2", 2],
+    ]);
+  });
+
   it("another computer with unsent edits keeps its copy and says so", async () => {
     const { a, b } = await pair();
     keep(a);
@@ -786,6 +865,254 @@ describe("keep only on this computer", () => {
     a.restart();
     await settle(a);
     expect(a.meta().localOnly).toBe(true);
+  });
+});
+
+describe("folders, terms, fixes, templates, contacts", () => {
+  const F1 = "faaaaaa";
+  const F2 = "fbbbbbb";
+  const names = (c: ReturnType<typeof computer>) => c.library().folders.map((f) => f.name);
+  const terms = (c: ReturnType<typeof computer>) => c.lib.glossary.terms();
+  const tpl = (id: string, rules: string) => ({ id, name: "Mẫu", hint: "", sections: [], rules });
+
+  it("all of it is the same on the other computer, also what is removed; encrypted, and only once something changed", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    a.folder(F1, "Dự án mật", "daily");
+    a.lib.glossary.addTerm("Skytalk");
+    a.lib.glossary.deleteTerm("KPI");
+    a.lib.glossary.ignore("bỏ qua");
+    a.lib.lexicon.addVariant("Skytalk", "sờ cai tóc");
+    a.lib.templates.save([tpl("daily", "luật riêng")]);
+    a.contact("Lan Bí Mật", 30);
+    await settle(a, b);
+    expect(b.library()).toEqual(a.library());
+    expect(terms(b)).toEqual(["deadline", "Skytalk"]);
+    expect(b.libraryChanges).toBeGreaterThan(0);
+    expect(fs.statSync(b.file("voices.json")).mode & 0o777).toBe(0o600);
+    for (const s of ["Dự án", "Skytalk", "luật", "Lan", "bỏ qua"]) expect(server.dump()).not.toContain(Buffer.from(s).toString("latin1"));
+
+    b.folder(F1, null);
+    b.lib.voices.save({ ...b.lib.voices.load(), voices: [] });
+    b.lib.templates.save([]);
+    b.lib.glossary.unignore("bỏ qua");
+    await settle(b, a);
+    expect(a.library()).toEqual(b.library());
+    expect(a.library()).toMatchObject({ folders: [], contacts: [], templates: [] });
+    // Nothing of the user's is on a third one: it only takes.
+    const c = computer("C");
+    server.calls = [];
+    await c.sync();
+    expect(server.calls.filter((x) => x.includes("put"))).toEqual([]);
+    expect(terms(c)).toEqual(["deadline", "Skytalk"]);
+  });
+
+  it("a computer with nothing of its own sends nothing", async () => {
+    const a = computer("A");
+    await a.sync();
+    expect(server.parts.size).toBe(0);
+    expect(fs.existsSync(a.file("folders.json"))).toBe(false);
+  });
+
+  it("edits on both meet, a meeting keeps its folder", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    a.folder(F1, "Nhóm A");
+    a.record(undefined, undefined, { folder: F1 });
+    await settle(a, b);
+    expect([b.meta().folder, names(b)]).toEqual([F1, ["Nhóm A"]]);
+    a.folder(F2, "Nhóm B");
+    b.folder(F1, "Nhóm A mới");
+    a.lib.glossary.addTerm("từ A");
+    b.lib.glossary.addTerm("từ B");
+    await settle(a, b);
+    expect(b.library()).toEqual(a.library());
+    expect(names(a).sort()).toEqual(["Nhóm A mới", "Nhóm B"]);
+    expect(terms(a)).toEqual(expect.arrayContaining(["từ A", "từ B"]));
+  });
+
+  it("both had data before: one folder and one contact per name, the meetings and notes point to it", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    a.folder(F1, "Kinh doanh");
+    b.folder(F2, "kinh doanh");
+    a.contact("Lan", 10, "a-lan");
+    b.record("2026-01-02-0900", undefined, { folder: F2 });
+    nameSpeaker(b.root, b.ids()[0]!, "S1", "Lan", b.voices);
+    const old = b.note().speakers![0]!.voiceId;
+    await a.sync();
+    b.busy.add(b.ids()[0]!); // being recorded into the folder: its session.json is not ours
+    await b.sync();
+    expect([names(b), b.meta().folder]).toEqual([["kinh doanh"], F2]);
+    b.busy.clear();
+    await settle(b, a);
+    for (const c of [a, b]) {
+      expect([names(c), c.meta().folder]).toEqual([["Kinh doanh"], F1]);
+      expect(c.library().contacts.map((v) => [v.id, v.name])).toEqual([["a-lan", "Lan"]]);
+      expect([c.note().speakers![0]!.voiceId, old === "a-lan"]).toEqual(["a-lan", false]);
+      expect(c.note().summaries[0]!.speakers![0]!.voiceId).toBe("a-lan");
+    }
+  });
+
+  it("a contact renamed on one: the notes kept only on the other say it too", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    b.record();
+    nameSpeaker(b.root, b.ids()[0]!, "S1", "Lan", b.voices);
+    updateSession(b.dir(), { localOnly: true });
+    await settle(b, a);
+    const v = a.lib.voices.load();
+    v.voices[0]!.name = "Lan Anh";
+    a.lib.voices.save(v);
+    await settle(a, b);
+    expect(b.get().speakers[0]!.display).toBe("Lan Anh");
+    expect(b.get().summary).toContain("(Lan Anh)");
+  });
+
+  it("no answer, broken off, restarted: at every single request, nothing is lost or doubled", async () => {
+    for (let at = 0; at < 40; at++) {
+      for (const done of [false, true]) {
+        server = new SyncServer();
+        const [a, b] = [computer(`A${at}${done}`), computer(`B${at}${done}`)];
+        a.folder(F1, "A");
+        a.contact("Lan", 5, "x");
+        b.folder(F2, "a");
+        b.contact("lan", 9, "y");
+        b.lib.glossary.addTerm("từ B");
+        await a.sync();
+        let n = 0;
+        server.fault = (_c, d) => {
+          if (d === done && n++ === at) offline();
+        };
+        await b.sync();
+        const hit = n > at;
+        server.fault = null;
+        b.lib.glossary.addTerm("sau đó");
+        b.restart();
+        await settle(b, a);
+        expect(b.library()).toEqual(a.library());
+        expect(a.library()).toMatchObject({ folders: [{ id: F1, name: "A" }], contacts: [{ id: "x", name: "Lan", sec: 9 }] });
+        expect(terms(a)).toEqual(["KPI", "deadline", "từ B", "sau đó"]);
+        if (!hit && done) return;
+      }
+    }
+    throw new Error("never ran to the end");
+  });
+
+  it("a file is gone or the local state is lost: nothing is deleted", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    a.folder(F1, "A");
+    a.contact("Lan", 5);
+    a.lib.glossary.deleteTerm("KPI");
+    await settle(a, b);
+    expect(terms(b)).toEqual(["deadline"]);
+    const was = a.library();
+    fs.rmSync(b.file("folders.json"));
+    fs.rmSync(b.file("voices.json"));
+    fs.rmSync(b.file("glossary.json"));
+    await settle(b, a);
+    expect([a.library(), b.library()]).toEqual([was, was]);
+    fs.rmSync(b.file("sync"), { recursive: true });
+    b.restart();
+    b.folder(F2, "B");
+    await settle(b, a);
+    expect(names(a)).toEqual(["A", "B"]);
+  });
+
+  it("a file that cannot be read is neither sent nor replaced, and said; the rest syncs", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    a.folder(F1, "A");
+    await settle(a, b);
+    for (const broken of ["{", JSON.stringify({ version: 1, folders: [{ id: F1, name: "" }] })]) {
+      fs.writeFileSync(b.file("folders.json"), broken);
+      a.folder(F2, `A${broken.length}`);
+      a.lib.glossary.addTerm(`t${broken.length}`);
+      await a.sync();
+      expect(await b.sync()).toMatch(/cannot be read/);
+      expect(fs.readFileSync(b.file("folders.json"), "utf8")).toBe(broken);
+      expect(terms(b)).toContain(`t${broken.length}`);
+    }
+    fs.rmSync(b.file("folders.json"));
+    expect(await b.sync()).toBeNull();
+    await settle(a, b);
+    expect(b.library()).toEqual(a.library());
+    expect(names(a)).toHaveLength(2);
+  });
+
+  it("written by a newer app: left alone here and there, read after an update", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    a.folder(F1, "A");
+    await settle(a, b);
+    const p = server.parts.get("library")!.get("folders")!;
+    const put = async (content: object) => {
+      const at = { workspaceId: "w", item: "library", part: "folders", revision: p.revision + 1 };
+      const key = Buffer.from(KEY, "base64");
+      Object.assign(p, { revision: at.revision, seq: ++server.seq, writeId: "n", content: await encodePart(key, at, content) });
+    };
+    await put({ schema: 2, folders: "?" });
+    b.folder(F2, "B");
+    b.lib.glossary.addTerm("x");
+    expect(await b.sync()).toMatch(/newer version/);
+    expect(await b.sync()).toMatch(/newer version/);
+    expect([names(b), p.writeId]).toEqual([["A", "B"], "n"]);
+    await a.sync();
+    expect(terms(a)).toContain("x");
+    // An update reads it.
+    await put({ schema: 1, folders: [{ id: F1, name: "mới", color: "red" }] });
+    b.restart();
+    await settle(b, a);
+    expect(names(a)).toEqual(["mới", "B"]);
+    b.folder(F1, "sửa");
+    await settle(b, a);
+    expect(a.lib.folders.root()).toMatchObject({ folders: expect.arrayContaining([{ id: F1, name: "sửa", color: "red" }]) });
+  });
+
+  it("the server has nothing any more: sent again as a whole", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    a.folder(F1, "A");
+    await settle(a, b);
+    server.wipe("e2");
+    a.keys = { ...a.keys!, epoch: "e2" };
+    b.keys = { ...b.keys!, epoch: "e2" };
+    a.folder(F1, null);
+    a.folder(F2, "A2");
+    await settle(b, a);
+    // Without a common past nothing is dropped.
+    expect(names(a).sort()).toEqual(["A", "A2"]);
+    expect(b.library()).toEqual(a.library());
+  });
+
+  it("Pro ended: what others changed arrives, own edits are not sent", async () => {
+    const [a, b] = [computer("A"), computer("B", { feature: "available" })];
+    a.folder(F1, "A");
+    await settle(a, b);
+    b.features.sync = "expired";
+    a.folder(F1, "A2");
+    b.folder(F2, "B");
+    await a.sync();
+    expect(await b.sync()).toMatch(/has ended/);
+    expect(names(b).sort()).toEqual(["A2", "B"]);
+    await a.sync();
+    expect(names(a)).toEqual(["A2"]);
+    b.features.sync = "available";
+    await settle(b, a);
+    expect(names(a)).toEqual(["A2", "B"]);
+  });
+
+  it("another account: neither sent nor mixed before the user says so", async () => {
+    const a = computer("A");
+    a.folder(F1, "của tài khoản 1");
+    await a.sync();
+    server = new SyncServer();
+    const b = computer("B");
+    b.folder(F2, "của tài khoản 2");
+    await b.sync();
+    a.keys = { ...a.keys!, userId: "u2" };
+    a.restart();
+    await a.sync();
+    await a.sync();
+    expect(names(a)).toEqual(["của tài khoản 1"]);
+    expect(a.engine.status).toMatchObject({ excluded: 0, libraryExcluded: true });
+    a.engine.include();
+    await settle(a, b);
+    expect(a.engine.status).toMatchObject({ libraryExcluded: false });
+    expect(names(b)).toEqual(["của tài khoản 2", "của tài khoản 1"]);
   });
 });
 
@@ -848,9 +1175,41 @@ describe("anything in any order", () => {
       const fail = (_c: string, _d: boolean) => {
         if (rnd(12) === 0) offline();
       };
+      /** Added anywhere and never removed by anyone: must be everywhere in the end. */
+      const kept = { terms: new Set<string>(), contacts: new Set<string>() };
+      const editLibrary = (c: ReturnType<typeof computer>, i: number) => {
+        const op = rnd(8);
+        const [name, n] = [["Nhóm", "Đội", "Dự án"][rnd(3)]!, rnd(3)];
+        const folders = c.lib.folders.load();
+        const free = !folders.some((f) => f.name === name);
+        if (op === 0 && free) c.folder(`f${String(i).padStart(3, "0")}${c.name.toLowerCase().padStart(6, "0")}`, name);
+        else if (op === 1 && folders[n]) c.folder(folders[n].id, free ? name : folders[n].name, rnd(2) ? "daily" : undefined);
+        else if (op === 2 && folders[n]) {
+          c.folder(folders[n].id, null);
+        } else if (op === 3) {
+          const term = `từ ${c.name} ${i}`;
+          c.lib.glossary.addTerm(term);
+          kept.terms.add(term);
+        } else if (op === 4) {
+          const all = c.lib.glossary.terms();
+          const term = all[rnd(all.length)];
+          if (term) c.lib.glossary.deleteTerm(term);
+          kept.terms.delete(term ?? "");
+        } else if (op === 5) c.lib.lexicon.addVariant("deadline", `nghe ${i}`);
+        else if (op === 6) c.lib.templates.save([{ id: "daily", name: "D", hint: "", sections: [], rules: `luật ${c.name} ${i}` }]);
+        else if (op === 7) {
+          const s = c.lib.voices.load();
+          const who = `Người ${rnd(3)}`;
+          enroll(s, who, [rnd(9) + 1, rnd(9)], 5 + rnd(50));
+          c.lib.voices.save(s);
+          kept.contacts.add(who);
+        } else return;
+        history.push(`${c.name}: library ${op}`);
+      };
       for (let i = 0; i < 25; i++) {
         const c = cs[rnd(3)]!;
         const here = c.ids().length > 0;
+        if (rnd(3) === 0) editLibrary(c, i);
         const op = here ? rnd(13) : 9 + rnd(4);
         const say = (s: string) => history.push(`${c.name}: ${s}`);
         if (op < 2) {
@@ -911,6 +1270,17 @@ describe("anything in any order", () => {
         await settle(...cs);
       } catch (e) {
         throw new Error(`${why()}\n${(e as Error).message}`);
+      }
+      for (const c of cs) {
+        expect(c.library(), why()).toEqual(cs[0]!.library());
+        const { folders, contacts } = c.library();
+        expect(new Set(folders.map((f) => f.name.toLowerCase())).size, why()).toBe(folders.length);
+        expect(new Set(contacts.map((v) => v.name)).size, why()).toBe(contacts.length);
+        expect(c.lib.glossary.terms(), why()).toEqual(expect.arrayContaining([...kept.terms]));
+        expect(
+          contacts.map((v) => v.name),
+          why(),
+        ).toEqual(expect.arrayContaining([...kept.contacts].filter((n) => n.startsWith("Người"))));
       }
       const have = cs.filter((c) => c.ids().length);
       expect([0, 3], why()).toContain(have.length);

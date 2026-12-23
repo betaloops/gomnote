@@ -5,7 +5,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import type { Folder } from "../../core/data.js";
-import { readFoldersFile } from "../../core/schema/folders.js";
+import { readFoldersFile, readFoldersRoot } from "../../core/schema/folders.js";
 
 export interface FoldersFile {
   version: 1;
@@ -24,8 +24,14 @@ export class FolderRepo {
   }
 
   save(folders: Folder[]): void {
+    this.saveRoot({ version: 1, folders });
+  }
+
+  /** The whole file, for sync; null when there is none. */
+  root = (): Record<string, unknown> | null => readFoldersRoot(this.file);
+
+  saveRoot(body: FoldersFile & Record<string, unknown>): void {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
-    const body: FoldersFile = { version: 1, folders };
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(body, null, 2));
     fs.renameSync(`${this.file}.tmp`, this.file);
   }

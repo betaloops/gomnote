@@ -16,6 +16,7 @@ Design notes: how this part works, why, and the measurements so far.
   **A file the app writes back but cannot read is never overwritten**: broken folders.json → the app shows no folders,
   editing folders reports an error instead of saving over it; broken voices.json → voice matching runs as if the library is empty, naming/deleting voices reports an error
   (`VoiceRepo.loadForWrite`). A single broken folder (bad id, no name) is skipped.
+  [Sync](sync.md) reads and writes these files whole (`root` / `saveRoot` of each repo) and does not send one with a broken entry: skipped, it would look deleted.
   Not yet behind a schema: `app-state.json` (prefs, broken = defaults), `secrets.json` (`app/settings.ts`).
 
 ## Meeting identity: `id` and `uid`

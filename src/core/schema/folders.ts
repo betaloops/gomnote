@@ -15,7 +15,7 @@ export function isFolderId(id: unknown): id is string {
   return typeof id === "string" && /^f[0-9a-z]{6,24}$/.test(id);
 }
 
-const FolderSchema = z.looseObject({
+export const FolderSchema = z.looseObject({
   id: z.string().refine(isFolderId, "not a folder id"),
   name: z.string().refine((s) => s.trim() !== "", "empty"),
   template: z.string().optional(),
@@ -29,16 +29,21 @@ const FoldersFileSchema = z.looseObject({
 const _accepts: Folder = {} as z.infer<typeof FolderSchema>;
 void _accepts;
 
-/** folders.json → folders; a missing file has none. Unreadable or invalid → DataFileError. */
-export function readFoldersFile(file: string): Folder[] {
+/** folders.json as it is, its folders not checked one by one; null when there is no file. Unreadable or invalid → DataFileError. */
+export function readFoldersRoot(file: string): (Record<string, unknown> & { folders: unknown[] }) | null {
   let raw: unknown;
   try {
     raw = readJsonFile(file);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw e;
   }
-  return parseWith(FoldersFileSchema, migrate(raw, FOLDERS_VERSION, FOLDERS_MIGRATIONS, file), file).folders.flatMap((x) => {
+  return parseWith(FoldersFileSchema, migrate(raw, FOLDERS_VERSION, FOLDERS_MIGRATIONS, file), file);
+}
+
+/** folders.json → folders; a missing file has none. Unreadable or invalid → DataFileError. */
+export function readFoldersFile(file: string): Folder[] {
+  return (readFoldersRoot(file)?.folders ?? []).flatMap((x) => {
     const r = FolderSchema.safeParse(x);
     return r.success ? [{ id: r.data.id, name: r.data.name, ...(r.data.template ? { template: r.data.template } : {}) }] : [];
   });

@@ -30,6 +30,8 @@ export interface TermServiceOptions {
   store: Store;
   /** Accepting a term adds it to the meetings that suggested it. */
   meetingsChanged: () => void;
+  /** The user changed the library: sync sends it. */
+  edited?: () => void;
   log?: (m: string) => void;
 }
 
@@ -82,6 +84,7 @@ export class TermService {
     } catch (e) {
       return { ok: false, error: (e as Error).message, ...this.safeView() };
     }
+    this.o.edited?.();
     if (meetings) this.o.meetingsChanged();
     return { ok: true, ...this.safeView() };
   }

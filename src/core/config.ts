@@ -33,7 +33,7 @@ export interface Config {
     recordingsDir: string;
     /** Machine-wide runtime state: the model RAM lock (adapters/models/ram.ts). */
     runDir: string;
-    /** Named voices (domain/speaker/voices.ts): embeddings + names, local only, 0600. */
+    /** Named voices (domain/speaker/voices.ts): embeddings + names, 0600. */
     voicesFile: string;
     /** tools/mic-watch binary (meeting detection): which processes use the microphone. */
     micWatch: string;

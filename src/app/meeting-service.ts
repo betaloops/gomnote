@@ -393,6 +393,7 @@ export class MeetingService {
       return { ok: false, error };
     }
     repo.save(store);
+    this.d.sync?.edited();
     let renamed = 0;
     if (r.renamedFrom !== null) {
       renamed = renameContactInNotes(this.d.root(), voiceId, r.voice.name, (id) => this.isRecording(id) || this.isProcessing(id));
@@ -407,6 +408,7 @@ export class MeetingService {
     const store = repo.loadForWrite();
     if (!deleteVoice(store, voiceId)) return false;
     repo.save(store);
+    this.d.sync?.edited();
     return true;
   }
 }

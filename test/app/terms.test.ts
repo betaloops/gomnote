@@ -21,6 +21,7 @@ let root: string;
 let store: Store;
 let pushes: number;
 let meetingEvents: number;
+let edits: number;
 
 const hint = (term: string): TermHint => ({ term, at: 12, quote: `… ${term} …`, count: 2 });
 
@@ -38,6 +39,7 @@ const service = () =>
     lexiconFiles: () => [path.join(path.dirname(files[files.length - 1]!), "lexicon.json")],
     store,
     meetingsChanged: () => meetingEvents++,
+    edited: () => edits++,
   });
 
 beforeEach(() => {
@@ -47,11 +49,22 @@ beforeEach(() => {
   store = new Store({ recording: null, termsPending: 0 } as unknown as AppState);
   pushes = 0;
   meetingEvents = 0;
+  edits = 0;
   store.subscribe(() => pushes++);
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
 
 describe("TermService", () => {
+  it("tells sync about every change of the library, not about a refused one", () => {
+    const s = service();
+    s.addTerm("SkyTalk");
+    s.addTerm("skytalk"); // there already
+    s.dismiss("x", "x");
+    s.unignore("x");
+    s.removeTerm("SkyTalk");
+    expect(edits).toBe(4);
+  });
+
   it("shows an empty library, and counts the queue into the state", () => {
     session(0, [hint("SkyTalk"), hint("Pipeline")]);
     const v = service().view();

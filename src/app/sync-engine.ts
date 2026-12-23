@@ -1,6 +1,6 @@
 /**
- * Sends and receives meetings (docs/design/sync.md "Sending and receiving"). One pass: what changed on the server is noted,
- * then every meeting that differs is fetched, merged, written here and sent. Each step can be repeated: after a crash, a
+ * Sends and receives (docs/design/sync.md "Sending and receiving"). One pass: what changed on the server is noted, then the
+ * library (folders, terms, contacts…; sync-library.ts) and every meeting that differs is fetched, merged, written here and sent. Each step can be repeated: after a crash, a
  * lost answer or a refusal the next pass goes on from what is saved in `sync/`.
  *
  * What the user wants is in the files (`localOnly` in session.json) or saved at once (a deletion), so it survives being
@@ -20,6 +20,7 @@ import {
   type PartName,
   type SyncBase,
 } from "../core/schema/sync.js";
+import type { LibraryPart } from "../core/schema/sync-library.js";
 import { conflictLabel, mergeMeeting, mergeText, same } from "../domain/sync/merge.js";
 import { titleOf, toContents, toFiles, versionIds, withSkipped, type MeetingFiles } from "../domain/sync/parts.js";
 import { summaryVersions } from "../domain/output/markdown.js";
@@ -44,6 +45,7 @@ import {
   writeMeeting,
   type Found,
 } from "./sync-files.js";
+import { Library, LIBRARY, type LibraryDeps } from "./sync-library.js";
 
 /** Asks for changes this often while the app runs. */
 const EVERY_MS = 5 * 60_000;
@@ -86,6 +88,7 @@ export interface EngineDeps {
   home: string;
   root: () => string;
   notesDir: () => string;
+  library: LibraryDeps;
   computerName: string;
   appVersion: string;
   /** Recorded, processed or waiting for it: its files belong to someone else. */
@@ -95,6 +98,8 @@ export interface EngineDeps {
   trash: (file: string) => Promise<void>;
   /** Meetings changed on disk. */
   changed: () => void;
+  /** Files of the library changed on disk. */
+  libraryChanged: () => void;
   onStatus: () => void;
   /** Something the user should know once. */
   notice: (text: string) => void;
@@ -112,7 +117,8 @@ class Later extends Error {}
 class NoAnswer extends Error {}
 
 const isNew = (p: ItemState["parts"][string]) => p.rev > Math.abs(p.have);
-const isMeeting = (id: string) => id !== "library";
+const isMeeting = (id: string) => id !== LIBRARY;
+const libraryOf = (d: EngineDeps) => new Library(d.library, { root: d.root(), computer: d.computerName, busy: d.busy });
 const wait = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 
 export class SyncEngine {
@@ -232,7 +238,8 @@ export class SyncEngine {
       progress: this.progress,
       syncedAt: this.syncedAt,
       problem: this.problem,
-      excluded: s.state?.excluded.length ?? 0,
+      excluded: s.state?.excluded.filter(isMeeting).length ?? 0,
+      libraryExcluded: !!s.state?.excluded.includes(LIBRARY),
       deleted: this.deleted().length,
     };
   }
@@ -328,7 +335,7 @@ export class SyncEngine {
     return r;
   }
 
-  /** The meetings of another account that are here: they may be sent to this one after all. All of them, or one. */
+  /** What is here of another account may be sent to this one after all: all of it, or one meeting. */
   include(uid?: string): void {
     const s = this.open();
     if (!s?.state?.excluded.length) return;
@@ -351,8 +358,9 @@ export class SyncEngine {
     this.problem = this.syncedAt = null;
     this.failures = 0;
     if (!this.store.state) {
-      // Another account was synced here: its meetings do not go to this one unless the user says so.
-      const excluded = repo.all().length ? [...findMeetings(this.d.root()).keys()] : [];
+      // Another account was synced here: what is here does not go to this one unless the user says so.
+      const other = repo.all().length > 0;
+      const excluded = other ? [...findMeetings(this.d.root()).keys(), ...(libraryOf(this.d).isUsed ? [LIBRARY] : [])] : [];
       this.store.saveState({ version: 1, epoch: k.epoch, seq: 0, excluded });
     }
     // What this app could not read before, it may read after an update.
@@ -444,6 +452,7 @@ class Pass {
     for (let round = 0; ; round++) {
       await this.receive();
       this.again = false;
+      await this.library(); // before the meetings: their folders and contacts
       const { groups, count } = this.todo();
       const total = done + count;
       if (count) progress(done, total);
@@ -481,8 +490,10 @@ class Pass {
 
   private async receive(): Promise<void> {
     if (this.store.state!.epoch !== this.k.epoch) this.store.reset(this.k.epoch);
+    let at = this.store.state!.seq;
+    let again = false;
     for (;;) {
-      const c = await this.call((token) => this.d.client.syncChanges(token, this.store.state!.seq));
+      const c = await this.call((token) => this.d.client.syncChanges(token, at));
       if (c.epoch !== this.k.epoch) throw new Restart("the synced data was started over");
       if (c.minApp && compareVersions(this.d.appVersion, c.minApp) < 0)
         throw new Stop(t("Meetings were synced by a newer version. Update the app to go on."));
@@ -493,16 +504,25 @@ class Pass {
         touched.add(p.item);
         const st = this.store.item(p.item);
         const old = st.parts[p.part];
-        // Revisions start again after the content was deleted: what is known of the old ones is worth nothing.
+        // Revisions start again after the content was deleted (kept on one computer, then synced again). What else is known
+        // of it may be gone too, and nothing says which parts: everything is listed once more, from the start.
         const restarted = !!old && p.revision <= old.rev && p.seq > old.seq;
-        if (restarted) for (const [name, x] of Object.entries(st.parts)) if (x.seq <= old.seq) delete st.parts[name];
+        if (restarted) {
+          again = true;
+          st.parts = {};
+          this.store.saveState({ ...this.store.state!, seq: 0 });
+        }
         st.parts[p.part] = { rev: p.revision, seq: p.seq, key: p.keyVersion, device: p.device, have: restarted ? 0 : (old?.have ?? 0) };
         st.seq = Math.max(st.seq, p.seq);
       }
       for (const uid of touched) this.store.saveItem(uid);
       // What is left to do is in the meetings' own state by now.
-      this.store.saveState({ ...this.store.state!, seq: c.next });
-      if (!c.more) return;
+      if (!again) this.store.saveState({ ...this.store.state!, seq: c.next });
+      at = c.next;
+      if (c.more) continue;
+      if (!again) return;
+      again = false;
+      at = 0;
     }
   }
 
@@ -529,7 +549,7 @@ class Pass {
     this.checkFolders(here);
     const s = this.store;
     const st = s.state!;
-    const excluded = st.excluded.filter((uid) => !s.items.get(uid)?.seq);
+    const excluded = st.excluded.filter((uid) => !isMeeting(uid) || !s.items.get(uid)?.seq);
     if (excluded.length !== st.excluded.length) s.saveState({ ...st, excluded });
     const own: { uid: string; found: Found[] }[] = [];
     for (const [uid, found] of here)
@@ -628,6 +648,83 @@ class Pass {
       else (into as Record<string, unknown>)[r.part] = v;
     }
     return bad;
+  }
+
+  // ── the library ──
+
+  /** Each list on its own: one that cannot be read here or there does not hold up the others. */
+  private async library(): Promise<void> {
+    if (this.store.state!.excluded.includes(LIBRARY)) return;
+    const lib = libraryOf(this.d);
+    const st = this.store.item(LIBRARY);
+    const saved = this.store.base(LIBRARY);
+    if (st.frozen && this.canSend && !(await this.sendFrozen(LIBRARY, st, saved)) && this.again) return;
+
+    const problems = new Set<ItemState["problem"]>();
+    const names = lib.parts.filter((n) => {
+      const why = lib.broken(n);
+      if (why) this.d.log(`sync: ${n}: ${why}`);
+      if (why) problems.add("broken");
+      return !why;
+    });
+    const wanted = names.filter((n) => {
+      const p = st.parts[n];
+      return !!p && (isNew(p) || (p.have > 0 && saved.parts[n] === undefined));
+    });
+    const got: Contents = {};
+    const bad = await this.get(LIBRARY, wanted, got).catch((e) => {
+      if (!(e instanceof Later)) throw e;
+      this.again = true;
+      return null;
+    });
+    if (!bad) return;
+    this.check();
+    // Meetings may have to move to another folder: not while they cannot be seen.
+    if (Object.keys(got).length) this.checkFolders(findMeetings(this.d.root()));
+
+    // Nothing waits in here: what the user edits meanwhile is in the files before or after it.
+    const unsent = new Map<string, LibraryPart>();
+    for (const n of names) {
+      const p = st.parts[n];
+      const e = bad.get(n);
+      if (e) p!.have = -p!.rev;
+      if (p && p.have < 0 && !isNew(p)) {
+        problems.add(e instanceof NewerPartError || (!e && st.problem === "newer") ? "newer" : "unreadable");
+        continue;
+      }
+      if (!p) delete saved.parts[n];
+      const base = (saved.parts[n] ?? null) as LibraryPart | null;
+      const theirs = ((got as Record<string, unknown>)[n] ?? base) as LibraryPart | null;
+      try {
+        const r = lib.merge(n, base, theirs);
+        if (!r) continue;
+        if (r.written) this.d.libraryChanged();
+        if (theirs) saved.parts[n] = theirs;
+        if (p) p.have = p.rev;
+        if (r.send) unsent.set(n, r.merged);
+      } catch (e) {
+        this.d.log(`sync: ${n}: ${(e as Error).message}`);
+        problems.add("broken");
+      }
+    }
+    this.store.saveBase(LIBRARY, saved);
+    for (const key of [...this.ahead.keys()]) if (key.startsWith(`${LIBRARY} `)) this.ahead.delete(key);
+
+    st.problem = null;
+    if (this.canSend)
+      for (const [n, content] of unsent) {
+        if (await this.sendPart(LIBRARY, st, saved, n, content)) continue;
+        if (this.again || !this.canSend) break;
+        problems.add("too-large");
+      }
+    // The first two are looked at again when the app is started.
+    st.problem = (["newer", "unreadable", "too-large", "broken"] as const).find((x) => problems.has(x)) ?? null;
+    this.store.saveItem(LIBRARY);
+    if (st.problem === "newer") this.problem ??= t("Folders, terms or contacts were changed by a newer version. Update the app to go on.");
+    else if (st.problem === "unreadable")
+      this.problem ??= t("Some folders, terms or contacts on the server cannot be read. What is on this computer stays.");
+    else if (st.problem === "too-large") this.problem ??= t("There are too many terms or contacts to sync.");
+    else if (st.problem) this.problem ??= t("A file with folders, terms or contacts on this computer cannot be read, so it is not synced.");
   }
 
   // ── one meeting ──
@@ -950,18 +1047,7 @@ class Pass {
     if (unsent.length && !send) return;
     for (const n of unsent) {
       if (st.deleting) return;
-      saved.write = {
-        part: n,
-        base: st.parts[n]?.rev ?? 0,
-        key: Math.max(...Object.keys(this.k.workspaceKeys).map(Number)),
-        epoch: this.k.epoch,
-        writeId: randomUUID(),
-        content: merged[n],
-      };
-      this.store.saveBase(uid, saved);
-      st.frozen = true;
-      this.store.saveItem(uid);
-      if (await this.sendFrozen(uid, st, saved)) continue;
+      if (await this.sendPart(uid, st, saved, n, merged[n])) continue;
       // Not again until it is edited.
       if ((st.problem as string | null) === "too-large") break;
       return;
@@ -975,6 +1061,21 @@ class Pass {
     if (st.parts.info) st.parts.info.have = -st.parts.info.rev;
     this.setProblem(uid, e instanceof NewerPartError ? "newer" : "unreadable");
     this.store.saveItem(uid);
+  }
+
+  private sendPart(uid: string, st: ItemState, saved: SyncBase, part: string, content: unknown): Promise<boolean> {
+    saved.write = {
+      part,
+      base: st.parts[part]?.rev ?? 0,
+      key: Math.max(...Object.keys(this.k.workspaceKeys).map(Number)),
+      epoch: this.k.epoch,
+      writeId: randomUUID(),
+      content,
+    };
+    this.store.saveBase(uid, saved);
+    st.frozen = true;
+    this.store.saveItem(uid);
+    return this.sendFrozen(uid, st, saved);
   }
 
   /** Sends the frozen write. After a lost answer the same write is sent again: the server knows it by its id. False = not taken. */

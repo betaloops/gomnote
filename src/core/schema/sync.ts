@@ -5,6 +5,7 @@
 import { z } from "zod";
 import { MEETING_LANGUAGES } from "../asr.js";
 import { layers, segment, track } from "./note.js";
+import { LIBRARY_SCHEMAS } from "./sync-library.js";
 
 /** Raised only when an older app would misread the content. */
 export const PART_SCHEMA = 1;
@@ -97,7 +98,7 @@ export type Contents = {
 };
 export type PartName = keyof Contents & string;
 
-const SCHEMAS: Record<string, z.ZodType> = { info, mine, voice, summary, transcript };
+const SCHEMAS: Record<string, z.ZodType> = { info, mine, voice, summary, transcript, ...LIBRARY_SCHEMAS };
 
 /** Written by a newer app in a way this one cannot read: left alone, never sent back. */
 export class NewerPartError extends Error {}
@@ -123,7 +124,7 @@ const partState = z.object({
   have: z.number(),
 });
 
-/** Why a meeting is not synced though it should be. */
+/** Why a meeting (or a list of the library) is not synced though it should be. */
 const PROBLEMS = ["too-large", "newer", "unreadable", "broken", "kept"] as const;
 export type SyncProblem = (typeof PROBLEMS)[number];
 
@@ -159,7 +160,7 @@ export const syncStateSchema = z.object({
   version: z.literal(1),
   epoch: z.string(),
   seq: z.number(),
-  /** Meetings of another account that were here when sync was turned on. */
+  /** Meetings of another account that were here when sync was turned on; `library` = its folders, terms, contacts… too. */
   excluded: z.array(z.string()).default([]),
 });
 export type SyncState = z.infer<typeof syncStateSchema>;

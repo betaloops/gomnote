@@ -14,29 +14,22 @@ const GLOSSARY_MIGRATIONS: Migration[] = [];
 const LEXICON_VERSION = 1;
 const LEXICON_MIGRATIONS: Migration[] = [];
 
+const term = z.string().refine((s) => s.trim() !== "", "empty");
+export const GlossaryTermSchema = z.looseObject({ term, tags: z.array(z.string()), priority: z.number() });
+export const GlossaryTagSchema = z.looseObject({ name: z.string(), label: z.string().optional(), deleted: z.boolean().optional() });
+export const LexiconEntrySchema = z.looseObject({ term, variants: z.array(z.string()), exact: z.boolean().optional() });
+
 const GlossaryFileSchema = z.looseObject({
   version: z.literal(GLOSSARY_VERSION),
   promptTemplate: z.string().optional(),
-  terms: z.array(
-    z.looseObject({
-      term: z.string().refine((s) => s.trim() !== "", "empty"),
-      tags: z.array(z.string()),
-      priority: z.number(),
-    }),
-  ),
+  terms: z.array(GlossaryTermSchema),
   // A tag without a usable name is skipped by GlossaryRepo.load, as before: not worth failing the file.
-  tags: z.array(z.looseObject({ name: z.string(), label: z.string().optional(), deleted: z.boolean().optional() })).optional(),
+  tags: z.array(GlossaryTagSchema).optional(),
 });
 
 const LexiconFileSchema = z.looseObject({
   version: z.literal(LEXICON_VERSION),
-  entries: z.array(
-    z.looseObject({
-      term: z.string().refine((s) => s.trim() !== "", "empty"),
-      variants: z.array(z.string()),
-      exact: z.boolean().optional(),
-    }),
-  ),
+  entries: z.array(LexiconEntrySchema),
 });
 
 const _glossary: GlossaryFile = {} as z.infer<typeof GlossaryFileSchema>;
@@ -50,6 +43,9 @@ export function readGlossaryFile(file: string): GlossaryFile & Record<string, un
     Record<string, unknown>;
 }
 
-export function readLexiconFile(file: string): LexiconEntry[] {
-  return parseWith(LexiconFileSchema, migrate(readJsonFile(file), LEXICON_VERSION, LEXICON_MIGRATIONS, file), file).entries;
+/** The same for a lexicon file. */
+export function readLexiconRoot(file: string): Record<string, unknown> & { entries: LexiconEntry[] } {
+  return parseWith(LexiconFileSchema, migrate(readJsonFile(file), LEXICON_VERSION, LEXICON_MIGRATIONS, file), file);
 }
+
+export const readLexiconFile = (file: string): LexiconEntry[] => readLexiconRoot(file).entries;

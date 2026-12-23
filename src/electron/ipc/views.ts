@@ -243,6 +243,8 @@ export interface SyncStatus {
   problem: string | null;
   /** Meetings of another account on this computer, left out until the user says otherwise. */
   excluded: number;
+  /** The same for the folders, terms, templates and contacts here. */
+  libraryExcluded: boolean;
   /** Meetings that can be restored. */
   deleted: number;
 }

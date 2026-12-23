@@ -1,7 +1,7 @@
 # Sync between a user's computers
 
-**Built:** the server (all of it), and in the app the keys and the meetings. **Not built yet:** folders, terms, fixes, templates and contacts; the list of computers.
-[Building it](#building-it) has the order. A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
+**Built:** the server (all of it), and in the app the keys, the meetings and the library (folders, terms, fixes, templates, contacts). **Not built yet:** the list
+of computers, turning sync off, a new code. [Building it](#building-it) has the order. A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
 private content the server cannot read.
 
 The first version syncs the computers of **one person**. Sharing comes later. What is shared will be readable by the server; everything else stays
@@ -61,8 +61,8 @@ be shared. "Sync this meeting" in the same menu undoes it.
 
 **Deleted meetings.** "Recently deleted" in Settings → Profile lists what was deleted in the last 30 days, with "Restore".
 
-**Another account.** When a second account turns sync on here, the meetings already on the computer are left out and marked. Settings → Profile says how many, with
-"Sync them too". For one meeting: "Sync this meeting" in its ⋯ menu.
+**Another account.** When a second account turns sync on here, the meetings already on the computer are left out and marked, and its folders, terms, templates and
+contacts are neither sent nor mixed with the account's. Settings → Profile says so, with "Sync them too". For one meeting: "Sync this meeting" in its ⋯ menu.
 
 **Turning it off.** Per computer; local data stays. "Delete synced data" deletes everything on the server, for all computers. It works without Pro too.
 
@@ -77,10 +77,12 @@ The server stores **items** made of **parts**. A part is the unit that is sent, 
 | | `summary/<version>` | summary with its ticks, title, LLM model, template, speaker names |
 | | `mine` | My notes. A part of its own, so it is never shared with the meeting |
 | | `voice` | per version: voice vectors of the speakers, and which contact each one is. Never shared either |
-| library | `folders`, `terms`, `fixes`, `templates` | the matching file |
+| library (item `library`) | `folders`, `terms`, `fixes`, `templates` | the matching file; `fixes` is the user's own, not the ones that come with the app |
 | | `voices/<model>` | contacts. Vectors of different embedding models are not comparable, so one part per model |
 
 - A meeting is addressed by `uid`. Its `id` is chosen per computer: if the folder name is taken, `-2` is added.
+- A library part has every optional field filled in, so that "none" can be told from "not known to this app". An entry this app could not use makes the whole
+  part unreadable to it: dropped quietly, it would look deleted.
 - Contents are JSON, compressed, then encrypted. Each has a schema version. Unknown fields are kept when writing back.
 - Versions without an `id` (older notes) get one from their `createdAt`, the same on every computer.
 
@@ -141,14 +143,22 @@ depends on how R2 orders two writes to one name.
 - After a 409 the app waits a short random time before trying again, so that two computers do not keep refusing each other.
 - A new meeting is sent with `info` last. A meeting without `info`, or a version whose parts have not all arrived, is not shown.
 
+**The library** goes before the meetings in each pass, so that their folders and contacts are there. Its lists are independent: one that cannot be read, here or on
+the server, does not hold up the others. Reading a file, merging and writing it happen without a pause, so an edit in the app is before or after it, never lost.
+When folders or contacts become one while a meeting is recorded or processed, that list waits: the meeting may name the old one.
+
 **When.** 3 s after an edit (My notes: 10 s after the last key, and when leaving the box), at launch, when the window gets focus (at most once a minute),
 and every 5 minutes. After an error: waits longer each time, up to 15 minutes. The access token is reused until it expires instead of refreshing the session every time.
+
+**Content that was deleted and sent again.** When a meeting was kept on one computer and then synced again, its revisions start from 1. A computer that was away sees a revision
+that is not higher but came later. What else it knows about that meeting's parts is then worthless (a part it had sent may be gone), so it forgets it and lists everything once
+more from the start; contents it has are not fetched again.
 
 **Finding local changes.** At each sync the app compares files with what it last synced (time and size, then hash). Events in the app only make it
 start sooner. Changes made by the CLI are therefore found too.
 
 **Local state.** `sync/` in the app home, one folder per account: `state.json` (`seq`, `epoch`, meetings left out), and per meeting the revision of each part, unsent
-deletions and a copy of the last synced `info`, `mine`, `summary` and `voice` (the base for merging). If it is lost or unreadable, the next sync compares everything again. That never deletes anything.
+deletions and a copy of the last synced `info`, `mine`, `summary` and `voice` (the base for merging). `library.json` and `library.base.json`: the same for the library. If it is lost or unreadable, the next sync compares everything again. That never deletes anything.
 
 ## Two computers changed the same part
 
@@ -161,15 +171,20 @@ Merging runs in the app, in `domain/sync/`: pure functions, unit-tested. "Later"
 | `summary` | ticks and speaker names one by one; the same one changed twice: the later one wins |
 | `transcript` | never changes |
 | versions | both kept. Same model and template: the later one replaces the other, as "Summarize again" does today |
-| library lists | entry by entry (folder id, term, template id, contact id). Changed here and deleted there: kept |
-| a contact's voice | the one built from more speech |
+| library lists | entry by entry (folder id, term, template id, contact id), then field by field. Changed here and deleted there: kept |
+| a template | the same field changed twice: both are kept, ours as a template of its own with this computer's name |
+| a contact's voice | changed on one side: that one. On both: the one built from more speech |
 
 **First sync of a computer that already has data** (no base yet): everything from both sides is kept.
 
 - The same `uid` on both sides (app home copied from another computer) is one meeting: fields from the account win, a tick on either side counts, in My notes,
   lines both sides have appear once and the others are all kept.
 - Two contacts with the same name become one, and the notes here point to it. The app requires contact names to be unique.
+- Two folders with the same name become one, and the meetings here move to it. Exception: two folders every computer already knows get the same name at once; both
+  stay, one as "Name (2)", because meetings on other computers point to each.
 - Starter terms still untouched on the new computer are not counted as the user's. Otherwise, starter terms deleted on another computer would come back.
+- A library file that is missing is not a deletion of what was in it: it is written again from the account.
+- A contact renamed elsewhere is renamed in the notes here too, also in meetings kept only on this computer.
 
 ## Deleting
 
@@ -188,10 +203,11 @@ Merging runs in the app, in `domain/sync/`: pure functions, unit-tested. "Later"
 | Offline, server down | everything works, "not synced", tried again later |
 | The app quits in the middle | continues at the next launch; every step can be repeated |
 | The meeting is being recorded or processed here | that meeting waits, others sync |
+| Synced content arrives while a name, title or term is being typed | the list changes around the field; what is typed stays and is not saved before the user leaves the field |
 | The user is typing in My notes | the incoming text waits until they leave the box, then merges. Every save also compares the file with the text the edit started from, and keeps both if it changed |
 | A file changed between reading and writing | checked just before writing: merged again, not overwritten |
 | Disk full, file not writable | nothing half-written (temp file, then rename); `seq` not saved, tried again |
-| Local file broken | not sent and not overwritten, as today; that meeting is marked |
+| Local file broken | not sent and not overwritten, as today; that meeting is marked. A library file: the status line says so |
 | A part cannot be decrypted or read | skipped and reported; the local copy stays; others sync |
 | Data written by a newer app | left alone and not sent back; the app asks for an update |
 | The format changes so much that older apps would damage it | the workspace has a minimum app version; an older app stops syncing and asks for an update |
@@ -248,12 +264,13 @@ Before release: load-test D1 on its own database ([pro.md](pro.md#storage)), wit
 
 | Layer | File | Role |
 |---|---|---|
-| core | `core/cloud.ts`, `core/schema/sync.ts` | API calls; schemas of the parts and the local state |
-| domain | `domain/sync/recovery-code.ts`, `cloud-folder.ts`, `parts.ts`, `merge.ts` | the code; is a folder synced by another service; session.json + note.json + notes.md ↔ parts; merging |
+| core | `core/cloud.ts`, `core/schema/sync.ts`, `sync-library.ts` | API calls; schemas of the parts and the local state |
+| domain | `domain/sync/recovery-code.ts`, `cloud-folder.ts`, `parts.ts`, `merge.ts`, `library.ts` | the code; is a folder synced by another service; session.json + note.json + notes.md ↔ parts; merging a meeting; merging the library |
 | adapters | `adapters/cloud/crypto.ts`, `adapters/cloud/parts.ts`, `adapters/storage/sync-state.ts` | encryption; a part ↔ what is sent (JSON, gzip, encrypted); `sync/` |
 | app | `app/sync.ts` | `SyncService`: the keys |
 | | `app/sync-engine.ts` | `SyncEngine`: when, what, order, retries, deletions, keeping a meeting here |
 | | `app/sync-files.ts` | the files of a meeting: find, has it changed, read, write |
+| | `app/sync-library.ts` | the library's files ↔ parts; meetings and notes follow folders and contacts that became one |
 | electron | IPC, `renderer/app/sync.ts` | turning on, status, recently deleted; later the computers. Marks and menu of a meeting: `ui.ts` `syncText`, `meeting.ts` `keepItem` |
 
 A request goes through `AccountService.call`: it keeps the access token until the server refuses it, then refreshes the session once. Every 10 minutes at
@@ -301,7 +318,7 @@ Not the port your own app uses: a server with another database ends its session.
 1. Done: entitlements on the server, and the lock in the app.
 2. Done: server: sync. Recovery code and keys: turning on, second computer, starting over.
 3. Done: meetings: send, receive, merge, delete, restore, keep on one computer.
-4. Library: folders, terms, fixes, templates, contacts.
+4. Done: library: folders, terms, fixes, templates, contacts.
 5. Computers list, turning off, deleting synced data, a new recovery code.
 6. Load test, two real computers for a week, then release.
 
@@ -310,5 +327,4 @@ Tests: merging as pure functions, every pair of edits; computers in temp folders
 the engine or of merging. Speaker
 names and ticks unchanged after a round trip; a meeting kept on one computer never reaches the server; server tests that one workspace cannot reach another; the cases in [pro.md](pro.md#adding-a-pro-feature).
 
-To change in the same release: "Privacy" in both READMEs, the "never leaves the machine" comment in `domain/speaker/voices.ts`, [speakers.md](speakers.md),
-[data-files.md](data-files.md).
+To change in the same release: "Privacy" in both READMEs.

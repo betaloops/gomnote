@@ -31,7 +31,7 @@ Setting up the environment and review rules: [CONTRIBUTING.md](../.github/CONTRI
 | Notes: my notes, versions, action items, playback, audio export | [design/notes.md](design/notes.md) |
 | Release build (.dmg): signing, notarization, permissions across updates | [design/release.md](design/release.md) |
 | Pro features: account; entitlements and the lock (not built yet) | [design/pro.md](design/pro.md) |
-| Sync between a user's computers (server, keys and meetings built; folders, terms and contacts not yet) | [design/sync.md](design/sync.md) |
+| Sync between a user's computers (server, keys, meetings and library built; list of computers and turning off not yet) | [design/sync.md](design/sync.md) |
 
 ## Writing docs
 

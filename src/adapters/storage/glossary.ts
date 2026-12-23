@@ -15,7 +15,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { readGlossaryFile, readLexiconFile } from "../../core/schema/glossary.js";
+import { readGlossaryFile, readLexiconFile, readLexiconRoot } from "../../core/schema/glossary.js";
 import { mergeGlossary, type Glossary } from "../../domain/lang/glossary.js";
 import { mergeLexicon } from "../../domain/lang/lexicon.js";
 import type { GlossaryFile, LexiconEntry } from "../../core/data.js";
@@ -52,6 +52,7 @@ function normalizeTerm(raw: unknown): string {
 // ───────────────────────── overlay file ─────────────────────────
 
 type Overlay = GlossaryFile & Record<string, unknown>;
+type LexiconRoot = Record<string, unknown> & { entries: LexiconEntry[] };
 
 function readOverlay(file: string): Overlay {
   if (!fs.existsSync(file)) return { version: 1, terms: [] };
@@ -228,6 +229,16 @@ export class GlossaryRepo {
   unignore(rawTerm: unknown): void {
     unignoreTerm(this.files, rawTerm);
   }
+
+  /** The user's file as a whole, for sync; null when there is none. */
+  root(): Overlay | null {
+    const f = overlayOf(this.files);
+    return fs.existsSync(f) ? readGlossaryFile(f) : null;
+  }
+
+  saveRoot(o: Overlay): void {
+    writeOverlay(overlayOf(this.files), o);
+  }
 }
 
 /**
@@ -242,16 +253,21 @@ function addLexiconVariant(files: string[], rawTerm: unknown, rawVariant: unknow
   if (variant.toLowerCase() === term.toLowerCase()) return;
   const merged = loadLexicon(files).find((e) => e.term.toLowerCase() === term.toLowerCase());
   if (merged?.variants.some((v) => v.toLowerCase() === variant.toLowerCase())) return;
-  const file = files[files.length - 1];
-  if (!file) throw new Error(tr("No lexicon file is configured."));
-  let o: Record<string, unknown> & { entries: LexiconEntry[] } = { version: 1, entries: [] };
-  if (fs.existsSync(file)) {
-    const entries = readLexiconFile(file); // a broken file throws here: never overwritten
-    o = { ...(JSON.parse(fs.readFileSync(file, "utf8")) as Record<string, unknown>), entries };
-  }
+  const file = userLexicon(files);
+  const o: LexiconRoot = fs.existsSync(file) ? readLexiconRoot(file) : { version: 1, entries: [] }; // a broken file throws: never overwritten
   const e = o.entries.find((x) => x.term.toLowerCase() === term.toLowerCase());
   if (e) e.variants.push(variant);
   else o.entries.push({ term: merged?.term ?? term, variants: [variant] });
+  writeLexicon(file, o);
+}
+
+function userLexicon(files: string[]): string {
+  const file = files[files.length - 1];
+  if (!file) throw new Error(tr("No lexicon file is configured."));
+  return file;
+}
+
+function writeLexicon(file: string, o: LexiconRoot): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(o, null, 2)}\n`);
   fs.renameSync(`${file}.tmp`, file);
@@ -269,5 +285,15 @@ export class LexiconRepo {
   /** `variant` is how whisper writes `term`: tầng 3 replaces it. */
   addVariant(term: unknown, variant: unknown): void {
     addLexiconVariant(this.files, term, variant);
+  }
+
+  /** The user's file as a whole, for sync; null when there is none. */
+  root(): LexiconRoot | null {
+    const f = userLexicon(this.files);
+    return fs.existsSync(f) ? readLexiconRoot(f) : null;
+  }
+
+  saveRoot(o: LexiconRoot): void {
+    writeLexicon(userLexicon(this.files), o);
   }
 }

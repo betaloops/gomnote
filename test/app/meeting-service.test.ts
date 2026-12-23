@@ -270,7 +270,7 @@ describe("MeetingService", () => {
     const lan = enroll(store, "Lan", [1, 0], 10);
     enroll(store, "An", [0, 1], 10);
     repo.save(store);
-    const { svc, changed } = setup();
+    const { svc, changed, sync } = setup();
     expect(svc.listContacts().map((c) => [c.name, c.title])).toEqual([
       ["An", ""],
       ["Lan", ""],
@@ -282,6 +282,8 @@ describe("MeetingService", () => {
     expect(changed).toHaveBeenCalled();
     expect(svc.listVoices().find((v) => v.id === lan.id)).toMatchObject({ name: "Lan Phạm", title: "Trưởng phòng" });
     expect(svc.editContact("nope", { title: "x" })).toEqual({ ok: false, error: "Contact not found." });
+    expect([svc.deleteVoice("nope"), svc.deleteVoice(lan.id)]).toEqual([false, true]);
+    expect(sync.edited).toHaveBeenCalledTimes(3); // title, name, deleted: sync sends them
   });
 });
 

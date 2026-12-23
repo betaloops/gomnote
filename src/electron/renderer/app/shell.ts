@@ -200,7 +200,9 @@ export function renderMain(force = false): void {
     setHtml(v, viewHome());
   } else if (S.route.view === "contacts") {
     setHtml(top, topHome(tr("Contacts")));
+    const typing = same && !force ? keepTyping() : null;
     setHtml(v, viewContacts());
+    typing?.();
   } else if (S.route.view === "meeting") {
     setHtml(top, S.detail ? topMeeting(S.detail) : "");
     if (!(S.detail && same && patchLive(S.detail))) {
@@ -211,8 +213,10 @@ export function renderMain(force = false): void {
   } else {
     setHtml(top, "");
     const restore = same ? keepDrafts() : null;
+    const typing = same && !force ? keepTyping() : null;
     setHtml(v, viewSettings());
     restore?.();
+    typing?.();
   }
   if (same) {
     const d = $(".doc");
@@ -249,6 +253,23 @@ function keepDrafts(): () => void {
         f.setSelectionRange(...k.focus);
       }
     }
+  };
+}
+
+/** The field with the cursor, when the list around it changes by itself (synced from another computer). */
+function keepTyping(): () => void {
+  const f = document.activeElement;
+  if (!(f instanceof HTMLInputElement || f instanceof HTMLTextAreaElement) || !f.closest("#view") || f.closest(".tpl-form"))
+    return () => {};
+  const who = (x: Field) => JSON.stringify([x.id, x.name, { ...x.dataset }]);
+  const [me, text, from, to] = [who(f), f.value === f.defaultValue ? null : f.value, f.selectionStart, f.selectionEnd];
+  f.value = f.defaultValue; // a field taken away counts as left, and would be saved half typed
+  return () => {
+    const now = [...document.querySelectorAll<Field>("#view input, #view textarea")].find((x) => who(x) === me);
+    if (!now) return;
+    if (text !== null) now.value = text;
+    now.focus();
+    if (from !== null) now.setSelectionRange(from, to);
   };
 }
 
