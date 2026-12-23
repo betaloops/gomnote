@@ -34,8 +34,22 @@ export interface TodoOwner {
   toi: { at: number; len: number } | null;
 }
 
+const UNKNOWN_OWNER = /^(?:kh[oô]ng r[oõ]|ch[uư]a r[oõ]|unknown|n\/a)$/iu;
+
+/** The user, written "Tôi" or by the name from the profile. */
+const isMe = (name: string, myName: string) =>
+  name.toLocaleLowerCase("vi") === "tôi" || (!!myName && name.toLocaleLowerCase("vi") === myName.toLocaleLowerCase("vi"));
+
+/** Where "Tôi" sits in the item text, so the user's own name can be shown instead; null when there is no name to show. */
+const toiAt = (name: string, myName: string, at: number) =>
+  name.toLocaleLowerCase("vi") === "tôi" && myName ? { at, len: name.length } : null;
+
 /**
- * Owner of "<Tên> <việc>": a known name (this meeting's speakers, saved voices, "Tôi", the user's
+ * Owner of "(<Tên>) <việc>", as renderNote writes it (domain/summarize/note.ts): the name in brackets at the
+ * start. Several owners ("(Lan, Nam) …") count as the first one, so the filter lists one chip per person.
+ *
+ * Notes written before the brackets — and the lines restored from part notes, where the name sits in the text —
+ * fall back to "<Tên> <việc>": a known name (this meeting's speakers, saved voices, "Tôi", the user's
  * name) at the start, optionally bold or after "Anh/Chị/…", followed by a space or ":".
  * Otherwise a leading run of capitalized words that the note also writes capitalized mid-sentence
  * (`midNames`): "Nam cho team…" is Nam's when "…nói với Nam" is in the note, while "Kiểm tra…"
@@ -44,6 +58,17 @@ export interface TodoOwner {
 export function todoOwner(text: string, people: string[], midNames: Set<string> = new Set()): TodoOwner | null {
   const myName = S.st?.profileName.trim() ?? "";
   const names = [...new Set(["Tôi", ...(myName ? [myName] : []), ...people].filter(Boolean))].sort((a, b) => b.length - a.length);
+  // The name may hold one bracket of its own ("(Team kỹ thuật (PM)) …"); the lazy match stops at its own closing one.
+  const brackets = /^\(\s*((?:[^()]|\([^()]*\))+?)\s*\)(?=$|[\s:,–-])/u.exec(text);
+  if (brackets) {
+    const first = brackets[1]!.split(",")[0]!.trim().replace(/\s+/g, " ");
+    // "(?)" or "(không rõ)" names nobody, and a whole phrase in brackets is not a name (old notes).
+    if (first && first.split(" ").length <= 5 && !/^\?+$/.test(first) && !UNKNOWN_OWNER.test(first)) {
+      const me = isMe(first, myName);
+      const at = brackets[0]!.indexOf(first);
+      return { key: me ? "@me" : first.toLocaleLowerCase("vi"), label: me ? myName || tr("Me") : first, me, toi: toiAt(first, myName, at) };
+    }
+  }
   const m = /^(\*\*)?((?:anh|chị|em|bạn|cô|chú|bác|sếp)\s+)?/iu.exec(text)!;
   const rest = text.slice(m[0].length);
   for (const n of names) {

@@ -33,7 +33,7 @@ describe("applyRules", () => {
     expect(applyRules(out({ title: "  " })).title).toBeNull();
   });
 
-  it("owner: a pronoun or (không rõ) names nobody; a name stays and is not repeated in the task", () => {
+  it("owner: a pronoun or (không rõ) names nobody; a name stays, is not repeated in the task, and keeps no brackets", () => {
     const n = applyRules(
       out({
         todos: [
@@ -44,6 +44,7 @@ describe("applyRules", () => {
           todo("", "(không rõ) gửi slide"),
           todo("", "Anh Tiến kiểm tra log"),
           todo("Kiên", "Kiên liệt kê key"),
+          todo("(Nam)", "(Nam) gửi báo cáo"),
         ],
       }),
     );
@@ -54,7 +55,8 @@ describe("applyRules", () => {
       ["", "Gửi file"],
       ["", "Gửi slide"],
       ["", "Anh Tiến kiểm tra log"],
-      ["Kiên", "liệt kê key"],
+      ["Kiên", "Liệt kê key"],
+      ["Nam", "Gửi báo cáo"],
     ]);
   });
 
@@ -129,7 +131,7 @@ describe("renderNote", () => {
       ),
     );
     expect(md).toBe(
-      "## Việc cần làm\n- [ ] Nam gửi báo cáo SLA [00:00:01]\n- [ ] Chốt lịch quay\n\n## Ngân sách\n- Giữ budget [00:00:01]\n- SLA đang thấp",
+      "## Việc cần làm\n- [ ] (Nam) gửi báo cáo SLA [00:00:01]\n- [ ] Chốt lịch quay\n\n## Ngân sách\n- Giữ budget [00:00:01]\n- SLA đang thấp",
     );
   });
   it("no task: one plain line, not a checkbox", () => {

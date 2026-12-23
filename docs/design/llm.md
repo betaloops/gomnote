@@ -34,7 +34,7 @@ Design notes: how this area works, why, and the measurements we have.
   The summary prompt splits by topic; rule "the decision = what was said last"; inventing deadlines/people is forbidden.
 
   Structure (learned from Notion's summaries; these are JSON fields, see below): `title` → `session.json.autoTitle` (shown only when
-  the user has not set a name; "Recreate notes" generates it again); `## Việc cần làm` as a checklist `- [ ] <Name> <task>` (if it is unclear
+  the user has not set a name; "Recreate notes" generates it again); `## Việc cần làm` as a checklist `- [ ] (<Name>) <task>` (if it is unclear
   who, drop the name, don't write "(không rõ)" ("unknown")); 2–5 sections grouped by logic, not by speaking order. No separate Summary/
   Decisions/Open questions sections. Proper names that are uncertain stay as in the transcript + "(?)": Notion "fixes" them confidently and gets them wrong.
 
@@ -117,7 +117,7 @@ and the missed-topic pass call `llm.json` with a zod schema, not `llm.text` foll
   a name repeated at the start of the task is dropped; timestamps written inside the text (in parentheses, ranges `a–b`, at the start of the point) move to the time field;
   timestamps past the end of the transcript (+5s) are dropped, the point is kept; "(hạn: không rõ)" ("deadline: unknown") is dropped; duplicate tasks are merged; a point that only repeats a task
   is dropped; groups with the same name are merged; a group named "Việc cần làm" becomes tasks; empty groups are dropped.
-- **Markdown is generated only by code** (`renderNote`): `## Việc cần làm` + `- [ ] <Name> <task> [hh:mm:ss]` (no tasks:
+- **Markdown is generated only by code** (`renderNote`): `## Việc cần làm` + `- [ ] (<Name>) <task> [hh:mm:ss]` (no tasks:
   `- Không có việc cụ thể.`), then `## <group>` + `- <point> [hh:mm:ss]`. `todos.ts`, the notes screen and version comparison read
   this format. The model does not write markdown, so there are no formatting errors like `## ##`, a "Tên chủ đề" ("Topic name") section, or a table instead of a checklist.
 - Passes are merged on data, not on strings: `missingTopics` / `missingMarked` read timestamps from the note (`noteTimes`),

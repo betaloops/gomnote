@@ -54,12 +54,16 @@ and reused if newer than every part (`sessionAudioFile`, adapters/recorder/join.
 
 ## Action items
 
+- The person who takes an item comes first, in brackets: `- [ ] (The Vu) Gửi lại báo giá [00:12:34]` (written by `renderNote`,
+  domain/summarize/note.ts). Reason: the eye runs down the list looking for its own name, which a name run into the sentence hides.
+  Several people on one item: `(Lan, Nam)`.
 - `src/domain/output/todos.ts` ticks "Action items": clicking in the app → `- [x]` written to note.json and the .md. "Summarize again" keeps
   the tick for action items with the same content (ignoring timestamp/punctuation/case); an action item that is reworded loses its tick and the note gets a warning
   "kept k/n". The action item text cannot be edited/deleted (no notes editor).
 
   Filter by person: chips "All" (default, reset when switching meeting) / each name / "Unassigned",
-  renderer only (`todoOwner`), nothing written to disk. Names = the meeting's speaker names, saved voices, "Tôi" (Me), or a capitalized word at the start of
+  renderer only (`todoOwner`), nothing written to disk. The name is read from the brackets; a note written without them (and the
+  lines restored from part notes, which carry the name in the text) falls back to: the meeting's speaker names, saved voices, "Tôi" (Me), or a capitalized word at the start of
   an action item that the notes also capitalize mid-sentence ("Nam cho…" when there is "…với Nam"); no further guessing ("Kiểm tra…" looks like "Tùng kiểm…").
   Settings → Profile: `profile.name` in `config.json`; the app shows this name instead of "Tôi" in action items (does not change the .md/note.json).
 

@@ -133,7 +133,7 @@ describe("runPipeline stage order", () => {
     const note = readNoteJsonFile(path.join(tmp, "m.note.json"));
     expect(note).toMatchObject({ title: "Họp thử project", llmModel: "local:fake", layers: { refine: false, summary: true } });
     expect(note.segments[0]).toMatchObject({ speaker: "S1", text: "cái project này SLA đang trễ" });
-    expect(fs.readFileSync(path.join(tmp, "m.md"), "utf8")).toContain("Nam gửi báo cáo SLA");
+    expect(fs.readFileSync(path.join(tmp, "m.md"), "utf8")).toContain("(Nam) gửi báo cáo SLA");
     expect(JSON.parse(fs.readFileSync(path.join(tmp, "m.run.json"), "utf8")).timings).toHaveProperty("asr_them");
   });
 
