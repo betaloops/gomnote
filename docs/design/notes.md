@@ -8,7 +8,8 @@ Design notes: how this part works, why, and the measurements so far.
 ## My notes
 
 **My notes**: `notes.md` in the session folder (not in session.json: that file belongs to the recorder while recording), written atomically,
-empty = delete the file, at most 200k characters (`writeMyNotes`, IPC `meetings:saveNotes`, does not emit `meetings` so the box being typed in is not redrawn).
+empty = delete the file, at most 200k characters (`writeMyNotes`, IPC `meetings:saveNotes`, does not emit `meetings` so the box being typed in is not redrawn). A save names the text the edit started from: if the file has another one by now (from
+another computer, [sync.md](sync.md)), both edits are kept and the box shows the result.
 The renderer saves after 700ms without typing, and when leaving the box/changing page/closing the window. The box is not rebuilt when the recording state changes (`patchLive` only
 replaces `#liveTop` + the transcript card; when the whole view is rebuilt, `keepNotes` puts back the same old element) so the cursor/Vietnamese input method is not lost.
 After the meeting: a "My notes" tab next to "AI summary"; while processing, the box sits under the progress card.

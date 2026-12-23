@@ -9,6 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { APP } from "../../src/core/app.js";
 import { emptyStats, type SessionMeta } from "../../src/core/data.js";
 import { FolderRepo } from "../../src/adapters/storage/folders.js";
+import { writeMyNotes } from "../../src/app/meetings.js";
 import { readSession, writeSession } from "../../src/adapters/storage/sessions.js";
 import type { AppState } from "../../src/electron/ipc/views.js";
 import { FolderService } from "../../src/app/folders.js";
@@ -76,10 +77,19 @@ function setup() {
   new FolderRepo(foldersFile).save([{ id: "fops001", name: "Vận hành" }]);
   const folders = new FolderService(() => foldersFile, store);
   folders.load();
-  const rec = { id: "", dir: "", terms: ["iPhone"], setTitle: vi.fn(), setFolder: vi.fn(), setTerms: vi.fn() };
+  const rec = { id: "", dir: "", terms: ["iPhone"], setTitle: vi.fn(), setFolder: vi.fn(), setTerms: vi.fn(), setLocalOnly: vi.fn() };
   const recording = { session: null as typeof rec | null };
   const queue = { enqueue: vi.fn(), remove: vi.fn() };
   const changed = vi.fn();
+  const sync = {
+    mark: vi.fn(() => null),
+    hasDevice: vi.fn((id: string) => id !== "removed"),
+    edited: vi.fn(),
+    isSynced: vi.fn((uid?: string) => uid === "synced"),
+    deleting: vi.fn(),
+    deletedHere: vi.fn(),
+    syncAgain: vi.fn(async (): Promise<string | null> => null),
+  };
   const svc = new MeetingService({
     root: () => root,
     store,
@@ -90,6 +100,8 @@ function setup() {
     cli: { job: vi.fn() },
     voices: () => new VoiceRepo(path.join(tmp, "voices.json"), "m"),
     changed,
+    sync,
+    computerName: "Máy A",
   });
   const startRecording = (id: string, dir: string) => {
     rec.id = id;
@@ -97,7 +109,7 @@ function setup() {
     recording.session = rec;
     store.state.recording = { id } as AppState["recording"];
   };
-  return { svc, store, rec, queue, changed, startRecording, foldersFile };
+  return { svc, store, rec, queue, changed, sync, startRecording, foldersFile };
 }
 
 describe("MeetingService", () => {
@@ -270,6 +282,79 @@ describe("MeetingService", () => {
     expect(changed).toHaveBeenCalled();
     expect(svc.listVoices().find((v) => v.id === lan.id)).toMatchObject({ name: "Lan Phạm", title: "Trưởng phòng" });
     expect(svc.editContact("nope", { title: "x" })).toEqual({ ok: false, error: "Contact not found." });
+  });
+});
+
+const [UA, UB, UC] = ["a", "b", "c"].map((x) => `${x.repeat(8)}-0000-4000-8000-000000000000`) as [string, string, string];
+
+describe("sync", () => {
+  it("trash: sync knows before the first file goes; a file that stays behind is not a deletion", async () => {
+    const { svc, sync, queue } = setup();
+    const a = session("a", { uid: UA });
+    const order: string[] = [];
+    sync.deleting.mockImplementation(() => order.push("deleting"));
+    sync.deletedHere.mockImplementation((_, done) => order.push(`done ${done}`));
+    const move = async (f: string) => {
+      order.push("move");
+      if (order.length < 3) throw new Error("in use");
+      fs.rmSync(f, { recursive: true });
+    };
+    await expect(svc.trash("a", move)).rejects.toThrow("in use");
+    expect(fs.existsSync(a)).toBe(true);
+    expect(queue.remove).not.toHaveBeenCalled();
+    await svc.trash("a", move);
+    expect(order).toEqual(["deleting", "move", "done false", "deleting", "move", "done true"]);
+    expect(queue.remove).toHaveBeenCalledWith("a");
+  });
+
+  it("keep only here: where the recording is, or anywhere once its computer is no longer in the list", async () => {
+    const { svc, sync, rec, startRecording } = setup();
+    const a = session("a", { uid: UA });
+    session("bb", { uid: UB, recordedOn: { id: "other", name: "Máy B" } });
+    const c = session("ccc", { uid: UC, recordedOn: { id: "removed", name: "Máy C" } });
+    expect(["a", "bb", "ccc"].map((id) => svc.get(id)!.canKeep)).toEqual([true, false, true]);
+    expect(await svc.setLocalOnly("bb", true)).toMatchObject({ ok: false });
+    for (const id of ["a", "ccc"]) expect(await svc.setLocalOnly(id, true)).toEqual({ ok: true });
+    expect([a, c].map((d) => readSession(d).localOnly)).toEqual([true, true]);
+    expect(sync.syncAgain).not.toHaveBeenCalled();
+    // Undone: said in its session.json, and to sync.
+    expect(await svc.setLocalOnly("a", false)).toEqual({ ok: true });
+    expect(readSession(a).localOnly).toBeUndefined();
+    expect(sync.syncAgain).toHaveBeenCalledWith(UA);
+    // While recording, session.json belongs to the recorder.
+    startRecording("a", a);
+    await svc.setLocalOnly("a", true);
+    expect(rec.setLocalOnly).toHaveBeenCalledWith(true);
+    expect(readSession(a).localOnly).toBeUndefined();
+  });
+
+  it("notes from another computer that came in while typing are kept, with what was typed", () => {
+    const { svc } = setup();
+    session("a", { uid: UA });
+    expect(svc.saveMyNotes("a", "một\nhai", "")).toBe("một\nhai");
+    // Meanwhile sync wrote a line of another computer.
+    writeMyNotes(root, "a", "không\nmột\nhai");
+    expect(svc.saveMyNotes("a", "một\nhai\nba", "một\nhai")).toBe("không\nmột\nhai\nba");
+    expect(svc.get("a")!.myNotes).toBe("không\nmột\nhai\nba");
+    // The same line on both sides: both, and whose is whose.
+    writeMyNotes(root, "a", "không\nmột\nhai\nba bốn");
+    const both = svc.saveMyNotes("a", "không\nmột\nhai\nba năm", "không\nmột\nhai\nba");
+    expect(both).toMatch(/^không\nmột\nhai\nba bốn\n— Máy A, .+ —\nba năm$/);
+  });
+
+  it("blank lines typed in empty notes are not taken for a change made elsewhere", () => {
+    const { svc } = setup();
+    session("a", { uid: UA });
+    expect(svc.saveMyNotes("a", "\n", "")).toBe("\n");
+    expect(svc.saveMyNotes("a", "\nx", "\n")).toBe("\nx");
+    expect(svc.saveMyNotes("a", "", "\nx")).toBe("");
+  });
+
+  it("the notes cannot be made again where the recording is not", () => {
+    const { svc, queue } = setup();
+    session("a", { uid: UA, recordedOn: { id: "other", name: "Máy B" } });
+    expect(svc.reprocess("a")).toBe(false);
+    expect(queue.enqueue).not.toHaveBeenCalled();
   });
 });
 

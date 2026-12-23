@@ -1,6 +1,6 @@
 # Sync between a user's computers
 
-**Built:** the server (all of it), and in the app the keys: turning on, the next computer, starting over. **Not built yet:** the app sends and receives nothing.
+**Built:** the server (all of it), and in the app the keys and the meetings. **Not built yet:** folders, terms, fixes, templates and contacts; the list of computers.
 [Building it](#building-it) has the order. A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
 private content the server cannot read.
 
@@ -24,7 +24,8 @@ Three rules decide everything below:
 | contacts, with their voice data | near-live transcript, dataset |
 
 - The name and "About you and your work" already sync with the account ([pro.md](pro.md#profile)).
-- A meeting is sent once its notes exist. Before that (recording, processing, failed) it is only on the computer that recorded it.
+- A meeting is sent once its notes exist. Before that (recording, processing, failed) it is only on the computer that recorded it. Notes without a
+  `.note.json` (only an `.md`) are not sent.
 - On another computer the user can read, edit, tick, name speakers and summarize again. Playback, exporting the recording and "Recreate notes" need the
   recording: disabled there, with "The recording is on <computer>".
 - A meeting marked "Keep only on this computer" is never sent.
@@ -50,6 +51,7 @@ be shared. "Sync this meeting" in the same menu undoes it.
 
 - Already synced: the app asks first. The server deletes the content at once, without the 30 days, and the other computers move their copy to the Trash.
 - Offered on the computer that has the recording, so that the recording never goes to the Trash. If that computer was removed from the list, offered on any.
+- Offered as soon as the account has the feature, also before sync is turned on here: a meeting can be kept out from the start.
 - Another computer with unsent edits keeps its copy, marked as not synced, and says so.
 - Shared with chosen people (once sharing exists): this also stops the sharing. The question names who loses access. "Sync this meeting" later does not share it again.
 - In a team workspace: not offered, because the meeting is the team's. It has to be moved back to the private workspace first.
@@ -57,7 +59,10 @@ be shared. "Sync this meeting" in the same menu undoes it.
 
 **Computers.** A list in Settings → Profile, each with "Remove". A removed computer can no longer sync. What it already has stays on it, and the app says so.
 
-**Deleted meetings.** "Recently deleted" lists what was deleted in the last 30 days, with "Restore".
+**Deleted meetings.** "Recently deleted" in Settings → Profile lists what was deleted in the last 30 days, with "Restore".
+
+**Another account.** When a second account turns sync on here, the meetings already on the computer are left out and marked. Settings → Profile says how many, with
+"Sync them too". For one meeting: "Sync this meeting" in its ⋯ menu.
 
 **Turning it off.** Per computer; local data stays. "Delete synced data" deletes everything on the server, for all computers. It works without Pro too.
 
@@ -132,6 +137,7 @@ depends on how R2 orders two writes to one name.
 - A write carries a random `writeId`. If the answer was lost and the app sends again, the server recognizes it and answers success.
 - A write being sent is frozen. Edits made meanwhile are a new write with a new `writeId`, based on the revision the first one gets. Otherwise, after a lost
   answer, the server would take the retry for the old write and the new edits would be lost.
+- Parts of a version that was replaced ("Summarize again") stay on the server until the meeting is deleted.
 - After a 409 the app waits a short random time before trying again, so that two computers do not keep refusing each other.
 - A new meeting is sent with `info` last. A meeting without `info`, or a version whose parts have not all arrived, is not shown.
 
@@ -141,8 +147,8 @@ and every 5 minutes. After an error: waits longer each time, up to 15 minutes. T
 **Finding local changes.** At each sync the app compares files with what it last synced (time and size, then hash). Events in the app only make it
 start sooner. Changes made by the CLI are therefore found too.
 
-**Local state.** `sync/` in the app home, per account: `seq`, revision and hash of each part, unsent deletions, and a copy of the last synced `info`, `mine`, `summary`
-and library parts (the base for merging). If it is lost or unreadable, the next sync compares everything again. That never deletes anything.
+**Local state.** `sync/` in the app home, one folder per account: `state.json` (`seq`, `epoch`, meetings left out), and per meeting the revision of each part, unsent
+deletions and a copy of the last synced `info`, `mine`, `summary` and `voice` (the base for merging). If it is lost or unreadable, the next sync compares everything again. That never deletes anything.
 
 ## Two computers changed the same part
 
@@ -182,7 +188,7 @@ Merging runs in the app, in `domain/sync/`: pure functions, unit-tested. "Later"
 | Offline, server down | everything works, "not synced", tried again later |
 | The app quits in the middle | continues at the next launch; every step can be repeated |
 | The meeting is being recorded or processed here | that meeting waits, others sync |
-| The user is typing in My notes | the incoming text waits until they leave the box, then merges |
+| The user is typing in My notes | the incoming text waits until they leave the box, then merges. Every save also compares the file with the text the edit started from, and keeps both if it changed |
 | A file changed between reading and writing | checked just before writing: merged again, not overwritten |
 | Disk full, file not writable | nothing half-written (temp file, then rename); `seq` not saved, tried again |
 | Local file broken | not sent and not overwritten, as today; that meeting is marked |
@@ -242,11 +248,13 @@ Before release: load-test D1 on its own database ([pro.md](pro.md#storage)), wit
 
 | Layer | File | Role |
 |---|---|---|
-| core | `core/cloud.ts`; later `core/schema/sync.ts` | API calls; schemas of the parts and the local state |
-| domain | `domain/sync/recovery-code.ts`, `cloud-folder.ts`; later `parts.ts`, `merge.ts` | the code; is a folder synced by another service; session.json + note.json + notes.md ↔ parts; merging |
-| adapters | `adapters/cloud/crypto.ts`; later `adapters/storage/sync-state.ts` | encryption; `sync/` |
-| app | `app/sync.ts` | `SyncService`: the keys; later when, what, retries, deletions |
-| electron | IPC, `renderer/app/sync.ts` | turning on; later status, computers, recently deleted |
+| core | `core/cloud.ts`, `core/schema/sync.ts` | API calls; schemas of the parts and the local state |
+| domain | `domain/sync/recovery-code.ts`, `cloud-folder.ts`, `parts.ts`, `merge.ts` | the code; is a folder synced by another service; session.json + note.json + notes.md ↔ parts; merging |
+| adapters | `adapters/cloud/crypto.ts`, `adapters/cloud/parts.ts`, `adapters/storage/sync-state.ts` | encryption; a part ↔ what is sent (JSON, gzip, encrypted); `sync/` |
+| app | `app/sync.ts` | `SyncService`: the keys |
+| | `app/sync-engine.ts` | `SyncEngine`: when, what, order, retries, deletions, keeping a meeting here |
+| | `app/sync-files.ts` | the files of a meeting: find, has it changed, read, write |
+| electron | IPC, `renderer/app/sync.ts` | turning on, status, recently deleted; later the computers. Marks and menu of a meeting: `ui.ts` `syncText`, `meeting.ts` `keepItem` |
 
 A request goes through `AccountService.call`: it keeps the access token until the server refuses it, then refreshes the session once. Every 10 minutes at
 most, a computer that is set up checks that its keys still hold: a new `epoch` with the same keys is taken over, other keys mean the new code is needed, no
@@ -292,12 +300,14 @@ Not the port your own app uses: a server with another database ends its session.
 
 1. Done: entitlements on the server, and the lock in the app.
 2. Done: server: sync. Recovery code and keys: turning on, second computer, starting over.
-3. Meetings: send, receive, merge, delete, restore, keep on one computer.
+3. Done: meetings: send, receive, merge, delete, restore, keep on one computer.
 4. Library: folders, terms, fixes, templates, contacts.
 5. Computers list, turning off, deleting synced data, a new recovery code.
 6. Load test, two real computers for a week, then release.
 
-Tests: merging as pure functions, every pair of edits; two apps in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders; speaker
+Tests: merging as pure functions, every pair of edits; computers in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders
+(`test/app/sync-engine.test.ts`), also with random histories on three computers: `SYNC_RUNS=300 SYNC_FROM=1000` runs more and other ones than the 40 of `npm test`. Run some after every change of
+the engine or of merging. Speaker
 names and ticks unchanged after a round trip; a meeting kept on one computer never reaches the server; server tests that one workspace cannot reach another; the cases in [pro.md](pro.md#adding-a-pro-feature).
 
 To change in the same release: "Privacy" in both READMEs, the "never leaves the machine" comment in `domain/speaker/voices.ts`, [speakers.md](speakers.md),

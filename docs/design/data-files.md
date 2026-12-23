@@ -26,6 +26,9 @@ Design notes: how this part works, why, and the measurements so far.
   folder or across machines (a search index, sync, sharing) must use `uid`. Sessions without one get it at app start (`SessionRepo.addMissingUids`),
   so it is optional in the schema; an invalid one is dropped rather than hiding the meeting.
 
+`recordedOn` (`{ id, name }`) = the computer that has the recording, on a meeting that came from another one through [sync](sync.md); absent where it was
+recorded. `localOnly` = "Keep only on this computer". The app home also has `sync/`: what this computer last synced, safe to delete (the next sync compares everything again).
+
 ## Paths in session.json
 
 `session.json.note` is the path to the notes **relative to the session folder** (by default `../../notes/<id>.md`, so the app home can be copied to another

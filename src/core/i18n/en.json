@@ -58,5 +58,13 @@
   "Show {n} more models": {
     "one": "Show 1 more model",
     "other": "Show {n} more models"
+  },
+  "{n} meetings here belong to another account": {
+    "one": "1 meeting here belongs to another account",
+    "other": "{n} meetings here belong to another account"
+  },
+  "{n} meetings can be brought back": {
+    "one": "1 meeting can be brought back",
+    "other": "{n} meetings can be brought back"
   }
 }

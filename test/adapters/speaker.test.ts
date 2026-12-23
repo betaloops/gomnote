@@ -2,16 +2,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import {
-  getMeeting,
-  meetingDir,
-  nameSpeaker,
-  renameContactInNotes,
-  replaceSpeakerName,
-  speakerClipFile,
-  voiceClip,
-} from "../../src/app/meetings.js";
-import { noteJson, renderNote, whoSaid, type NoteMeta } from "../../src/domain/output/markdown.js";
+import { getMeeting, meetingDir, nameSpeaker, renameContactInNotes, speakerClipFile, voiceClip } from "../../src/app/meetings.js";
+import { noteJson, renderNote, replaceSpeakerName, whoSaid, type NoteMeta } from "../../src/domain/output/markdown.js";
 import { NoteRepo } from "../../src/adapters/storage/notes.js";
 import { RecordingSession } from "../../src/adapters/recorder/session.js";
 import { updateSession } from "../../src/adapters/storage/sessions.js";

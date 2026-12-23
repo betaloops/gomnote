@@ -97,6 +97,10 @@ export interface SessionMeta {
    * folder. One mixed track; no me/them opus files.
    */
   source?: string;
+  /** Synced from another computer, which has the recording (docs/design/sync.md): none here. Unset = recorded here. */
+  recordedOn?: { id: string; name: string };
+  /** "Keep only on this computer": never sent to the server. */
+  localOnly?: boolean;
 }
 
 /** One step of making notes, as the app showed it (app/stage.ts); `title`/`detail` in the UI language of that run. */

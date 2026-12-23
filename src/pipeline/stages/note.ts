@@ -15,7 +15,6 @@ import {
   type NoteMeta,
 } from "../../domain/output/markdown.js";
 import { NoteRepo } from "../../adapters/storage/notes.js";
-import type { SummaryVersion } from "../../core/data.js";
 import { carryTodos } from "../../domain/output/todos.js";
 import type { RunContext } from "../stage.js";
 
@@ -101,18 +100,7 @@ export function writeNoteStage(ctx: RunContext): void {
     );
   notes.writeJson(out, json);
   // A summary-only run shares its transcript's samples: a folder a kept version still uses stays.
-  for (const v of added.dropped) if (!added.summaries.some((k) => k.clips === v.clips)) removeClips(out, v);
-}
-
-/** Voice samples of a version that was replaced. "" = samples of an older note, loose in the folder. */
-function removeClips(mdPath: string, v: SummaryVersion): void {
-  const dir = notes.versionClipDir(mdPath, v);
-  if (!dir) return;
-  if (v.clips) {
-    fs.rmSync(dir, { recursive: true, force: true });
-    return;
-  }
-  for (const f of fs.existsSync(dir) ? fs.readdirSync(dir) : []) if (f.endsWith(".wav")) fs.rmSync(path.join(dir, f), { force: true });
+  for (const v of added.dropped) if (!added.summaries.some((k) => k.clips === v.clips)) notes.removeClips(out, v);
 }
 
 /** Summary of the note about to be overwritten (note.json, or the .md of older notes), if any. */

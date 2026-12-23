@@ -41,6 +41,7 @@ import type {
   TranscriptDiff,
   VoiceItem,
   ContactItem,
+  DeletedMeeting,
   SyncStep,
 } from "./views.js";
 
@@ -67,10 +68,20 @@ export interface IpcMethods {
   /** "Tóm tắt lại": only the summary, from the note's transcript; asks first. */
   resummarize: M<[id: string, template?: string], boolean>;
   rename: M<[id: string, title: string], boolean>;
-  saveNotes: M<[id: string, text: string], boolean>;
+  /** `was`: the text the edit started from. Gives what was saved: more than `text` when another computer's edit came in between. */
+  saveNotes: M<[id: string, text: string, was: string], string>;
+  /** The cursor is in that meeting's "My notes" (null = in none): what comes from other computers waits. */
+  notesFocus: M<[id: string | null], void>;
   /** Recording: the guessed context `index` (-1 = none of them) heads the whisper prompt of the next live chunk. */
   chooseAbout: M<[id: string, index: number], Result>;
   trash: M<[id: string], boolean>;
+  /** "Keep only on this computer" (asks first when the server has it) / "Sync this meeting". */
+  setLocalOnly: M<[id: string, on: boolean], Result & { canceled?: boolean }>;
+  /** Deleted in the last 30 days, newest first. */
+  deletedMeetings: M<[], DeletedMeeting[]>;
+  restoreMeeting: M<[uid: string], Result>;
+  /** The meetings here that belong to another account: sync them with this one after all. */
+  syncOthers: M<[], void>;
   setFolder: M<[id: string, folder: string | null], Result>;
   /** The meeting's summary template (null = its folder's, else general); the next notes / "Tóm tắt lại" use it. */
   setTemplate: M<[id: string, template: string | null], Result>;
@@ -200,8 +211,13 @@ export const IPC_CHANNELS = {
   resummarize: "meetings:resummarize",
   rename: "meetings:rename",
   saveNotes: "meetings:saveNotes",
+  notesFocus: "meetings:notesFocus",
   chooseAbout: "meetings:chooseAbout",
   trash: "meetings:trash",
+  setLocalOnly: "meetings:setLocalOnly",
+  deletedMeetings: "meetings:deleted",
+  restoreMeeting: "meetings:restore",
+  syncOthers: "meetings:syncOthers",
   setFolder: "meetings:setFolder",
   setTemplate: "meetings:setTemplate",
   openNote: "meetings:openNote",

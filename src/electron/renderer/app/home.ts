@@ -2,7 +2,22 @@
 import { B, S } from "./state.js";
 import { fold } from "./search.js";
 import { EMPTY, html, type Html, type HtmlValue } from "./html.js";
-import { ICON, clock, dayLabel, folderOf, folderTemplate, hhmm, minutes, pct, selFolder, statusOf, templateName, toast, tr } from "./ui.js";
+import {
+  ICON,
+  clock,
+  dayLabel,
+  folderOf,
+  folderTemplate,
+  hhmm,
+  minutes,
+  pct,
+  selFolder,
+  statusOf,
+  syncMark,
+  templateName,
+  toast,
+  tr,
+} from "./ui.js";
 import { renderMain } from "./shell.js";
 import { go, loadMeetings } from "./actions.js";
 
@@ -91,7 +106,7 @@ export function viewHome(): Html {
       html`<button class="row" data-action="open" data-id="${m.id}">
         <span class="ibox">${ICON.note}</span>
         <span class="txt"><span class="t">${m.title}</span><span class="s" data-sub="${m.id}">${rowSub(m)}</span></span>
-        ${rowPill(m)}
+        ${syncMark(m)}${rowPill(m)}
         <span class="time">${hhmm(m.createdAt)}</span>${ICON.chev}
       </button>`,
     );

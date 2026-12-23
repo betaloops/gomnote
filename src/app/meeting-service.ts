@@ -10,9 +10,10 @@ import type { SummaryTemplate } from "../core/data.js";
 import { t } from "../core/i18n/index.js";
 import type { TranscriptDiff } from "../domain/output/diff.js";
 import { deleteFolder, setFolderTemplate } from "../domain/folders/folders.js";
+import { conflictLabel } from "../domain/sync/merge.js";
 import { knownTemplate, meetingTemplate } from "./templates.js";
 import { deleteVoice, editVoice } from "../domain/speaker/voices.js";
-import { readSession, SessionRepo } from "../adapters/storage/sessions.js";
+import { hasSession, readSession, SessionRepo, updateSession } from "../adapters/storage/sessions.js";
 import type { VoiceRepo } from "../adapters/storage/voices.js";
 import type { AiSettingsService } from "./ai-settings.js";
 import type { CliRunner } from "./cli-runner.js";
@@ -35,7 +36,9 @@ import {
   writeMyNotes,
   type MeetingDetail,
   type MeetingItem,
+  type SyncLook,
 } from "./meetings.js";
+import { NOTES_MS, type SyncEngine } from "./sync-engine.js";
 import type { ProcessingQueue } from "./queue.js";
 import type { RecordingController } from "./recording.js";
 import type { Store } from "./store.js";
@@ -53,7 +56,13 @@ export interface MeetingServiceDeps {
   templates?: () => readonly SummaryTemplate[];
   /** The meeting list or a meeting changed on disk: the window reloads it. */
   changed: () => void;
+  /** Sync between the user's computers; left out = this build has none. */
+  sync?: MeetingSync | null;
+  computerName?: string;
 }
+
+/** What meetings need of sync (sync-engine.ts, sync.ts). */
+export interface MeetingSync extends SyncLook, Pick<SyncEngine, "edited" | "isSynced" | "deleting" | "deletedHere" | "syncAgain"> {}
 
 export type Outcome = { ok: true } | { ok: false; error: string };
 
@@ -117,11 +126,11 @@ export class MeetingService {
   }
 
   list(): MeetingItem[] {
-    return listMeetings(this.d.root());
+    return listMeetings(this.d.root(), this.d.sync ?? undefined);
   }
 
   get(id: string): MeetingDetail | null {
-    return getMeeting(this.d.root(), id);
+    return getMeeting(this.d.root(), id, this.d.sync ?? undefined);
   }
 
   // ── notes ──
@@ -145,7 +154,9 @@ export class MeetingService {
    */
   reprocess(id: string, mode: "fresh" | "summary" = "fresh"): boolean {
     if (this.isRecording(id)) return false;
-    if (mode === "summary" && !this.get(id)?.notePath) return false;
+    const m = this.get(id);
+    if (mode === "summary" && !m?.notePath) return false;
+    if (mode === "fresh" && m?.recordedOn && !m.audio.length) return false; // the recording is on another computer
     this.sessions.update(id, { status: "stopped", error: undefined });
     this.d.queue.enqueue(id, { mode });
     this.d.changed();
@@ -160,9 +171,14 @@ export class MeetingService {
     this.d.changed();
   }
 
-  /** "Ghi chú của tôi", saved as the user types. No refresh: it would re-render the editor under the caret. */
-  saveMyNotes(id: string, text: string): void {
-    writeMyNotes(this.d.root(), id, text);
+  /**
+   * "Ghi chú của tôi", saved as the user types; `was` = the text before. Returns what was saved: more than `text` when another
+   * computer's edit came in between. No refresh: it would re-render the editor under the caret.
+   */
+  saveMyNotes(id: string, text: string, was: string): string {
+    const saved = writeMyNotes(this.d.root(), id, text, { text: was, label: conflictLabel(this.d.computerName ?? "") });
+    this.d.sync?.edited(NOTES_MS);
+    return saved;
   }
 
   nameSpeaker(id: string, speakerId: string, name: string): Outcome {
@@ -174,7 +190,9 @@ export class MeetingService {
 
   /** Allowed while the meeting is being (re)processed: the pipeline carries ticks over when it writes. */
   setTodo(id: string, index: number, done: boolean): Outcome {
-    return attempt(() => setMeetingTodo(this.d.root(), id, index, done));
+    const r = attempt(() => setMeetingTodo(this.d.root(), id, index, done));
+    if (r.ok) this.d.sync?.edited();
+    return r;
   }
 
   /** Which summary version to show (one per LLM model). */
@@ -243,10 +261,40 @@ export class MeetingService {
     return meetingFiles(this.d.root(), id);
   }
 
-  /** After its files went to the Trash. */
-  trashed(id: string): void {
-    this.d.queue.remove(id);
+  /** Its files to the Trash; synced, it is deleted on the user's other computers too. */
+  async trash(id: string, move: (file: string) => Promise<void>): Promise<void> {
+    const dir = this.sessions.dir(id);
+    const { uid } = readSession(dir);
+    if (uid) this.d.sync?.deleting(uid);
+    try {
+      for (const f of this.files(id)) await move(f);
+    } finally {
+      if (uid) this.d.sync?.deletedHere(uid, !hasSession(dir));
+      if (!hasSession(dir)) this.d.queue.remove(id);
+      this.d.changed();
+    }
+  }
+
+  // ── sync ──
+
+  /** The server has it: deleting it, or keeping it only here, takes it from the other computers. */
+  isSynced(id: string): boolean {
+    return !!this.d.sync?.isSynced(readSession(this.sessions.dir(id)).uid);
+  }
+
+  /** "Keep only on this computer" / "Sync this meeting" (also for one that is left out for another reason). */
+  async setLocalOnly(id: string, on: boolean): Promise<Outcome> {
+    if (on && !this.get(id)?.canKeep) return { ok: false, error: t("Only the computer that has the recording can do this.") };
+    const dir = this.sessions.dir(id);
+    const { uid, localOnly } = readSession(dir);
+    if (!!localOnly !== on) {
+      const rec = this.d.recording.session;
+      if (rec && this.isRecording(id)) rec.setLocalOnly(on);
+      else updateSession(dir, { localOnly: on || undefined });
+    }
+    const error = !on && uid ? await this.d.sync?.syncAgain(uid) : null;
     this.d.changed();
+    return error ? { ok: false, error } : { ok: true };
   }
 
   // ── folders ──

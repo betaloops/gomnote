@@ -1,6 +1,6 @@
 /** Helpers every view uses: i18n (`tr`), time formats, icons, toasts. */
 import { $, S } from "./state.js";
-import { html } from "./html.js";
+import { EMPTY, html, type Html } from "./html.js";
 
 export const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -164,6 +164,8 @@ export const ICON = {
   gear: html`<svg viewBox="0 0 16 16"><path d="M6.32 1.72L9.68 1.72L9.95 3.4A5 5 0 0 1 11.01 4.01L12.6 3.4L14.28 6.32L12.96 7.39A5 5 0 0 1 12.96 8.61L14.28 9.68L12.6 12.6L11.01 11.99A5 5 0 0 1 9.95 12.6L9.68 14.28L6.32 14.28L6.05 12.6A5 5 0 0 1 4.99 11.99L3.4 12.6L1.72 9.68L3.04 8.61A5 5 0 0 1 3.04 7.39L1.72 6.32L3.4 3.4L4.99 4.01A5 5 0 0 1 6.05 3.4Z"/><circle cx="8" cy="8" r="2.2"/></svg>`,
   voice: html`<svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.3v-.8a3.5 3.5 0 0 1 3.5-3.5h3a3.5 3.5 0 0 1 3.5 3.5v.8"/></svg>`,
   lock: html`<svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.8"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg>`,
+  laptop: html`<svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="7.2" rx="1.2"/><path d="M1.5 12.8h13"/></svg>`,
+  unsynced: html`<svg viewBox="0 0 16 16"><path d="M4.6 12.2h6.6a2.8 2.8 0 0 0 .5-5.5 3.9 3.9 0 0 0-7.4-.6 3.1 3.1 0 0 0 .3 6.1z"/><path d="M2.5 14L13.5 2.5"/></svg>`,
   chip: html`<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.5 1.8V4M9.5 1.8V4M6.5 12v2.2M9.5 12v2.2M1.8 6.5H4M1.8 9.5H4M12 6.5h2.2M12 9.5h2.2"/></svg>`,
   user: html`<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="6.6" r="2"/><path d="M4.3 12.6a4.2 4.2 0 0 1 7.4 0"/></svg>`,
   info: html`<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.4v3.6"/><circle cx="8" cy="5.2" r=".5"/></svg>`,
@@ -188,6 +190,39 @@ export const WARN_TEXT: Record<Warn, string> = {
   ),
   "device-changed": tr("The audio device changed; recording followed it. The switch-over is recorded as silence."),
 };
+
+/** What sync has to say about a meeting (MeetingItem.sync), or that it is kept here. "" = nothing. */
+export function syncText(m: MeetingItem): string {
+  switch (m.sync) {
+    case "keeping":
+      return tr("Only on this computer from now on. The server and your other computers still have it until the server can be reached.");
+    case "excluded":
+      return tr("Not synced: it belongs to another account");
+    case "kept":
+      return tr("Not synced: it is now kept only on another computer, and this copy has changes of its own");
+    case "unsent":
+      return tr("Has changes that are not synced yet");
+    case "too-large":
+      return tr("Not synced: it is too large");
+    case "newer":
+      return tr("Not synced: it was changed by a newer version of the app. Update the app on this computer.");
+    case "unreadable":
+      return tr("Not synced: the version on the server cannot be read");
+    case "broken":
+      return tr("Not synced: its files on this computer cannot be read or written");
+    default:
+      return m.localOnly ? tr("Only on this computer") : "";
+  }
+}
+
+export function syncMark(m: MeetingItem, words = false): Html {
+  const text = syncText(m);
+  if (!text) return EMPTY;
+  const icon = m.localOnly ? ICON.laptop : ICON.unsynced;
+  return words
+    ? html`<span class="sync-mark">${icon}${text}</span>`
+    : html`<span class="sync-mark" role="img" aria-label="${text}" title="${text}">${icon}</span>`;
+}
 
 /** The pipeline's headphone warning (note.json keeps it in the UI language of the run that wrote it). */
 export const HEADPHONE = /tai nghe|headphones/i;

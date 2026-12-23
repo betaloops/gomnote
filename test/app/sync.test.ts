@@ -1,10 +1,10 @@
 /** Turning sync on: several computers of one account against a stand-in for the server that can fail in every way. */
 import { beforeEach, describe, expect, it } from "vitest";
 import { MemorySlot } from "../../src/app/account.js";
-import { CHECK_EVERY_MS, SyncService } from "../../src/app/sync.js";
+import { CHECK_EVERY_MS, SyncService, type KeysView } from "../../src/app/sync.js";
 import type { CloudClient, FeatureState, SyncOverview } from "../../src/core/cloud.js";
 import { HttpError } from "../../src/core/errors.js";
-import type { SyncStep, SyncView } from "../../src/electron/ipc/views.js";
+import type { SyncStep } from "../../src/electron/ipc/views.js";
 
 /** One account on the server. `current` of a device: by the token, which is the computer's name here. */
 class Server {
@@ -66,7 +66,7 @@ function computer(name: string, o: { slot?: MemorySlot; user?: string; feature?:
   };
   const slot = o.slot ?? new MemorySlot();
   const logs: string[] = [];
-  const views: SyncView[] = [];
+  const views: KeysView[] = [];
   let asked: string | undefined;
   const s = new SyncService({
     account,

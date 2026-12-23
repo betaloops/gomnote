@@ -1,6 +1,6 @@
 /**
- * Sync between the user's computers (docs/design/sync.md). Built so far: turning it on, i.e. the keys. The first computer
- * makes a recovery code and the keys, the next ones get them with the code. Nothing of a meeting is sent yet.
+ * Sync between the user's computers (docs/design/sync.md): turning it on, i.e. the keys. The first computer makes a
+ * recovery code and the keys, the next ones get them with the code. Sending and receiving meetings: sync-engine.ts.
  * Keys and code stay in secrets.json (encrypted by the system): never in the log or the CLI; the renderer gets the code
  * only to show it.
  */
@@ -13,6 +13,7 @@ import { CODE_BYTES, formatCode, parseCode } from "../domain/sync/recovery-code.
 import { fromBase64, keyFromCode, open, randomKey, seal, toBase64 } from "../adapters/cloud/crypto.js";
 import type { SyncStep, SyncView } from "../electron/ipc/views.js";
 import type { AccountService, SecretSlot } from "./account.js";
+import type { SyncKeys } from "./sync-engine.js";
 
 /** How often a computer that is set up asks whether its keys still hold. */
 export const CHECK_EVERY_MS = 10 * 60_000;
@@ -21,15 +22,9 @@ export const CHECK_EVERY_MS = 10 * 60_000;
  * `deviceId` is kept with the keys, not beside them: an app home copied to another computer cannot be decrypted there, so
  * that computer gets its own id.
  */
-interface Saved {
-  origin: string;
-  userId: string;
-  workspaceId: string;
-  epoch: string;
-  deviceId: string;
+interface Saved extends SyncKeys {
   code: string;
   accountKey: string;
-  workspaceKeys: Record<string, string>;
 }
 
 /** Made on the first computer, shown to the user, and used only once they have saved the code. */
@@ -51,9 +46,12 @@ export interface SyncDeps {
   folders: () => string[];
   /** The account the user was asked about already. */
   asked: { read(): string | undefined; write(userId: string): void };
-  onChange: (v: SyncView) => void;
+  onChange: (v: KeysView) => void;
   log: (m: string) => void;
 }
+
+/** The keys' part of what the window shows. */
+export type KeysView = Omit<SyncView, "status">;
 
 const accountLabel = (userId: string) => ["account-key", userId] as const;
 const workspaceLabel = (ws: string, version: number) => ["workspace-key", ws, version] as const;
@@ -66,10 +64,22 @@ export class SyncService {
   private checking = false;
   private checkedAt = 0;
   private lastUser: string | null = null;
+  private devices: string[] | null = null;
+  private cached: Saved | null | undefined;
 
   constructor(private readonly d: SyncDeps) {}
 
-  get view(): SyncView {
+  /** For sending and receiving; null = not on here, or signed out. */
+  get keys(): SyncKeys | null {
+    return this.saved();
+  }
+
+  /** Is that computer still in the account's list? null = not known yet. */
+  hasDevice(id: string): boolean | null {
+    return this.devices?.includes(id) ?? null;
+  }
+
+  get view(): KeysView {
     const user = this.d.account.userId;
     const on = !!this.saved();
     const ask =
@@ -150,7 +160,7 @@ export class SyncService {
         o = await this.overview();
         if (o.keys) return { step: "enter-code", error: t("Another computer has just turned sync on. Enter the code it showed.") };
       }
-      if (this.saved()) this.d.slot.set(null);
+      if (this.saved()) this.write(null);
       return this.newCode(userId, o);
     });
   }
@@ -173,6 +183,7 @@ export class SyncService {
       this.stale = false;
       this.draft = null;
       this.checkedAt = 0;
+      this.devices = null;
     }
     this.changed();
     if (Date.now() - this.checkedAt >= CHECK_EVERY_MS) void this.check();
@@ -189,13 +200,13 @@ export class SyncService {
       // Signed out, or set up anew, while the server answered.
       if (this.saved()?.accountKey !== saved.accountKey) return;
       if (!o.keys) {
-        this.d.slot.set(null);
+        this.write(null);
         this.d.log("sync: the synced data was deleted from another computer; off here too");
       } else if (o.epoch !== saved.epoch || !o.devices.some((x) => x.current && x.id === saved.deviceId)) {
         const keys = await this.workspaceKeys(fromBase64(saved.accountKey), o);
         if (keys) await this.save({ ...saved, epoch: o.epoch!, workspaceKeys: keys });
         else {
-          this.d.slot.set(null);
+          this.write(null);
           this.stale = true;
           this.d.log("sync: started over on another computer; its code is needed");
         }
@@ -247,8 +258,10 @@ export class SyncService {
     return { step: "done" };
   }
 
-  private overview(): Promise<SyncOverview> {
-    return this.d.account.call((token) => this.d.client.syncOverview(token));
+  private async overview(): Promise<SyncOverview> {
+    const o = await this.d.account.call((token) => this.d.client.syncOverview(token));
+    this.devices = o.devices.map((x) => x.id);
+    return o;
   }
 
   /** Opens the keys with the code and saves them here. False = another code's keys. */
@@ -291,17 +304,27 @@ export class SyncService {
   private async save(s: Saved): Promise<void> {
     const name = await seal(fromBase64(s.accountKey), new TextEncoder().encode(this.d.computerName), ["device-name", s.userId, s.deviceId]);
     await this.d.account.call((token) => this.d.client.saveDevice(token, { id: s.deviceId, name: toBase64(name) }));
-    if (this.d.account.userId === s.userId) this.d.slot.set(JSON.stringify(s));
+    if (this.d.account.userId === s.userId) this.write(s);
   }
 
   /** This account's keys on this computer. Another account's are left alone until that one sets up sync here. */
   private saved(): Saved | null {
-    try {
-      const s = JSON.parse(this.d.slot.get() ?? "null") as Saved | null;
-      return s && s.origin === this.d.origin && s.userId === this.d.account.userId && s.accountKey && s.workspaceKeys ? s : null;
-    } catch {
-      return null;
+    if (!this.d.account.userId) return null; // also before the system can decrypt, at launch
+    // Decrypted once: this is asked for every meeting shown.
+    if (this.cached === undefined) {
+      try {
+        this.cached = JSON.parse(this.d.slot.get() ?? "null") as Saved | null;
+      } catch {
+        this.cached = null;
+      }
     }
+    const s = this.cached;
+    return s && s.origin === this.d.origin && s.userId === this.d.account.userId && s.accountKey && s.workspaceKeys ? s : null;
+  }
+
+  private write(s: Saved | null): void {
+    this.d.slot.set(s && JSON.stringify(s));
+    this.cached = s;
   }
 
   private changed(): void {

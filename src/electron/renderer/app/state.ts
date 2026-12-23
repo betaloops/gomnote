@@ -87,7 +87,7 @@ export interface State {
   lockDlg: FeatureId | null;
   /** The dialog that turns sync on or shows its code (sync.ts), null = closed. */
   syncDlg: {
-    step: "intro" | "new-code" | "enter-code" | "start-over" | "show";
+    step: "intro" | "new-code" | "enter-code" | "start-over" | "show" | "deleted";
     busy: boolean;
     error: string | null;
     /** Said beside Copy and Save. */
@@ -97,6 +97,8 @@ export interface State {
     /** "I have saved the code" is ticked. */
     saved: boolean;
     typed: string;
+    /** Step "deleted": what can be restored. */
+    deleted: DeletedMeeting[];
   } | null;
   setPane: SetPane;
   /** Cài đặt → Model AI: pushed by main while downloads run. */
@@ -142,7 +144,20 @@ export interface State {
   // ───────────────────────── my notes ─────────────────────────
 
   /** "Ghi chú của tôi" of the meeting shown: the text typed (source of truth while open) and its save state. */
-  notes: { id: string; text: string; dirty: boolean; savedAt: number | null; failed: boolean } | null;
+  /** `saved`: the text on disk as far as this window knows; what is typed is compared with it. `saving`: a save is on its way. */
+  notes: {
+    id: string;
+    text: string;
+    saved: string;
+    dirty: boolean;
+    saving: Promise<void> | null;
+    savedAt: number | null;
+    failed: boolean;
+  } | null;
+  /** Goes up with every save: a meeting read before it has the text from before. */
+  notesRev: number;
+  /** What main was told about the cursor in "My notes" (undefined = nothing yet). */
+  notesFocus: string | null | undefined;
   notesTimer: number;
   player: Player | null;
   /** Segment ids highlighted as being heard. */
@@ -226,6 +241,8 @@ export const S: State = {
   theme: (["light", "dark"].includes(pref.get("theme") ?? "") ? pref.get("theme") : "system") as Theme,
   sideHidden: pref.get("sideHidden") === "1",
   notes: null,
+  notesRev: 0,
+  notesFocus: undefined,
   notesTimer: 0,
   player: null,
   heard: new Set<string>(),
