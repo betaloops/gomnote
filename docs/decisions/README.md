@@ -19,3 +19,4 @@ here unless new measurements change the context; in that case open an issue with
 | [0011](0011-meeting-detection.md) | Meeting detection by the app holding the mic; ask only, never record on its own | Settled |
 | [0012](0012-license-policy.md) | MIT + CLA; no GPL/LGPL/AGPL, no Commons Clause | Settled |
 | [0013](0013-benchmark-in-lab.md) | Benchmark tooling lives in a separate repo, not here | Settled |
+| [0014](0014-pro-server-side.md) | Pro features: open client here, private server decides who may use them | Settled; not built yet |

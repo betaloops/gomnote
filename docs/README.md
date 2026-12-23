@@ -30,6 +30,7 @@ Setting up the environment and review rules: [CONTRIBUTING.md](../.github/CONTRI
 | App: use-case layer, Electron, IPC, UI, i18n, onboarding | [design/app.md](design/app.md) |
 | Notes: my notes, versions, action items, playback, audio export | [design/notes.md](design/notes.md) |
 | Release build (.dmg): signing, notarization, permissions across updates | [design/release.md](design/release.md) |
+| Pro features: account, entitlements, the lock (not built yet) | [design/pro.md](design/pro.md) |
 
 ## Writing docs
 
