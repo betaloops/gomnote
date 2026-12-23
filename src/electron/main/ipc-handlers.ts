@@ -17,6 +17,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
+import type { Profile } from "../../core/cloud.js";
 import type { Config } from "../../core/config.js";
 import { dictOf, isLangPref, lang, t } from "../../core/i18n/index.js";
 import { isPromptAction } from "../../domain/meeting-detect/prompt.js";
@@ -27,14 +28,7 @@ import { REC_CHANNEL, type IpcMethod } from "../ipc/contract.js";
 import { handleIpc, installContractChannel, type Handler } from "../ipc/main.js";
 import { isMeetingId, meetingDir } from "../../app/meetings.js";
 import type { MeetingService } from "../../app/meeting-service.js";
-import {
-  normalizeProfileAbout,
-  normalizeProfileName,
-  writeMeetingDetect,
-  writeProfileAbout,
-  writeProfileName,
-  writeUiLanguage,
-} from "../../app/settings.js";
+import { writeMeetingDetect, writeUiLanguage } from "../../app/settings.js";
 import { CLAUDE_CODE_SETUP_URL } from "../../adapters/llm/claude-code/claude-code.js";
 import type { AccountService } from "../../app/account.js";
 import type { AiSettingsService } from "../../app/ai-settings.js";
@@ -48,6 +42,7 @@ import type { LiveTermSuggester } from "../../app/live-terms.js";
 import type { LiveContextGuesser } from "../../app/live-context.js";
 import type { LiveWorker } from "../../app/live.js";
 import type { PrefsFile } from "../../app/prefs.js";
+import type { ProfileService } from "../../app/profile.js";
 import type { ProcessingQueue } from "../../app/queue.js";
 import type { RecordingController } from "../../app/recording.js";
 import type { Store } from "../../app/store.js";
@@ -74,6 +69,7 @@ export interface IpcContext {
   prefs: PrefsFile;
   update: UpdateService;
   account: AccountService | null;
+  profile: ProfileService;
   /** The windows calls may come from (null = not open). */
   windows: { app: () => BrowserWindow | null; capture: () => BrowserWindow | null; prompt: () => BrowserWindow | null };
   /** The meeting-detection popup measured the bar it drew: fit its window to it. */
@@ -159,30 +155,17 @@ export function installIpc(c: IpcContext): void {
     fs.mkdirSync(cfg.paths.modelsDir, { recursive: true });
     await shell.openPath(cfg.paths.modelsDir);
   });
-  handle("setProfileName", (raw) => {
+  const editProfile = (p: Partial<Profile>): { ok: boolean; error?: string } => {
     try {
-      const name = normalizeProfileName(raw);
-      writeProfileName(c.configFile, name);
-      cfg.profile.name = name;
-      state.profileName = name;
+      const saved = c.profile.set(p);
+      c.account?.profileEdited(saved);
+      return { ok: true };
     } catch (e) {
-      return { ok: false, error: (e as Error).message, name: cfg.profile.name };
+      return { ok: false, error: (e as Error).message };
     }
-    store.changed();
-    return { ok: true, name: cfg.profile.name };
-  });
-  handle("setProfileAbout", (raw) => {
-    try {
-      const about = normalizeProfileAbout(raw);
-      writeProfileAbout(c.configFile, about);
-      cfg.profile.about = about;
-      state.profileAbout = about;
-    } catch (e) {
-      return { ok: false, error: (e as Error).message, about: cfg.profile.about };
-    }
-    store.changed();
-    return { ok: true, about: cfg.profile.about };
-  });
+  };
+  handle("setProfileName", (name) => ({ ...editProfile({ name }), name: cfg.profile.name }));
+  handle("setProfileAbout", (about) => ({ ...editProfile({ about }), about: cfg.profile.about }));
 
   // ── meeting detection ──
   handleIpc("promptAnswer", fromPrompt, (a) => {

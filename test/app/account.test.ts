@@ -6,9 +6,10 @@ import { afterEach, describe, expect, it } from "vitest";
 import { cloudOrigin, HttpCloudClient } from "../../src/adapters/cloud/client.js";
 import { listenForCallback } from "../../src/adapters/cloud/loopback.js";
 import { AccountService, MemorySlot } from "../../src/app/account.js";
+import type { Profile } from "../../src/core/cloud.js";
 import type { AccountView } from "../../src/electron/ipc/views.js";
 
-const USER = { id: "u1", email: "an@example.com", name: "An" };
+const USER = { id: "u1", email: "an@example.com", name: "An", about: "" };
 const servers: http.Server[] = [];
 afterEach(() => {
   for (const s of servers.splice(0)) s.close();
@@ -16,15 +17,28 @@ afterEach(() => {
 
 type Reply = { status: number; body: unknown };
 async function setup(
-  o: { browser?: (u: URL) => Promise<unknown>; reply?: (path: string) => Reply | Promise<Reply>; timeoutMs?: number } = {},
+  o: {
+    browser?: (u: URL) => Promise<unknown>;
+    reply?: (path: string, body: Record<string, string>) => Reply | undefined | Promise<Reply | undefined>;
+    timeoutMs?: number;
+    profile?: Partial<Profile>;
+  } = {},
 ) {
   const calls: { path: string; body: Record<string, string> }[] = [];
+  const auth: (string | undefined)[] = [];
+  /** The account on the server, and the profile on this computer. */
+  const user = { ...USER };
+  const local: Profile = { name: "", about: "", ...o.profile };
   let n = 0;
   const server = http.createServer(async (req, res) => {
     let raw = "";
     for await (const c of req) raw += c;
-    calls.push({ path: req.url!, body: JSON.parse(raw) });
-    const r = (await o.reply?.(req.url!)) ?? { status: 200, body: { refreshToken: `r${++n}`, user: USER, later: 1 } };
+    const body = JSON.parse(raw) as Record<string, string>;
+    calls.push({ path: req.url!, body });
+    auth.push(req.headers.authorization);
+    let r = await o.reply?.(req.url!, body);
+    if (!r && req.method === "PATCH") r = { status: 200, body: { user: Object.assign(user, body) } };
+    r ??= { status: 200, body: { accessToken: `a${++n}`, refreshToken: `r${n}`, user, later: 1 } };
     res.writeHead(r.status, { "Content-Type": "application/json" }).end(JSON.stringify(r.body));
   });
   servers.push(server);
@@ -40,6 +54,12 @@ async function setup(
       client: new HttpCloudClient(at, { version: "0.1.0" }),
       origin: at,
       slot,
+      profile: {
+        get value() {
+          return { ...local };
+        },
+        set: (p) => Object.assign(local, p),
+      },
       listen: listenForCallback,
       openBrowser: async (url) => {
         opened.push(new URL(url));
@@ -52,7 +72,7 @@ async function setup(
       log: (m) => logs.push(m),
       timeoutMs: o.timeoutMs,
     });
-  return { a: make(), make, slot, views, calls, logs, opened, origin, finished: () => finished };
+  return { a: make(), make, slot, user, local, auth, views, calls, logs, opened, origin, finished: () => finished };
 }
 
 const back = (u: URL, q: Record<string, string>) =>
@@ -62,7 +82,7 @@ const waitFor = async (ok: () => boolean) => {
   for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
   expect(ok()).toBe(true);
 };
-const signedIn = { state: "signed-in", email: USER.email, name: USER.name, error: null };
+const signedIn = { state: "signed-in", email: USER.email, unsynced: false, error: null };
 
 describe("sign in", () => {
   it("goes through the browser and proves with PKCE that this app started it", async () => {
@@ -134,7 +154,7 @@ describe("sign in", () => {
     const s = await setup({
       reply: async (p) => {
         if (p === "/v1/auth/token") await held;
-        return { status: 200, body: { refreshToken: "late", user: USER } };
+        return { status: 200, body: { accessToken: "a", refreshToken: "late", user: USER } };
       },
     });
     const run = s.a.signIn();
@@ -163,7 +183,8 @@ describe("saved session", () => {
     const s = await setup();
     save(s);
     await s.a.restore();
-    expect(s.views).toEqual([{ ...signedIn, name: "Before" }, signedIn]);
+    expect(s.views).toEqual([signedIn, signedIn]);
+    expect(s.local).toEqual({ name: "An", about: "" });
     expect(s.calls).toEqual([{ path: "/v1/auth/refresh", body: { refreshToken: "old" } }]);
     expect(JSON.parse(s.slot.get()!).refreshToken).toBe("r1");
   });
@@ -197,6 +218,116 @@ describe("saved session", () => {
     expect(s.a.view).toEqual({ state: "signed-out", error: null });
     expect(s.slot.get()).toBeNull();
     expect(s.calls.at(-1)).toEqual({ path: "/v1/auth/signout", body: { refreshToken: "old" } });
+  });
+});
+
+describe("profile", () => {
+  const signedInSetup = async (o: Parameters<typeof setup>[0] = {}) => {
+    const s = await setup(o);
+    await s.a.signIn();
+    await s.a.sync();
+    s.calls.length = s.auth.length = 0;
+    return s;
+  };
+
+  it("at sign-in the account's values win; what it lacks comes from this computer", async () => {
+    const s = await setup({ profile: { name: "Anh An", about: "Vận hành" } });
+    await s.a.signIn();
+    expect(s.local).toEqual({ name: "An", about: "Vận hành" });
+    await s.a.sync();
+    expect(s.user).toMatchObject({ name: "An", about: "Vận hành" });
+    expect(s.calls.filter((c) => c.path === "/v1/me").map((c) => c.body)).toEqual([{ about: "Vận hành" }]);
+    s.calls.length = 0;
+    await s.a.signOut();
+    expect(s.local).toEqual({ name: "An", about: "Vận hành" });
+
+    const other = await setup({ profile: { about: "Của máy này" } });
+    other.user.about = "Của tài khoản";
+    await other.a.signIn();
+    expect(other.local.about).toBe("Của tài khoản");
+    expect(other.calls.map((c) => c.path)).toEqual(["/v1/auth/token"]);
+  });
+
+  it("an edit goes to the account with a fresh access token; clearing a field too", async () => {
+    const s = await signedInSetup({ profile: { about: "Cũ" } });
+    s.local.about = "";
+    s.a.profileEdited({ about: "" });
+    await s.a.sync();
+    expect(s.calls[1]).toEqual({ path: "/v1/me", body: { about: "" } });
+    expect(s.auth[1]).toMatch(/^Bearer a\d+$/);
+    expect(s.user.about).toBe("");
+    expect(s.local.about).toBe("");
+    expect(s.slot.get()).not.toMatch(/pending|accessToken/);
+  });
+
+  it("takes a change made on another computer", async () => {
+    const s = await signedInSetup();
+    s.user.name = "An Nguyễn";
+    await s.a.sync();
+    expect(s.local.name).toBe("An Nguyễn");
+  });
+
+  it("an edit made offline is kept, shown as not synced, and sent after a restart", async () => {
+    let down = false;
+    const s = await signedInSetup({ reply: () => (down ? { status: 503, body: null } : undefined) });
+    down = true;
+    s.local.name = "Ánh";
+    s.a.profileEdited({ name: "Ánh" });
+    await s.a.sync();
+    expect(s.a.view).toEqual({ ...signedIn, unsynced: true });
+    down = false;
+    const again = s.make();
+    await again.restore();
+    expect(s.user.name).toBe("Ánh");
+    expect(s.local.name).toBe("Ánh");
+    expect(again.view).toEqual(signedIn);
+  });
+
+  it("edited again while being sent: the later value stays and is sent too", async () => {
+    let edit: (() => void) | null = null;
+    const s = await signedInSetup({
+      reply: (p) => {
+        if (p === "/v1/me") {
+          edit?.();
+          edit = null;
+        }
+        return undefined;
+      },
+    });
+    edit = () => {
+      s.local.name = "Hai";
+      s.a.profileEdited({ name: "Hai" });
+    };
+    s.local.name = "Một";
+    s.a.profileEdited({ name: "Một" });
+    await s.a.sync();
+    expect(s.local.name).toBe("Hai");
+    await s.a.sync();
+    expect(s.user.name).toBe("Hai");
+    expect(s.local.name).toBe("Hai");
+  });
+
+  it("signed out: an edit contacts no server", async () => {
+    const s = await setup();
+    s.a.profileEdited({ name: "An" });
+    await s.a.sync();
+    expect(s.calls).toEqual([]);
+  });
+
+  it("never runs two refreshes at once", async () => {
+    let running = 0;
+    let most = 0;
+    const s = await signedInSetup({
+      reply: async () => {
+        most = Math.max(most, ++running);
+        await new Promise((r) => setTimeout(r, 5));
+        running--;
+        return undefined;
+      },
+    });
+    await Promise.all([s.a.sync(), s.a.sync(), s.a.sync()]);
+    expect(most).toBe(1);
+    expect(s.calls).toHaveLength(3);
   });
 });
 

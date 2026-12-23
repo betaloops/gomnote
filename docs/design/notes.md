@@ -65,7 +65,7 @@ and reused if newer than every part (`sessionAudioFile`, adapters/recorder/join.
   renderer only (`todoOwner`), nothing written to disk. The name is read from the brackets; a note written without them (and the
   lines restored from part notes, which carry the name in the text) falls back to: the meeting's speaker names, saved voices, "Tôi" (Me), or a capitalized word at the start of
   an action item that the notes also capitalize mid-sentence ("Nam cho…" when there is "…với Nam"); no further guessing ("Kiểm tra…" looks like "Tùng kiểm…").
-  Settings → Profile: `profile.name` in `config.json`; the app shows this name instead of "Tôi" in action items (does not change the .md/note.json).
+  Settings → Profile: `profile.name` in `config.json` (signed in: the account's name, [pro.md](pro.md#profile)); the app shows this name instead of "Tôi" in action items (does not change the .md/note.json).
 
 ## Note versions and comparison
 

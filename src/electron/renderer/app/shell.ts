@@ -203,7 +203,9 @@ export function renderMain(force = false): void {
     }
   } else {
     setHtml(top, "");
+    const restore = same ? keepDrafts() : null;
     setHtml(v, viewSettings());
+    restore?.();
   }
   if (same) {
     const d = $(".doc");
@@ -217,6 +219,36 @@ export function renderMain(force = false): void {
     if (t && S.st?.recording && S.route.view === "meeting" && S.route.id === S.st.recording.id) t.scrollTop = t.scrollHeight;
   }
   patchMain();
+}
+
+const DRAFTS = ["#profileName", "#profileAbout"];
+type Field = HTMLInputElement | HTMLTextAreaElement;
+
+/** Settings → Profile: text typed but not saved outlives a re-render (the account's answer can come at any time). */
+function keepDrafts(): () => void {
+  const kept = DRAFTS.flatMap((id) => {
+    const f = $<Field>(id);
+    if (!f) return [];
+    const focus = f === document.activeElement ? ([f.selectionStart, f.selectionEnd] as const) : null;
+    return [{ id, text: f.value === f.defaultValue ? null : f.value, focus }];
+  });
+  return () => {
+    for (const k of kept) {
+      const f = $<Field>(k.id);
+      if (!f) continue;
+      if (k.text !== null) f.value = k.text;
+      if (k.focus) {
+        f.focus();
+        f.setSelectionRange(...k.focus);
+      }
+    }
+  };
+}
+
+/** That field was saved: show what was saved, not the text as typed. */
+export function dropDraft(id: string, saved: string): void {
+  const f = $<Field>(id);
+  if (f) f.value = f.defaultValue = saved;
 }
 
 /** In-place updates that must not rebuild the DOM (timer, stage text, waveform). */

@@ -2,8 +2,8 @@
 
 Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Decision: [ADR 0014](../decisions/0014-pro-server-side.md).
 
-**Built:** the account (sign in with Google, stay signed in, sign out), on both sides. **Not built yet:** entitlements, the lock, billing, any Pro
-feature. The server is not deployed yet, so `CLOUD_URL` (`core/app.ts`) is null and the app shows no Account section; set it to
+**Built:** the account (sign in with Google, stay signed in, sign out) and its profile, on both sides. **Not built yet:** entitlements, the lock, billing, any Pro
+feature. The server is not deployed yet, so `CLOUD_URL` (`core/app.ts`) is null and Settings → Profile shows no account; set it to
 `https://api.<APP.domain>` when the server is live, and update "Privacy" in both READMEs in the same change.
 
 This file covers only what every Pro feature shares. The features themselves, prices and plans are not decided here.
@@ -12,7 +12,7 @@ This file covers only what every Pro feature shares. The features themselves, pr
 
 | | `gomnote` (public, MIT) | `gomnote-cloud` (private) |
 |---|---|---|
-| Account | sign-in button, keeps the token | users, sign-in pages, tokens |
+| Account | sign-in button, keeps the token, a copy of the profile | users and their profile, sign-in pages, tokens |
 | Payment | "Upgrade" opens the website | checkout, payment webhooks, plans |
 | Entitlements | caches the answer, shows locks | source of truth, checks every request |
 | A Pro feature | UI + client | API, storage, web pages |
@@ -28,8 +28,8 @@ apps do not update themselves, so a version stays up as long as apps in use call
 | core | `core/schema/cloud.ts` | schemas of the server's answers |
 | domain | `domain/account/features.ts` (not built yet) | `featureState()`: pure, unit-tested |
 | adapters | `adapters/cloud/client.ts`, `loopback.ts` | HTTP client; the listener that ends a browser sign-in |
-| app | `app/account.ts` | `AccountService`: sign in/out, saved session; later the entitlements cache |
-| electron | IPC, `renderer/app/account.ts` | Settings → Account; later the lock and the upgrade dialog |
+| app | `app/account.ts`, `app/profile.ts` | `AccountService`: sign in/out, saved session, profile sync; later the entitlements cache. `ProfileService`: the profile in `config.json` |
+| electron | IPC, `renderer/app/account.ts` | the account card in Settings → Profile; later the lock and the upgrade dialog |
 
 `GOMNOTE_CLOUD_URL` overrides `CLOUD_URL` for development (https, or http on this computer only). The usual layer rules apply
 ([architecture.md](../architecture.md#directory-layout)). Recorder, pipeline and CLI do not know about accounts.
@@ -63,20 +63,35 @@ Google only. The first sign-in creates the user and their personal workspace; th
    listener with a one-time code (60 s). It redirects to `127.0.0.1` only.
 3. The app exchanges the code and its PKCE verifier at `POST /v1/auth/token`. Tokens never pass through the browser.
 
-- The refresh token and the user's name/email are saved encrypted in `secrets.json` (`KeyStore`, field `cloudSession`), with the server they belong
-  to: a session is never sent to another server. Never sent to the renderer (name and email only), the CLI child process or the log.
+- The refresh token and the user (email, profile) are saved encrypted in `secrets.json` (`KeyStore`, field `cloudSession`), with the server they belong
+  to: a session is never sent to another server. The token is never sent to the renderer (which gets the email), the CLI child process or the log.
 - At launch the app shows the saved user at once, then calls `/v1/auth/refresh`. Offline or 5xx: still signed in. 401: signed out, with a message.
 - Every refresh replaces the refresh token. The one before still works for 60 s (the answer may have been lost); reused later, the session ends.
   A session unused for 90 days ends.
-- The server also answers an access token (1 h). The app does not use it yet: the first feature will.
+- The server also answers an access token (1 h). The app keeps it only for the request that follows (`PATCH /v1/me`).
 - Sign out: the session is deleted here first, then on the server if it can be reached. Meetings on the device are untouched.
 - Signed out, the app never contacts the server.
 - Dev runs (self-test, screenshots) keep their session in memory, never the user's, unless `GOMNOTE_HOME_DIR` is set.
 
 Try it without a Google client: `npm run dev:fake` in `gomnote-cloud` (a fake Google that approves at once), then
-`GOMNOTE_CLOUD_URL=http://localhost:8787 npm run app`. Screenshot: `GOMNOTE_SCREENSHOT_VIEW=settings:account`.
+`GOMNOTE_CLOUD_URL=http://localhost:8787 npm run app`. Screenshot: `GOMNOTE_SCREENSHOT_VIEW=settings:profile`.
 
 Not built yet: deleting an account from the app. Not tried yet: the real Google, Windows.
+
+## Profile
+
+Settings → Profile is one page: the account card (only in builds with a server), then the name and "About you and your work". Signed in, these
+two belong to the account (`users.name`, `users.about`); `config.json` keeps the copy the app and the CLI read.
+
+- The account's name is Google's at the first sign-in. After that it is the user's: editing it in the app changes the account, and later
+  sign-ins do not bring Google's back.
+- At sign-in the account's values replace this computer's. A field that is empty in the account takes this computer's value instead. The page
+  says so before signing in.
+- An edit is saved here first, then sent. Not sent (offline, server down): kept in `cloudSession.pending`, shown as not synced, and sent at the
+  next sync. Per field, the last edit to reach the server wins.
+- Sync = refresh the session, send unsent edits, take the account's profile: at launch, after an edit, and every hour while the app runs.
+- Sign out: the profile stays on this computer. Edits not sent by then stay here only.
+- The profile is about a person, so it belongs to the user, not to a workspace.
 
 ## The lock
 
@@ -99,7 +114,7 @@ Cloudflare Workers + D1, where the domain and the website already are. Four part
 - **entitlements**: which workspace may use which feature, until when. Can also be granted by hand, so Pro can be tried before billing exists.
 - **features**: one module each. Asks entitlements before every request; never asks billing.
 
-Everything stored belongs to a `workspaceId`, not a user. A personal account is a workspace of one, so teams can come later without moving data.
+Everything stored belongs to a `workspaceId`, not a user (except the profile). A personal account is a workspace of one, so teams can come later without moving data.
 
 Errors the client treats specially:
 

@@ -127,14 +127,7 @@ B.on("nav", (n) => {
     S.setPane = "terms";
     void go({ view: "settings" });
   } else if (n.view === "settings") {
-    if (
-      n.pane === "prefs" ||
-      n.pane === "models" ||
-      n.pane === "terms" ||
-      n.pane === "templates" ||
-      n.pane === "profile" ||
-      n.pane === "account"
-    )
+    if (n.pane === "prefs" || n.pane === "models" || n.pane === "terms" || n.pane === "templates" || n.pane === "profile")
       S.setPane = n.pane;
     void go({ view: "settings" });
   } else if (n.view === "contacts") {

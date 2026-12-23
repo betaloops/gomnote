@@ -1,4 +1,4 @@
-/** Settings: preferences (meeting detection, look, language), AI models (ai-models.ts), terms, summary templates, profile. */
+/** Settings: preferences (meeting detection, look, language), AI models (ai-models.ts), terms, summary templates, profile (with the account: account.ts). */
 import { B, S } from "./state.js";
 import type { SetPane, Theme } from "./state.js";
 import { EMPTY, html, type Html } from "./html.js";
@@ -20,7 +20,7 @@ export function viewSettings(): Html {
   return html`<div class="settings">
     <aside class="set-side">
       <div class="side-top drag"></div>
-      <nav class="nav">${nav("prefs", ICON.gear, tr("Preferences"))}${nav("models", ICON.chip, tr("AI models"))}${nav("terms", ICON.tag, tr("Terms"))}${nav("templates", ICON.note, tr("Summary templates"))}${nav("profile", ICON.user, tr("Profile"))}${S.st?.account ? nav("account", ICON.voice, tr("Account")) : ""}</nav>
+      <nav class="nav">${nav("profile", ICON.user, tr("Profile"))}${nav("prefs", ICON.gear, tr("Preferences"))}${nav("models", ICON.chip, tr("AI models"))}${nav("terms", ICON.tag, tr("Terms"))}${nav("templates", ICON.note, tr("Summary templates"))}</nav>
     </aside>
     <div class="set-main">
       <div class="set-head drag"><button class="back" data-action="back" title="${tr("Back (⌘[)")}" aria-label="${tr("Back")}">${ICON.back}</button><span class="grow">${PANES[S.setPane].title()}</span>${PANES[S.setPane].tools?.() ?? ""}</div>
@@ -35,7 +35,6 @@ const PANES: Record<SetPane, { title: () => string; body: () => Html; tools?: ()
   terms: { title: () => tr("Terms"), body: () => viewTerms() },
   templates: { title: tplTitle, body: viewTemplates, tools: tplTools },
   profile: { title: () => tr("Profile"), body: () => profilePane() },
-  account: { title: () => tr("Account"), body: viewAccount },
 };
 
 function prefsPane(): Html {
@@ -106,7 +105,8 @@ const ABOUT_MAX = 600;
 function profilePane(): Html {
   const ps = S.profileStatus;
   const as = S.aboutStatus;
-  return html`
+  const signedIn = S.st?.account?.state === "signed-in";
+  return html`${viewAccount()}
     <div class="sec">${tr("My name")}</div>
     <div class="group-card">
       <div class="grow-row">
@@ -116,9 +116,11 @@ function profilePane(): Html {
     </div>
     <div class="note${ps ? ` ${ps.kind}` : ""}">${ICON.info}<span>${
       ps?.text ??
-      tr(
-        "Shown instead of “Me” in action items, and offered as a choice when filtering items by person. Stored only on this Mac. Leave empty to show “Me”.",
-      )
+      (signedIn
+        ? tr("Shown instead of “Me” in action items, and offered as a choice when filtering items by person. Leave empty to show “Me”.")
+        : tr(
+            "Shown instead of “Me” in action items, and offered as a choice when filtering items by person. Stored only on this Mac. Leave empty to show “Me”.",
+          ))
     }</span></div>
     <div class="sec">${tr("About you and your work")}</div>
     <div class="group-card">
@@ -129,9 +131,13 @@ function profilePane(): Html {
     </div>
     <div class="note${as ? ` ${as.kind}` : ""}">${ICON.info}<span>${
       as?.text ??
-      tr(
-        "Given to the AI with every meeting, so the summary and the proofreading use the words and the point of view of your field. Sent to the AI provider you chose (stays on this Mac with the local model). Leave empty for no context.",
-      )
+      (signedIn
+        ? tr(
+            "Given to the AI with every meeting, so the summary and the proofreading use the words and the point of view of your field. Stored in your account, and sent to the AI provider you chose (not with the local model). Leave empty for no context.",
+          )
+        : tr(
+            "Given to the AI with every meeting, so the summary and the proofreading use the words and the point of view of your field. Sent to the AI provider you chose (stays on this Mac with the local model). Leave empty for no context.",
+          ))
     }</span></div>`;
 }
 
