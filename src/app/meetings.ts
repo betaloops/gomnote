@@ -36,7 +36,7 @@ import {
   updateSession,
   writeUserNotes,
 } from "../adapters/storage/sessions.js";
-import type { Track } from "../core/types.js";
+import type { MeetingSpeaker, Track } from "../core/types.js";
 import { lang, t } from "../core/i18n/index.js";
 import { builtInTemplate, GENERAL_TEMPLATE } from "../domain/prompts/templates.js";
 
@@ -467,19 +467,30 @@ export function nameSpeaker(root: string, id: string, speakerId: string, rawName
  * belong to the recorder or the pipeline right now. Returns how many notes changed.
  */
 export function renameContactInNotes(root: string, voiceId: string, name: string, skip: (id: string) => boolean): number {
+  return repointContacts(root, new Map([[voiceId, { id: voiceId, name }]]), skip);
+}
+
+/** The same for several contacts, which may also have become another contact (sync): voice id → the contact it is now. */
+export function repointContacts(root: string, to: Map<string, { id: string; name: string }>, skip: (id: string) => boolean): number {
   let n = 0;
   for (const { dir, meta } of new SessionRepo(root).list()) {
     if (!meta.note || skip(meta.id)) continue;
     const note = readNoteJson(meta.note);
-    const hits = (note?.speakers ?? []).filter((sp) => sp.voiceId === voiceId && sp.name !== name);
-    if (!note || !hits.length) continue;
+    if (!note) continue;
+    const now = (sp: MeetingSpeaker) => (sp.voiceId ? to.get(sp.voiceId) : undefined);
+    const hits = (note.speakers ?? []).filter((sp) => now(sp) && (now(sp)!.id !== sp.voiceId || now(sp)!.name !== sp.name));
     let summary = note.summary;
     for (const sp of hits) {
       const before = speakerName(sp);
-      sp.name = name;
+      const { id, name } = now(sp)!;
+      Object.assign(sp, { voiceId: id, name });
       if (summary) summary = replaceSpeakerName(summary, before, name);
     }
-    updateShown(note, { speakers: note.speakers, ...(summary !== note.summary ? { summary } : {}) });
+    if (hits.length) updateShown(note, { speakers: note.speakers, ...(summary !== note.summary ? { summary } : {}) });
+    // The other versions keep the names of their run.
+    const others = note.summaries.flatMap((v) => v.speakers ?? []).filter((sp) => now(sp) && now(sp)!.id !== sp.voiceId);
+    for (const sp of others) sp.voiceId = now(sp)!.id;
+    if (!hits.length && !others.length) continue;
     notes.save(meta.note, note, readUserNotes(dir));
     n++;
   }

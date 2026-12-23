@@ -2,7 +2,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { BUILT_IN_LABELS, knownTemplate, meetingTemplate, templateList, TemplateService } from "../../src/app/templates.js";
 import { FolderService } from "../../src/app/folders.js";
 import { Store } from "../../src/app/store.js";
@@ -72,11 +72,20 @@ describe("TemplateService (the user's own templates)", () => {
     const folders = new FolderService(() => foldersFile, store);
     folders.load();
     const file = path.join(tmp, "templates.json");
-    const svc = new TemplateService(() => file, store, folders);
+    const edited = vi.fn();
+    const svc = new TemplateService(() => file, store, folders, edited);
     svc.load();
-    return { store, folders, foldersFile, file, svc };
+    return { edited, store, folders, foldersFile, file, svc };
   }
   const form = { name: "Review dự án", hint: "", sections: [{ heading: "Số liệu", guide: "SLA", each: false }], rules: "", other: true };
+
+  it("tells sync when a template was saved or deleted, not when it was refused", () => {
+    const { edited, svc } = setup();
+    const r = svc.save(form, null);
+    svc.save({ ...form, name: "" }, null);
+    if (r.ok) svc.delete(r.id);
+    expect(edited).toHaveBeenCalledTimes(2);
+  });
 
   it("saves a new template, lists it after the built-ins, edits it in place", () => {
     const { store, svc } = setup();

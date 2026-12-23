@@ -1,10 +1,11 @@
 /**
  * Voice store: names the user gave to voices, as speaker-embedding centroids.
  *
- *   ~/Library/Application Support/gomnote/data/voices.json   (0600, local only)
+ *   ~/Library/Application Support/gomnote/data/voices.json   (0600)
  *
- * Only vectors and names, never audio. A voiceprint is biometric data: it never leaves the
- * machine, is never logged into the dataset, and every voice can be deleted.
+ * Only vectors and names, never audio. A voiceprint is biometric data: it leaves the
+ * machine only encrypted, for the user's other computers and once they turn sync on (docs/design/sync.md), is never
+ * logged into the dataset, and every voice can be deleted.
  *
  * The store changes only when the user names a speaker. An automatic match never feeds
  * back into it, so one wrong match cannot drag a voice towards somebody else.
@@ -22,10 +23,11 @@ export function normalizeName(name: string): string {
   return name.normalize("NFC").replace(/\s+/g, " ").trim().slice(0, 60);
 }
 
-const key = (name: string) => normalizeName(name).toLocaleLowerCase("vi");
+/** Two contacts must not have names that are the same here. */
+export const nameKey = (name: string) => normalizeName(name).toLocaleLowerCase("vi");
 
 function findVoiceByName(store: VoiceStore, name: string): Voice | undefined {
-  return store.voices.find((v) => key(v.name) === key(name));
+  return store.voices.find((v) => nameKey(v.name) === nameKey(name));
 }
 
 /** Seconds of one meeting counted when merging into an existing voice: no single meeting dominates. */
@@ -83,7 +85,7 @@ export function editVoice(store: VoiceStore, id: string, patch: { name?: string;
   if (patch.name !== undefined) {
     const n = normalizeName(patch.name);
     if (!n) return { ok: false, error: "empty" };
-    if (store.voices.some((x) => x.id !== id && key(x.name) === key(n))) return { ok: false, error: "taken" };
+    if (store.voices.some((x) => x.id !== id && nameKey(x.name) === nameKey(n))) return { ok: false, error: "taken" };
     if (n !== v.name) {
       renamedFrom = v.name;
       v.name = n;

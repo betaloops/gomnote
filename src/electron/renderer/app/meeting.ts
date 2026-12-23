@@ -113,7 +113,7 @@ function summaryShown(d: MeetingDetail): MeetingDetail["summaries"][number] | nu
 
 /** Editable title that wraps (an <input> would cut long titles). Plain text only; committed on Enter/blur. */
 export const titleInput = (d: MeetingDetail) =>
-  html`<h1 class="title-input" id="title" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="${tr("Meeting title")}">${d.title}</h1>`;
+  html`<h1 class="title-input" id="title" data-was="${d.title}" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="${tr("Meeting title")}">${d.title}</h1>`;
 
 /** Stop button, tray's "Dừng", detection popup: save the notes (the summary reads notes.md), then stop. */
 export async function requestStop(): Promise<void> {

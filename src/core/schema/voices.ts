@@ -9,20 +9,20 @@ import { migrate, parseWith, readJsonFile, type Migration } from "./data-file.js
 const VOICES_VERSION = 1;
 const VOICES_MIGRATIONS: Migration[] = [];
 
+export const VoiceSchema = z.looseObject({
+  id: z.string().min(1),
+  name: z.string().min(1),
+  title: z.string().optional(),
+  centroid: z.array(z.number()).min(1),
+  sec: z.number().nonnegative(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
 const VoiceStoreSchema = z.looseObject({
   version: z.literal(VOICES_VERSION),
   model: z.string().min(1),
-  voices: z.array(
-    z.looseObject({
-      id: z.string().min(1),
-      name: z.string().min(1),
-      title: z.string().optional(),
-      centroid: z.array(z.number()).min(1),
-      sec: z.number().nonnegative(),
-      createdAt: z.string(),
-      updatedAt: z.string(),
-    }),
-  ),
+  voices: z.array(VoiceSchema),
 });
 
 const _accepts: VoiceStore = {} as z.infer<typeof VoiceStoreSchema>;

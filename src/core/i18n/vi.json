@@ -920,5 +920,13 @@
   "Not synced: it was changed by a newer version of the app. Update the app on this computer.": "Không đồng bộ: cuộc họp được sửa bằng bản ứng dụng mới hơn. Hãy cập nhật ứng dụng trên máy này.",
   "Not synced: the version on the server cannot be read": "Không đồng bộ: không đọc được bản trên server",
   "Not synced: its files on this computer cannot be read or written": "Không đồng bộ: không đọc hoặc ghi được file của cuộc họp trên máy này",
-  "Only on this computer": "Chỉ trên máy này"
+  "Only on this computer": "Chỉ trên máy này",
+  "Folders, terms or contacts were changed by a newer version. Update the app to go on.": "Thư mục, thuật ngữ hoặc danh bạ được sửa bằng bản ứng dụng mới hơn. Hãy cập nhật ứng dụng để đồng bộ tiếp.",
+  "Some folders, terms or contacts on the server cannot be read. What is on this computer stays.": "Không đọc được một phần thư mục, thuật ngữ hoặc danh bạ trên server. Dữ liệu trên máy này vẫn giữ nguyên.",
+  "There are too many terms or contacts to sync.": "Có quá nhiều thuật ngữ hoặc liên hệ để đồng bộ.",
+  "A file with folders, terms or contacts on this computer cannot be read, so it is not synced.": "Không đọc được một file thư mục, thuật ngữ hoặc danh bạ trên máy này nên file đó không được đồng bộ.",
+  "They are not synced with this account.": "Chưa được đồng bộ với tài khoản này.",
+  "They are not synced with this one, nor are the folders, terms and contacts here.": "Các cuộc họp đó, cùng thư mục, thuật ngữ và danh bạ trên máy này, không được đồng bộ với tài khoản này.",
+  "The folders, terms and contacts here belong to another account": "Thư mục, thuật ngữ và danh bạ trên máy này thuộc tài khoản khác",
+  "Only voice features (numbers) are stored, never audio: on this computer and, encrypted, on the others you sync. Let the people whose voices you save know.": "Chỉ lưu đặc trưng giọng (dãy số), không lưu âm thanh: trên máy này và, ở dạng mã hoá, trên các máy bạn đồng bộ. Hãy báo cho người được lưu giọng biết."
 }

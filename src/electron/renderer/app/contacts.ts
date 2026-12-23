@@ -16,7 +16,7 @@ export async function loadContacts(): Promise<void> {
 }
 
 export function contactsKey(): string {
-  return `${S.contactsQuery}:${JSON.stringify(S.contacts)}`;
+  return `${S.st?.sync?.state}:${S.contactsQuery}:${JSON.stringify(S.contacts)}`;
 }
 
 /** S.playing key of a contact's sample. */
@@ -55,7 +55,13 @@ export function viewContacts(): Html {
         ? html`<div class="group-card"><div class="ct ct-cols" aria-hidden="true"><span></span><span>${tr("Contact name")}</span><span>${tr("Title")}</span><span></span></div>${list.map(contactRow)}</div>`
         : html`<div class="list-empty">${tr("No matching contacts.")}</div>`
     }
-    <div class="note">${ICON.info}<span>${tr("Only voice features (numbers) are stored, never audio, and only on this Mac. Let the people whose voices you save know.")}</span></div></div>`;
+    <div class="note">${ICON.info}<span>${
+      S.st?.sync?.state === "on"
+        ? tr(
+            "Only voice features (numbers) are stored, never audio: on this computer and, encrypted, on the others you sync. Let the people whose voices you save know.",
+          )
+        : tr("Only voice features (numbers) are stored, never audio, and only on this Mac. Let the people whose voices you save know.")
+    }</span></div></div>`;
 }
 
 /** Play a contact's voice (again = stop) and say which meeting it is from: a wrong match is then easy to trace. */
@@ -82,7 +88,8 @@ export async function saveContactField(input: HTMLInputElement): Promise<void> {
   const c = S.contacts?.find((x) => x.id === id);
   if (!c) return;
   const v = input.value.replace(/\s+/g, " ").trim();
-  if (v === c[field]) {
+  // Not touched: what is known by now may be newer than what the field shows (synced from another computer).
+  if (input.value === input.defaultValue || v === c[field]) {
     input.value = c[field];
     return;
   }

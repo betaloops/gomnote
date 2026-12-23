@@ -61,6 +61,9 @@ import { ModelManager, neededModels } from "../app/models.js";
 import { CliRunner } from "../app/cli-runner.js";
 import { MeetingService } from "../app/meeting-service.js";
 import { NoteRepo } from "../adapters/storage/notes.js";
+import { FolderRepo } from "../adapters/storage/folders.js";
+import { GlossaryRepo, LexiconRepo } from "../adapters/storage/glossary.js";
+import { TemplateRepo } from "../adapters/storage/templates.js";
 import { VoiceRepo } from "../adapters/storage/voices.js";
 import { closeCrashed, crashedSessions, migrateMeetings, prepareData, recoverInterrupted } from "../app/startup.js";
 import { MeetingDetectController } from "../app/meeting-detect.js";
@@ -230,18 +233,35 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
     client,
     keys: () => sync.keys,
     recheck: () => sync.check(),
-    // Isolated like the folders below.
     get home() {
-      return path.join(isolated && !env("HOME_DIR") ? app.getPath("userData") : appSupportDir(), "sync");
+      return homeFile("sync");
     },
     root,
     notesDir: () => cfg.paths.outputDir,
+    library: {
+      get folders() {
+        return new FolderRepo(foldersFile());
+      },
+      get templates() {
+        return new TemplateRepo(templatesFile());
+      },
+      glossary: new GlossaryRepo(cfg.paths.glossaryFiles),
+      lexicon: new LexiconRepo(cfg.paths.lexiconFiles),
+      voices: new VoiceRepo(cfg.paths.voicesFile, cfg.speakers.model),
+      starter: () => new GlossaryRepo([cfg.paths.glossaryStarter]).load().terms,
+    },
     computerName,
     appVersion: app.getVersion(),
     busy: (id) => state.recording?.id === id || state.processing?.id === id || state.queue.includes(id),
     editing: () => (appWindow.get() ? notesFocus : null),
     trash: (file) => shell.trashItem(file),
     changed: throttle(1000, () => showMeetings()),
+    libraryChanged: () => {
+      folders.load();
+      templates.load();
+      store.changed();
+      showMeetings(); // also reloads the contacts and terms shown
+    },
     onStatus: () => showStatus(),
     notice: (text) => send("toast", text),
     log,
@@ -252,6 +272,20 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
     store.changed();
   });
   return { account, sync, engine, view };
+}
+
+/**
+ * Files in app support. Dev runs (screenshot, self-test, audio-mock) keep their own in the throw-away userData unless
+ * <PREFIX>_HOME_DIR points somewhere: they never touch the user's.
+ */
+function homeFile(name: string): string {
+  return path.join(isolated && !env("HOME_DIR") ? app.getPath("userData") : appSupportDir(), name);
+}
+function foldersFile(): string {
+  return homeFile("folders.json");
+}
+function templatesFile(): string {
+  return homeFile("templates.json");
 }
 
 /** At most once per `ms`, the last call included; `now` = without waiting. */
@@ -336,19 +370,11 @@ function queueWait(): string | null {
 const promptWindow = new PromptWindow(here);
 let captureWin: BrowserWindow | null = null;
 
-/**
- * Folders file in app support. Dev runs (screenshot, self-test, audio-mock) keep their own in the
- * throw-away userData unless <PREFIX>_HOME_DIR points somewhere: they never touch the user's folders.
- */
-const folders = new FolderService(
-  () => (isolated && !env("HOME_DIR") ? path.join(app.getPath("userData"), "folders.json") : path.join(appSupportDir(), "folders.json")),
-  store,
-);
-
-/** The user's own summary templates: templates.json next to folders.json, isolated the same way. */
-const templatesFile = () =>
-  isolated && !env("HOME_DIR") ? path.join(app.getPath("userData"), "templates.json") : path.join(appSupportDir(), "templates.json");
-const templates = new TemplateService(templatesFile, store, folders);
+/** Folders, templates, terms or contacts changed by the user. */
+const libraryEdited = () => cloud?.engine.edited();
+const folders = new FolderService(foldersFile, store, libraryEdited);
+/** The user's own summary templates. */
+const templates = new TemplateService(templatesFile, store, folders, libraryEdited);
 
 const terms = new TermService({
   root,
@@ -356,6 +382,7 @@ const terms = new TermService({
   lexiconFiles: () => cfg.paths.lexiconFiles,
   store,
   meetingsChanged,
+  edited: libraryEdited,
   log,
 });
 termsRef = terms;

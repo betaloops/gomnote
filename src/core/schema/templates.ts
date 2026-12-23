@@ -10,9 +10,9 @@ import { migrate, parseWith, readJsonFile, type Migration } from "./data-file.js
 const TEMPLATES_VERSION = 1;
 const TEMPLATES_MIGRATIONS: Migration[] = [];
 
-const SectionSchema = z.object({ heading: z.string().min(1), guide: z.string(), each: z.boolean().optional() });
+const SectionSchema = z.looseObject({ heading: z.string().min(1), guide: z.string(), each: z.boolean().optional() });
 
-const TemplateSchema = z.object({
+export const TemplateSchema = z.looseObject({
   // A user's own (t + random) or a built-in's id: the user's edit of that built-in (adapters/storage/templates.ts keeps
   // only ids of real built-ins).
   id: z.string().regex(/^(?:t[0-9a-z]{6,24}|[a-z][a-z-]{1,30})$/),
@@ -28,23 +28,31 @@ const TemplatesFileSchema = z.looseObject({
   templates: z.array(z.unknown()),
 });
 
-/** templates.json → the user's templates; a missing file has none. Unreadable or invalid → DataFileError. */
-export function readTemplatesFile(file: string): SummaryTemplate[] {
+/** templates.json as it is, its templates not checked one by one; null when there is no file. Unreadable or invalid → DataFileError. */
+export function readTemplatesRoot(file: string): (Record<string, unknown> & { templates: unknown[] }) | null {
   let raw: unknown;
   try {
     raw = readJsonFile(file);
   } catch (e) {
-    if ((e as NodeJS.ErrnoException).code === "ENOENT") return [];
+    if ((e as NodeJS.ErrnoException).code === "ENOENT") return null;
     throw e;
   }
-  return parseWith(TemplatesFileSchema, migrate(raw, TEMPLATES_VERSION, TEMPLATES_MIGRATIONS, file), file).templates.flatMap((x) => {
+  return parseWith(TemplatesFileSchema, migrate(raw, TEMPLATES_VERSION, TEMPLATES_MIGRATIONS, file), file);
+}
+
+/** templates.json → the user's templates; a missing file has none. Unreadable or invalid → DataFileError. */
+export function readTemplatesFile(file: string): SummaryTemplate[] {
+  return (readTemplatesRoot(file)?.templates ?? []).flatMap((x) => {
     const r = TemplateSchema.safeParse(x);
     if (!r.success) return [];
-    const { other, ...rest } = r.data;
+    const { id, name, hint, sections, rules, other } = r.data;
     return [
       {
-        ...rest,
-        sections: rest.sections.map((s) => ({ heading: s.heading, guide: s.guide, ...(s.each ? { each: true } : {}) })),
+        id,
+        name,
+        hint,
+        sections: sections.map((s) => ({ heading: s.heading, guide: s.guide, ...(s.each ? { each: true } : {}) })),
+        rules,
         ...(other !== undefined ? { other } : {}),
       },
     ];

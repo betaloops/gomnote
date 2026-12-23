@@ -10,6 +10,8 @@ export class FolderService {
   constructor(
     private readonly file: () => string,
     private readonly store: Store,
+    /** The user changed something: sync sends it. */
+    private readonly edited: () => void = () => {},
   ) {}
 
   /**
@@ -46,6 +48,7 @@ export class FolderService {
     new FolderRepo(this.file()).save(folders);
     this.store.state.folders = folders;
     this.store.changed();
+    this.edited();
     return { ok: true, value };
   }
 }

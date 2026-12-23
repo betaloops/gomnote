@@ -19,7 +19,8 @@ type Section = TemplateDraft["sections"][number];
  */
 export function tplKey(): string {
   const e = S.tplEdit;
-  return `tpl:${e ? (e.id ?? "new") : "-"}:${S.tplRev}:${JSON.stringify(S.st?.templates ?? [])}`;
+  // The editor does not show the list: one that changes by itself (sync) must not take the cursor away.
+  return `tpl:${e ? (e.id ?? "new") : "-"}:${S.tplRev}:${e ? "" : JSON.stringify(S.st?.templates ?? [])}`;
 }
 
 export function viewTemplates(): Html {

@@ -139,6 +139,8 @@ export class TemplateService {
     private readonly file: () => string,
     private readonly store: Store,
     private readonly folders: Pick<FolderService, "edit" | "list">,
+    /** The user changed something: sync sends it. */
+    private readonly edited: () => void = () => {},
   ) {}
 
   load(): void {
@@ -230,6 +232,7 @@ export class TemplateService {
     this.own = list;
     this.refresh();
     this.store.changed();
+    this.edited();
     return { ok: true, id };
   }
 }

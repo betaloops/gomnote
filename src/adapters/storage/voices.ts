@@ -1,6 +1,6 @@
 /**
- * voices.json on disk (the voice repository): ~/Library/Application Support/gomnote/data/voices.json, 0600,
- * local only. What it holds and why: domain/speaker/voices.ts.
+ * voices.json on disk (the voice repository): ~/Library/Application Support/gomnote/data/voices.json, 0600.
+ * What it holds and why: domain/speaker/voices.ts.
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -32,6 +32,9 @@ export class VoiceRepo {
     const s = readVoiceFile(this.file);
     return s && s.model === this.model ? s : emptyStore(this.model);
   }
+
+  /** The whole file, whatever its model, for sync; null when there is none. */
+  root = (): VoiceStore | null => readVoiceFile(this.file);
 
   save(store: VoiceStore): void {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
