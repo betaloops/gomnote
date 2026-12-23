@@ -49,6 +49,7 @@ Reasons and consequences are in the ADR in the last column. Changing a decision 
 | Trigger | Manual click to record. Meeting detection by the app holding the mic (on by default) **only asks**, never records on its own. No calendar | [0011](docs/decisions/0011-meeting-detection.md) |
 | License | MIT + CLA; no GPL/AGPL/LGPL, no Commons Clause | [0012](docs/decisions/0012-license-policy.md) |
 | Benchmark | In the private repo `gomnote-lab`, not here | [0013](docs/decisions/0013-benchmark-in-lab.md) |
+| Pro | Paid features need our server (private repo `gomnote-cloud`), which checks the rights; the client part is here, MIT, shown with a lock. On-device features stay free | [0014](docs/decisions/0014-pro-server-side.md) |
 
 Confirmed libraries (no GPL/AGPL/LGPL): whisper.cpp `whisper-server` (MIT, child process over HTTP),
 `onnxruntime-node` + Silero VAD (MIT), macOS `afconvert` for decode/resample (no ffmpeg),
@@ -63,7 +64,8 @@ rebuilding for Electron's ABI; for 16kHz mono WASM is more than enough). Electro
 - AEC / echo cancellation → solved by the rule of wearing headphones.
 - Guessing a speaker's name when the voice has no name yet and the call app gives no name either (see "Speaker names from the call app" in
   [docs/design/speakers.md](docs/design/speakers.md)).
-- Account/login/sync, Notion/Slack integration.
+- Account/login/sync, Notion/Slack integration. The only exception: Pro features the project owner has decided on, built on the framework in
+  [docs/design/pro.md](docs/design/pro.md).
 - Auto-update. Only **notify of a new version** (read `https://gomnote.app/latest.json`, banner + tray line); the user downloads and installs it.
   See "Update notice" in [docs/design/app.md](docs/design/app.md).
 - GPU fallback, RTF measurement, automatic model downgrade.
@@ -233,6 +235,7 @@ and record new decisions/measurements **in that file**, not here. Docs describe 
 | Model registry, RAM gate, CoreML | [docs/design/models-ram.md](docs/design/models-ram.md) |
 | App layer, Electron, IPC, renderer, i18n, onboarding, folders | [docs/design/app.md](docs/design/app.md) |
 | Release build (.dmg), signing, permissions across updates | [docs/design/release.md](docs/design/release.md) |
+| Pro features: account, entitlements, lock (not built yet) | [docs/design/pro.md](docs/design/pro.md) |
 | My notes, versions, comparison, action items, player, audio export | [docs/design/notes.md](docs/design/notes.md) |
 
 Overview for contributors: [docs/README.md](docs/README.md).
