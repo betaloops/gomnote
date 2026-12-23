@@ -1,0 +1,271 @@
+# Sync between a user's computers
+
+**Status: design, nothing built yet.** A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
+private content the server cannot read.
+
+The first version syncs the computers of **one person**. Sharing comes later. What is shared will be readable by the server; everything else stays
+encrypted ([Prepared for sharing](#prepared-for-sharing)).
+
+Three rules decide everything below:
+
+1. Every computer has a full copy and works offline. The server passes encrypted changes along.
+2. Two edits of the same thing never silently lose text the user typed.
+3. Only the user, in the app (Delete, "Keep only on this computer"), removes anything from another computer.
+
+## What syncs
+
+| Syncs | Stays on the computer |
+|---|---|
+| transcripts and summaries, every version | recordings, voice samples (`<note>.voices/`) |
+| My notes, action item ticks, speaker names | API keys, sign-in, models, all other settings |
+| title, folder, template, terms, context of a meeting | term suggestions waiting for review, warnings, logs, processing steps |
+| folders, term library, transcription fixes, summary templates | the `.md` files: each computer writes its own from the synced data |
+| contacts, with their voice data | near-live transcript, dataset |
+
+- The name and "About you and your work" already sync with the account ([pro.md](pro.md#profile)).
+- A meeting is sent once its notes exist. Before that (recording, processing, failed) it is only on the computer that recorded it.
+- On another computer the user can read, edit, tick, name speakers and summarize again. Playback, exporting the recording and "Recreate notes" need the
+  recording: disabled there, with "The recording is on <computer>".
+- A meeting marked "Keep only on this computer" is never sent.
+- `sources` in note.json holds local paths, which can contain the user's name: never sent.
+
+## What the user sees
+
+**Turning it on.** After sign-in, if the account has the feature, the app asks once. The dialog says what is sent, that recordings stay, that voice
+data (biometric) is included, and that we cannot read any of it. "Not now" sends nothing; it can be turned on later in Settings → Profile.
+
+- **First computer:** the app makes a recovery code. The user copies it or saves it to a file and confirms before anything is sent. The dialog says that
+  without the code and without a computer that is already set up, nobody can recover what is on the server.
+- **Next computer:** the app asks for the code. It can be read on a computer that is already set up: Settings → Profile → "Show recovery code".
+- Approving a new computer from one already set up, by comparing a short code on both, comes later. The recovery code stays needed for when no computer is left.
+- **Code lost, no computer left:** "Start over" deletes the synced data on the server and makes a new code. Files on computers stay.
+
+**Status.** One line in Settings → Profile: synced, syncing (12/230), not synced with the reason. A meeting with unsent edits has a small mark. No
+sound and no pop-up.
+
+**Keep only on this computer.** In the ⋯ menu of a meeting, also before and during the recording, so that a sensitive meeting never leaves. The meeting shows a mark and cannot
+be shared. "Sync this meeting" in the same menu undoes it.
+
+- Already synced: the app asks first. The server deletes the content at once, without the 30 days, and the other computers move their copy to the Trash.
+- Offered on the computer that has the recording, so that the recording never goes to the Trash. If that computer was removed from the list, offered on any.
+- Another computer with unsent edits keeps its copy, marked as not synced, and says so.
+- Shared with chosen people (once sharing exists): this also stops the sharing. The question names who loses access. "Sync this meeting" later does not share it again.
+- In a team workspace: not offered, because the meeting is the team's. It has to be moved back to the private workspace first.
+- Offline: the app says that the server and the people it is shared with still have it, until the server has confirmed.
+
+**Computers.** A list in Settings → Profile, each with "Remove". A removed computer can no longer sync. What it already has stays on it, and the app says so.
+
+**Deleted meetings.** "Recently deleted" lists what was deleted in the last 30 days, with "Restore".
+
+**Turning it off.** Per computer; local data stays. "Delete synced data" deletes everything on the server, for all computers. It works without Pro too.
+
+## Objects
+
+The server stores **items** made of **parts**. A part is the unit that is sent, versioned and merged, so edits to different parts never collide.
+
+| Item | Part | Holds |
+|---|---|---|
+| meeting (`uid`) | `info` | title, date, duration, folder, template, terms, context, name of the recording computer, list of versions, version shown |
+| | `transcript/<version>` | segments, ASR model, layers. Never changes once written |
+| | `summary/<version>` | summary with its ticks, title, LLM model, template, speaker names |
+| | `mine` | My notes. A part of its own, so it is never shared with the meeting |
+| | `voice` | per version: voice vectors of the speakers, and which contact each one is. Never shared either |
+| library | `folders`, `terms`, `fixes`, `templates` | the matching file |
+| | `voices/<model>` | contacts. Vectors of different embedding models are not comparable, so one part per model |
+
+- A meeting is addressed by `uid`. Its `id` is chosen per computer: if the folder name is taken, `-2` is added.
+- Contents are JSON, compressed, then encrypted. Each has a schema version. Unknown fields are kept when writing back.
+- Versions without an `id` (older notes) get one from their `createdAt`, the same on every computer.
+
+Measured on 21 real notes: 97 KB each on average after gzip, 395 KB at most. 1,000 meetings are about 100 MB.
+
+## Keys
+
+```
+recovery code ──► account key ──► key of the private workspace ──► every part
+```
+
+Each arrow: what is on the right is stored on the server, encrypted with the key on the left.
+
+- **Recovery code:** 128 random bits plus check digits, 28 characters in groups of 4, without look-alike characters. Typing mistakes are caught on the
+  computer. It is random and long, so it cannot be guessed offline, as a password could.
+- **Account key:** random. A new code re-encrypts only this key; the old code then stops working.
+- **Workspace key:** random, with a version number.
+- On the computer, the account key and the code are in `secrets.json`, encrypted by the system keychain (`KeyStore`). They never go to the renderer (except
+  the code, when shown), the CLI or the log.
+- WebCrypto only, no new dependency: AES-256-GCM with a random 96-bit nonce per write, HKDF-SHA-256 to turn the code into a key. Checked in Electron 45.
+- Each encrypted part is tied to its format version, workspace, item, part name and revision (AES-GCM additional data). The server cannot swap two parts or pass
+  an old revision off as a new one.
+- In a private workspace the app refuses a part that is not encrypted, so the server cannot slip one in.
+- The workspace key is encrypted with the account key, not with a public key: anyone can encrypt to a public key, so the server could hand out a key it knows.
+
+What the server can see: item ids, part names, sizes, times, which computer wrote, and the account. Computer names are encrypted.
+
+## Sending and receiving
+
+**Order.** Each workspace has a counter. Every accepted write gets the next number, `seq`. Clocks of computers are never compared.
+
+**Receiving.** "What changed after `seq` N?", in pages. The app then fetches the parts it does not have. It saves N only after the page is applied.
+Small parts come several per request: a new computer with 1,000 meetings needs about 5,000 parts. A download fails when nothing arrives for a while, not after a fixed
+total time, and continues where it stopped.
+
+**Sending.** A write names the revision it is based on. If the server has a newer one, it answers 409; the app fetches it, merges and tries again.
+
+1. The server checks the session, the entitlement, the size and the revision.
+2. It notes the new R2 object in `blobs_to_delete` (due in 24 h), then writes it, under a new random name.
+3. In one D1 transaction: the part points to the new object, `seq` goes up, the new object leaves `blobs_to_delete`, the old one enters it.
+
+A write that breaks off at any point leaves the old version in place, and the nightly job deletes the leftover. R2 objects are never overwritten, so nothing
+depends on how R2 orders two writes to one name.
+
+- A write carries a random `writeId`. If the answer was lost and the app sends again, the server recognizes it and answers success.
+- A write being sent is frozen. Edits made meanwhile are a new write with a new `writeId`, based on the revision the first one gets. Otherwise, after a lost
+  answer, the server would take the retry for the old write and the new edits would be lost.
+- After a 409 the app waits a short random time before trying again, so that two computers do not keep refusing each other.
+- A new meeting is sent with `info` last. A meeting without `info`, or a version whose parts have not all arrived, is not shown.
+
+**When.** 3 s after an edit (My notes: 10 s after the last key, and when leaving the box), at launch, when the window gets focus (at most once a minute),
+and every 5 minutes. After an error: waits longer each time, up to 15 minutes. The access token is reused until it expires instead of refreshing the session every time.
+
+**Finding local changes.** At each sync the app compares files with what it last synced (time and size, then hash). Events in the app only make it
+start sooner. Changes made by the CLI are therefore found too.
+
+**Local state.** `sync/` in the app home, per account: `seq`, revision and hash of each part, unsent deletions, and a copy of the last synced `info`, `mine`, `summary`
+and library parts (the base for merging). If it is lost or unreadable, the next sync compares everything again. That never deletes anything.
+
+## Two computers changed the same part
+
+Merging runs in the app, in `domain/sync/`: pure functions, unit-tested. "Later" means later to reach the server.
+
+| Part | Rule |
+|---|---|
+| `info` | field by field; the same field changed twice: the later one wins |
+| `mine` | line by line against the last synced text: changes in different places are both applied. The same place changed twice: both are kept there, the second under a line with its computer's name and the time |
+| `summary` | ticks and speaker names one by one; the same one changed twice: the later one wins |
+| `transcript` | never changes |
+| versions | both kept. Same model and template: the later one replaces the other, as "Summarize again" does today |
+| library lists | entry by entry (folder id, term, template id, contact id). Changed here and deleted there: kept |
+| a contact's voice | the one built from more speech |
+
+**First sync of a computer that already has data** (no base yet): everything from both sides is kept.
+
+- The same `uid` on both sides (app home copied from another computer) is one meeting: fields from the account win, a tick on either side counts, in My notes,
+  lines both sides have appear once and the others are all kept.
+- Two contacts with the same name become one, and the notes here point to it. The app requires contact names to be unique.
+- Starter terms still untouched on the new computer are not counted as the user's. Otherwise, starter terms deleted on another computer would come back.
+
+## Deleting
+
+- Delete sends the meeting to the Trash here, then on every other computer, **including the recording on the computer that has it**. The confirmation says so.
+- The server keeps the content 30 days for "Restore", then deletes it. A small marker without content stays, so a computer that was off for months still learns of it.
+- **Deleted here, edited there:** the edit wins, whichever arrives first. The meeting comes back without its recording, which stays in the Trash; the app says so.
+- **Restore** brings back the notes. The recording comes back only by putting its folder back from the Trash. The app recognizes the folder by its `uid` and also
+  restores the meeting on the server.
+- **Files missing** without a Delete in the app: never a deletion. One meeting missing: downloaded again. The whole recordings or notes folder missing (moved, disk not
+  connected): sync pauses and says which folder.
+
+## When something goes wrong
+
+| Case | What happens |
+|---|---|
+| Offline, server down | everything works, "not synced", tried again later |
+| The app quits in the middle | continues at the next launch; every step can be repeated |
+| The meeting is being recorded or processed here | that meeting waits, others sync |
+| The user is typing in My notes | the incoming text waits until they leave the box, then merges |
+| A file changed between reading and writing | checked just before writing: merged again, not overwritten |
+| Disk full, file not writable | nothing half-written (temp file, then rename); `seq` not saved, tried again |
+| Local file broken | not sent and not overwritten, as today; that meeting is marked |
+| A part cannot be decrypted or read | skipped and reported; the local copy stays; others sync |
+| Data written by a newer app | left alone and not sent back; the app asks for an update |
+| The format changes so much that older apps would damage it | the workspace has a minimum app version; an older app stops syncing and asks for an update |
+| The notes folder is in iCloud Drive, Dropbox, OneDrive… | a warning when turning sync on: two services syncing the same files make duplicates. A file that service has not downloaded yet is missing, not deleted |
+| Wrong recovery code | refused on the computer; nothing changes |
+| Two computers turn sync on for the first time at once | the first one sets the keys, the second is asked for the code |
+| System keychain reset | signed out; asks for the code again; local data stays |
+| Signed in with another account | nothing is sent before asking; the default is not to add this computer's meetings |
+| Computer removed, session ended | sync stops, data stays |
+| The server was restored from a backup | the workspace gets a new `epoch`; every computer compares everything again and sends what is missing |
+| Two folders with one `uid` | the one with the recording stays, the other goes to the Trash once merged |
+| Pro expired (403) | sync stops, unsent edits stay marked, data stays |
+| Out of space (429) | says so; receiving goes on |
+
+After Pro expires, the server keeps the content for 90 days. During that time the user can still download and delete, but not send. Renewing later than that: the
+computers send everything again.
+
+## Server
+
+Two modules in `gomnote-cloud`: `entitlements` (granted by hand until billing exists) and `sync`. One R2 bucket, in Asia-Pacific.
+
+| Table | Holds |
+|---|---|
+| `entitlements` | workspace, feature, until when |
+| `account_keys` | user, account key encrypted with the code |
+| `workspace_keys` | workspace, key version, encrypted workspace key |
+| `devices` | user, session, encrypted name, last seen |
+| `sync_state` | workspace, `seq`, `epoch`, minimum app version, bytes used |
+| `items` | workspace, item, kind, deleted when, kept on one computer only |
+| `parts` | workspace, item, part, revision, `seq`, format (encrypted or not), key version, R2 object, size, `writeId`, device |
+| `blobs_to_delete` | R2 object, due when |
+
+- `parts` and `items` have an index on `(workspace_id, seq)`; primary keys start with `workspace_id`.
+- Content goes through the Worker in both directions, so every read and write is checked. No public or presigned R2 link.
+- Limits: 10 MB per part, 5 GB per workspace. Not measured: whether they fit heavy use.
+- Nightly job: due objects, content of meetings deleted over 30 days ago, content 90 days after Pro expired.
+
+Before release: load-test D1 on its own database ([pro.md](pro.md#storage)), with one "what changed" query per computer every 5 minutes.
+
+## App modules
+
+| Layer | File | Role |
+|---|---|---|
+| core | `core/cloud.ts`, `core/schema/sync.ts` | API calls; schemas of the parts and the local state |
+| domain | `domain/sync/parts.ts`, `merge.ts`, `recovery-code.ts` | session.json + note.json + notes.md ↔ parts; merging; the code |
+| adapters | `adapters/cloud/crypto.ts`, `adapters/storage/sync-state.ts` | encryption; `sync/` |
+| app | `app/sync.ts` | `SyncService`: when, what, retries, deletions |
+| electron | IPC, `renderer/app/sync.ts` | turning on, status, computers, recently deleted |
+
+Files are read and written through the existing repos. Recorder, pipeline and CLI do not know about sync.
+
+## Prepared for sharing
+
+Not in the first version. Everyone has one private workspace, and can create team workspaces and invite people. A meeting is in exactly one workspace. New
+meetings always start in the private one.
+
+| Who can see it | How | Where the meeting is | Can the server read it |
+|---|---|---|---|
+| only me | default | private workspace | no |
+| chosen people, read-only | "Share with…" | private workspace, plus a readable copy on the server; listed under "Shared with me" for them | the copy, yes |
+| the whole team | "Move to team" | team workspace; one copy, not two | yes |
+
+- Shared content is encrypted on the way and on Cloudflare's disks, but we could read it. The app says so before the first share, and "Privacy" in the READMEs too.
+- Nothing becomes readable by the server without the user sharing it. New meetings never start in a team.
+- My notes and voice data are never shared: they stay encrypted in the owner's private workspace. Each member has their own My notes. The recording stays where it is.
+- The summary may contain points from My notes, so the app asks the user to check it before sharing.
+- Contacts are not shared: others see speaker names only.
+- The readable copy of a meeting shared with chosen people follows the owner's edits. "Stop sharing" deletes it from the server.
+- Moving to a team: the team's copy is complete before the private one is removed, so breaking off in between loses nothing.
+- Someone invited only signs in: no recovery code and no waiting for another computer. Stopping or removing them takes effect at once on the server. What they
+  already downloaded cannot be taken back.
+- Only the person who shares needs Pro. Someone who only reads does not.
+- Links on the web, live editing by several people, and search or questions across a team's meetings on the server are possible for shared content. Each is decided on its own.
+
+What the first version does for this: every row has a workspace; a part records whether it is encrypted, so team workspaces use the same tables and the same sending and
+receiving; My notes and voice data are parts of their own; the feature is granted to a workspace, not a user.
+
+To decide with sharing: roles, links on the web, whether the transcript is shared or only the summary, how long the server keeps what a team deletes, what happens to a team's
+meetings when its owner leaves.
+
+## Building it
+
+1. Entitlements on the server, and the lock in the app.
+2. Server: sync. Recovery code and keys: turning on, second computer, starting over.
+3. Meetings: send, receive, merge, delete, restore, keep on one computer.
+4. Library: folders, terms, fixes, templates, contacts.
+5. Computers list, turning off, deleting synced data.
+6. Load test, two real computers for a week, then release.
+
+Tests: merging as pure functions, every pair of edits; two apps in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders; speaker
+names and ticks unchanged after a round trip; a meeting kept on one computer never reaches the server; server tests that one workspace cannot reach another; the cases in [pro.md](pro.md#adding-a-pro-feature).
+
+To change in the same release: "Privacy" in both READMEs, the "never leaves the machine" comment in `domain/speaker/voices.ts`, [speakers.md](speakers.md),
+[data-files.md](data-files.md).
