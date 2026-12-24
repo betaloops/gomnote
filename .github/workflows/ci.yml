@@ -1,11 +1,10 @@
-# Typecheck, lint, format, unit tests and the license gate on every pull request, or by hand (Actions → CI → Run workflow).
-# Not on push to main: run the same commands locally before pushing.
+# Typecheck, lint, format, unit tests and the license gate, by hand only (Actions → CI → Run workflow).
+# Not on pull requests or pushes: run the same commands locally before pushing or merging.
 # macOS arm64 runner: tests use afconvert (macOS only). No Windows job yet: the Windows build is not tried in CI.
 # No models, no whisper/llama build: the tests are pure logic (see CLAUDE.md "Commands").
 name: CI
 
 on:
-  pull_request:
   workflow_dispatch:
 
 permissions:

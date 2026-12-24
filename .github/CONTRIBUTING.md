@@ -52,7 +52,7 @@ npm test            # vitest, pure logic, no models needed
 npm run licenses    # FAIL if any license is outside the whitelist
 ```
 
-CI runs all of the above. Configure your editor from `.editorconfig`; formatting is decided by Biome, don't fix it by hand. List formatting-only commits in `.git-blame-ignore-revs`
+CI does not run on pull requests, so run all of the above yourself; a maintainer runs them again before merging. Configure your editor from `.editorconfig`; formatting is decided by Biome, don't fix it by hand. List formatting-only commits in `.git-blame-ignore-revs`
 (create it with the first one; GitHub reads it, locally `git config blame.ignoreRevsFile .git-blame-ignore-revs`). For UI changes, attach screenshots (before/after) to the PR.
 
 ## Codebase rules
