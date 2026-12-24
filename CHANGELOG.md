@@ -3,6 +3,27 @@
 Notable changes to Gomnote. Format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release may change data formats (always with a migration).
 
+## [Unreleased]
+
+### Features
+- Optional account: sign in with Google in Settings → Profile. Your name and "About you and your work" are then the same on all your computers.
+  Everything on the device still works without an account, and signed out the app never contacts our server. `GOMNOTE_CLOUD_URL=` (empty) runs the app without it.
+- Sync between your computers (Pro, free during the beta: [gomnote.app/pro](https://gomnote.app/pro)): transcripts, summaries, "My notes", folders, terms,
+  templates and contacts. Off until you turn it on in Settings → Sync.
+  - Encrypted on the device before it is sent; the server has no key. A recovery code opens the data on another computer. Recordings are never sent.
+  - Works offline. Edits made on two computers are merged; two edits of the same place in "My notes" are both kept.
+  - "Keep only on this computer" leaves a meeting out. Deleted meetings can be restored for 30 days (notes, not the recording).
+  - Settings → Sync lists your computers and when each last synced. From there: remove a computer, make a new recovery code, turn sync off, delete the synced data.
+- Export a meeting as a PDF: summary, transcript, "My notes".
+- Claude Code as a choice for proofreading and summaries: uses your own Claude plan, no API key.
+- First step towards Windows (x64): builds and runs from source, meeting detection included. Not tried on a Windows computer yet; importing m4a/mp3 and
+  exporting a recording do not work there.
+- Profile button at the bottom of the sidebar, with profile, plan and settings.
+
+### Changed
+- The Anthropic API uses Claude Opus 5.6 by default; Haiku 5.5 is no longer offered.
+- Action items name the owner first, in brackets. Each person has one avatar colour.
+
 ## [0.1.0] — 2026-12-20
 
 First release (pre-alpha, runs from source; no signed installer published yet).
