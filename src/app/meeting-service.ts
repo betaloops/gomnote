@@ -9,6 +9,7 @@ import path from "node:path";
 import type { SummaryTemplate } from "../core/data.js";
 import { t } from "../core/i18n/index.js";
 import type { TranscriptDiff } from "../domain/output/diff.js";
+import { defaultPdfTemplate, pdfDoc, pdfEmpty, pdfHtml, pdfLine, type PdfParts, type PdfTemplate } from "../domain/output/pdf.js";
 import { deleteFolder, setFolderTemplate } from "../domain/folders/folders.js";
 import { conflictLabel } from "../domain/sync/merge.js";
 import { knownTemplate, meetingTemplate } from "./templates.js";
@@ -98,6 +99,23 @@ export interface ExportPlan {
   /** Imported meeting: its source file is copied as it is. */
   imported: boolean;
 }
+
+/** A PDF ready to print (electron/main/pdf.ts). */
+export interface PdfPage {
+  /** File name without extension. */
+  name: string;
+  html: string;
+  header: string;
+  footer: string;
+  template: PdfTemplate;
+}
+
+/** The title as a file name, safe for macOS and Windows; `id` when nothing is left of it. */
+const fileName = (title: string, id: string) =>
+  title
+    .replace(/[/\\:*?"<>|\u0000-\u001f]+/g, "-")
+    .replace(/^[\s.]+|[\s.]+$/g, "")
+    .slice(0, 120) || id;
 
 const attempt = (f: () => void): Outcome => {
   try {
@@ -235,12 +253,10 @@ export class MeetingService {
     if (!m?.audio.length) return { ok: false, error: t("This meeting has no recording.") };
     const dir = this.sessions.dir(id);
     const source = readSession(dir).source;
-    const name =
-      m.title
-        .replace(/[/\\:*?"<>|\u0000-\u001f]+/g, "-")
-        .replace(/^[\s.]+|[\s.]+$/g, "")
-        .slice(0, 120) || id;
-    return { ok: true, plan: { dir, name, ext: source ? path.extname(source).slice(1).toLowerCase() : "m4a", imported: !!source } };
+    return {
+      ok: true,
+      plan: { dir, name: fileName(m.title, id), ext: source ? path.extname(source).slice(1).toLowerCase() : "m4a", imported: !!source },
+    };
   }
 
   /** The full recording as one file (me + them mixed to .m4a; imported: the source file). ~10s an hour, in the CLI. */
@@ -249,6 +265,28 @@ export class MeetingService {
     if (res.code !== 0)
       return { ok: false, error: t("Could not export: {error}", { error: res.lastLine || t("error code {code}", { code: res.code }) }) };
     return { ok: true, path: out };
+  }
+
+  // ── PDF ──
+
+  /** The meeting as a page to print: the version shown, only the parts chosen. */
+  pdfPage(id: string, parts: PdfParts): { ok: true; page: PdfPage } | { ok: false; error: string } {
+    const m = this.get(id);
+    if (!m) return { ok: false, error: t("There is nothing to export in this meeting.") };
+    const speakers = m.speakers.map((s) => ({ id: s.id, label: s.display, name: s.named ? s.display : null }));
+    const doc = pdfDoc({ ...m, speakers }, parts, this.state.profileName);
+    if (pdfEmpty(doc)) return { ok: false, error: t("There is nothing to export in this meeting.") };
+    const template = defaultPdfTemplate();
+    return {
+      ok: true,
+      page: {
+        name: fileName(m.title, id),
+        html: pdfHtml(doc, template),
+        header: pdfLine(template.header, doc, template),
+        footer: pdfLine(template.footer, doc, template),
+        template,
+      },
+    };
   }
 
   // ── trash ──

@@ -16,7 +16,7 @@ Design notes: how this part works, why, and the measurements we have.
   `KeyStore`), `folders.ts`, `prefs.ts` (app-state.json + window size), `startup.ts` (at app launch: starter glossary,
   provider `auto` → `local`, migrations, half-finished "processing"/"recording" sessions), `meetings.ts` (session.json + `<note>.note.json` →
   list/detail, per-meeting edits), `meeting-service.ts` (rules by app state: no edits while recording/processing,
-  "Summarize again" / "Recreate notes" go to the queue, delete folder, export audio, voices), `onboarding.ts`, `stage.ts` (pipeline events → status line),
+  "Summarize again" / "Recreate notes" go to the queue, delete folder, export audio and PDF, voices), `onboarding.ts`, `stage.ts` (pipeline events → status line),
   `term-queue.ts` + `terms.ts` (Settings → Terms: library, queue, ignore list; see [terms.md](terms.md)), `live-terms.ts`
   (term suggestions while recording, the "Terms heard" card).
 
@@ -24,7 +24,7 @@ Design notes: how this part works, why, and the measurements we have.
 
 - `src/electron/` — `main.ts` = composition root: reads env/test mode, builds the `app/` controllers, wires them to Electron (tray,
   menu, capture permissions, audio playback protocol, crash recovery dialog, selftest/screenshot, app lifecycle). `main/`: `menus.ts`
-  (menu/tray templates), `windows.ts` (app/capture/popup windows), `ipc-handlers.ts` (every IPC command, thin: dialogs, Finder/Trash,
+  (menu/tray templates), `windows.ts` (app/capture/popup windows), `pdf.ts` (prints a page to a PDF file), `ipc-handlers.ts` (every IPC command, thin: dialogs, Finder/Trash,
   calls into `app/`). Next to `main.ts`: `preload.cts`, `media.ts` (serves audio with Range), `with-keys.ts` (`scripts/with-keys.sh`).
   `renderer/`: `capture.*` (hidden window, capture only), `app.*` (UI following the App_UI design, not in the repo: Home = sidebar + list;
   meeting = full window, notes on the left + transcript cards on the right; separate Settings. Parts of the design out of scope for v1 are not built:
@@ -33,7 +33,7 @@ Design notes: how this part works, why, and the measurements we have.
   only through `setHtml`/`replaceHtml`; `trusted()` only for code-generated markup (icons, `markdown.ts` escapes first, then adds tags).)
   The app window is an **ES module without a bundler** (`<script type="module">`, relative imports `./x.js`, imports nothing outside
   `renderer/`): `app.ts` = entry (calls each module's `install…()` in order, receives events from main, first render), `app/` = one
-  module per view (`home`, `meeting`, `transcript`, `player`, `live`, `settings`, `ai-models`, `key-dialog`, `onboarding`, `shell`, `markdown`, `actions`
+  module per view (`home`, `meeting`, `transcript`, `player`, `live`, `settings`, `ai-models`, `key-dialog`, `pdf-dialog`, `onboarding`, `shell`, `markdown`, `actions`
   = every user action) + `state.ts` (shared state = **one object `S`**; no module-level `let` anywhere else) +
   `ui.ts` (`tr`, time formatting, icons, toast) + `search.ts` (every search box ignores case and finds marked Vietnamese typed
   without marks; in the transcript, a query typed with marks finds only those marks, so "gặp" does not bring up "gấp"). Modules only declare; DOM listeners live in `install…()`.

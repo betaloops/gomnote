@@ -50,6 +50,7 @@ import type { ProcessingQueue } from "../../app/queue.js";
 import type { RecordingController } from "../../app/recording.js";
 import type { Store } from "../../app/store.js";
 import type { UpdateService } from "../../app/update.js";
+import { writePdf } from "./pdf.js";
 import type { Send } from "./windows.js";
 
 export interface IpcContext {
@@ -470,6 +471,22 @@ export function installIpc(c: IpcContext): void {
     if (r.canceled || !r.filePath) return { ok: false, canceled: true };
     c.send("toast", t("Exporting the recording…"));
     return ms.exportAudio(plan, r.filePath);
+  });
+  handle("exportPdf", async (id, parts) => {
+    const p = ms.pdfPage(meeting(id), parts);
+    if (!p.ok) return p;
+    const r = await dialog.showSaveDialog(win(), {
+      title: t("Export PDF"),
+      defaultPath: path.join(app.getPath("downloads"), `${p.page.name}.pdf`),
+      filters: [{ name: "PDF", extensions: ["pdf"] }],
+    });
+    if (r.canceled || !r.filePath) return { ok: false, canceled: true };
+    try {
+      await writePdf(p.page, r.filePath);
+      return { ok: true, path: r.filePath };
+    } catch (e) {
+      return { ok: false, error: t("Could not export: {error}", { error: (e as Error).message }) };
+    }
   });
 
   // ── folders (teams / departments) ──
