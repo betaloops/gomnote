@@ -9,6 +9,6 @@ is visible with a lock; clicking it opens the upgrade dialog. The lock is only d
 **Consequences.**
 - No license keys, no closed plugin, no second build of the app.
 - What runs entirely on the device stays free. A feature that is free today is never locked.
-- The app works fully without an account. Signed out, it never contacts the Pro server.
+- The app works fully without an account. Signed out, it only asks the server for the newest version.
 - Losing Pro (expired, signed out) never removes or blocks data on the device.
 - Which features are Pro, and how each one works, is decided per feature, not here. Framework: [design/pro.md](../design/pro.md).

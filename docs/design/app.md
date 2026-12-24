@@ -124,12 +124,13 @@ Pressing stop (button, tray, detection popup) = save notes and stop at once (`re
 ## Update notice
 The app **only announces** a new version; it does not download or install it. Self-install needs the app
 signed + notarized (Developer ID, [release.md](release.md)), which we don't have yet.
-- Source: `https://<APP.domain>/latest.json` (`UPDATE_URL`, `core/app.ts`), a static file on the project's server, not the
+- Source: `https://notes.<APP.domain>/v1/latest.json` (`UPDATE_URL`, `core/app.ts`), answered by `gomnote-cloud` from `src/release.ts` there, not the
   GitHub Releases API (limit of 60 requests/hour/IP without a token, forces the repo to be public). Format:
   `{"version":"0.2.0","url":"https://gomnote.app/download","notes":"…"}`. `version` x.y.z (leading "v" accepted), `url` **must be https**
   (main opens it with `shell.openExternal`, the link comes from the file, not from the renderer), `notes` optional, ≤ 500 characters. Unknown fields are ignored.
+  `https://<APP.domain>/latest.json`, which 0.1.0 asks, redirects there: keep that redirect (`_redirects` in `gomnote-web`).
   A malformed file = no notice. Parsing: `domain/update/release.ts`; fetching: `adapters/update/latest.ts`.
-- The request carries only `User-Agent: Gomnote/<version>`, no cookies, no machine or user id.
+- The request carries only `User-Agent: Gomnote/<version>`, no cookies, no machine or user id, no account token when signed in.
 - `app/update.ts`: checks 20 s after launch, then every 24 hours. Network errors are only logged. A newer version → `AppState.update` → a bar on the
   home page (Home, not inside a folder) + a "New version … available" line in the tray menu. "Later" (the × button) saves `app-state.json.updateSkipped`:
   that version is not shown again, later versions still are.

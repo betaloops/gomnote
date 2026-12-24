@@ -130,7 +130,7 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - a cloud recognition engine (Soniox in Settings, or `asr.engine: "openai-compatible"`): audio **is sent** to that service.
     With Soniox, the app deletes the file and result on Soniox right after fetching them.
   - an account (optional, sign in with Google): our server stores your email, Google account ID, name and "About you and your work".
-    Signed out, the app never contacts that server.
+    Signed out, the app only asks that server whether there is a new version.
   - sync between your computers (Pro, off until you turn it on): transcripts, summaries, "My notes", folders, terms, templates and contacts,
     including voice data. All of it is **encrypted on your computer first**, and we have no key to read it. Recordings are never sent.
     The server does see your account, the number and size of meetings, and when they change. If you lose the recovery code and every computer
@@ -138,7 +138,8 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - What we keep, for how long, and how to delete it: [gomnote.app/privacy](https://gomnote.app/privacy) (in Vietnamese).
 - Other network use, none of which carries your meetings:
   - first setup downloads the models (from Hugging Face): download only;
-  - once a day the app checks `https://gomnote.app/latest.json` for a new version (it sends only the app name + version number).
+  - once a day the app asks our server (`https://notes.gomnote.app/v1/latest.json`) for the newest version (it sends only the app name + version
+    number, never your account).
     Turn it off with `"update": { "check": false }` in `config.json`.
 - The dataset (a copy of the audio + the transcript at each step, for measuring quality) is **off by default**. Turn it on with
   `"dataset": { "enabled": true }` in `config.json`; when on, it stays only on your computer

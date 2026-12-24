@@ -4,7 +4,7 @@ Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Dec
 
 **Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides; the first Pro
 feature, [sync](sync.md#building-it). The server is live at `https://notes.<APP.domain>`, with Google sign-in, and in use on two computers.
-**Not built yet:** billing. During the beta, `gomnote.app/pro` takes sign-ups by email and access is granted by hand.
+**Not built yet:** billing. During the beta, `gomnote.app/pro` takes sign-ups by email and access is granted by hand, on the admin pages.
 
 `CLOUD_URL` (`core/app.ts`) points every build at the server, so the lock offers what is in `FEATURES` to everyone: a feature goes in there only once it is ready
 for release, with "Privacy" in both READMEs and `gomnote.app/privacy` updated in the same go. `GOMNOTE_CLOUD_URL=` (empty) runs the app without a server: no account, plan or lock.
@@ -76,7 +76,7 @@ Google only. The first sign-in creates the user and their personal workspace; th
   A session unused for 90 days ends.
 - The server also answers an access token (1 h). The app keeps it in memory only and uses it until the server refuses it (`AccountService.call`).
 - Sign out: the session is deleted here first, then on the server if it can be reached. Meetings on the device are untouched.
-- Signed out, the app never contacts the server.
+- Signed out, the app only asks the server for the newest version (["Update notice"](app.md#update-notice)); that request never carries the account.
 - Dev runs (self-test, screenshots) keep their session in memory, never the user's, unless `GOMNOTE_HOME_DIR` is set.
 
 Try it without a Google client: `npm run dev:fake` in `gomnote-cloud` (a fake Google that approves at once), then
@@ -114,14 +114,18 @@ two belong to the account (`users.name`, `users.about`); `config.json` keeps the
 
 ## Server
 
-Cloudflare Workers + D1, where the domain and the website already are. Four parts, kept apart (billing is not built yet):
+Cloudflare Workers + D1, where the domain and the website already are. Five parts, kept apart (billing is not built yet):
 
 - **identity**: users, sessions, tokens.
 - **billing**: payment providers and their webhooks. Writes entitlements; nothing else reads billing.
-- **entitlements**: which workspace may use which feature, until when. Granted by hand (`npm run grant`) until billing exists. `requireFeature` answers
+- **entitlements**: which workspace may use which feature, until when. Granted by hand (admin pages, or `npm run grant`) until billing exists. `requireFeature` answers
   the workspace the request may touch, or 403 `feature_required`.
 - **features**: one module each. Asks entitlements before every request that uses the feature; never asks billing. Reading and deleting what is
   already stored needs only the account.
+
+- **admin** (`/admin`): accounts, Pro by hand, sign-ups and active accounts per day. For the Google addresses in the `ADMIN_EMAILS` secret only.
+  An account is active on a day it signed in or refreshed its session. The server keeps the number per day and each account's last day, never who
+  was active on which day.
 
 Everything stored belongs to a `workspaceId`, not a user (except the profile). A personal account is a workspace of one, so teams can come later without moving data.
 

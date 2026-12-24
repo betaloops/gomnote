@@ -348,7 +348,7 @@ export interface Config {
   };
   update: {
     /**
-     * Check https://<domain>/latest.json for a newer version: at launch, then once a day.
+     * Check latest.json (UPDATE_URL, core/app.ts) for a newer version: at launch, then once a day.
      * Only tells the user (banner + tray); never downloads or installs. <PREFIX>_UPDATE_URL points it elsewhere (test).
      */
     check: boolean;

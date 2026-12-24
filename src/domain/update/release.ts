@@ -1,5 +1,5 @@
 /**
- * The newest release as the website publishes it (UPDATE_URL, core/app.ts), and whether it is newer than
+ * The newest release as the server publishes it (UPDATE_URL, core/app.ts), and whether it is newer than
  * this build. The app only tells the user: no download, no install.
  *
  * latest.json:

@@ -1,4 +1,4 @@
-/** The project's own server (docs/design/pro.md): optional, and never contacted while signed out. */
+/** The project's own server (docs/design/pro.md): optional, and nothing here is called while signed out. */
 /** Settings → Profile. "" = not set. */
 export interface Profile {
   name: string;
