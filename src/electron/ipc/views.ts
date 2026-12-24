@@ -348,7 +348,7 @@ export interface AppState {
   termsPending: number;
   /** A newer version on the website (app/update.ts): home banner + tray line; null = none or put aside. */
   update: { version: string; notes: string } | null;
-  /** null = this build has no server (core/app.ts CLOUD_URL). */
+  /** null = no server (core/app.ts CLOUD_URL, overridden with an empty one). */
   account: AccountView | null;
   /** null = this build has no server: nothing about Pro is shown. */
   features: Record<FeatureId, FeatureState> | null;

@@ -22,10 +22,10 @@ export const APP = {
 export const UPDATE_URL = `https://${APP.domain}/latest.json`;
 
 /**
- * The project's own server, for the optional account (docs/design/pro.md). null = this build has none: no Account in
- * Settings. Set it to `https://notes.${APP.domain}` once the server is live; <PREFIX>_CLOUD_URL overrides it (development).
+ * The project's own server, for the optional account (docs/design/pro.md). Signed out, the app never contacts it.
+ * <PREFIX>_CLOUD_URL overrides it (development); set but empty = a build without a server: no account in Settings.
  */
-export const CLOUD_URL: string | null = null;
+export const CLOUD_URL = `https://notes.${APP.domain}`;
 
 /** Where "Upgrade" goes: the website sells, the app handles no payment. `?feature=<id>` says what was locked. */
 export const UPGRADE_URL = `https://${APP.domain}/pro`;

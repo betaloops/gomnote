@@ -4,9 +4,10 @@ Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Dec
 
 **Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides; the first Pro
 feature, [sync](sync.md#building-it). The server is live at `https://notes.<APP.domain>`, with Google sign-in, and in use on two computers.
-**Not built yet:** billing, the website's upgrade page. `CLOUD_URL` (`core/app.ts`) is still null: without `GOMNOTE_CLOUD_URL`, Settings and the profile card
-show no account, plan or lock (no "Sync" pane). Set it to `https://notes.<APP.domain>` only once the upgrade page and the privacy policy are online **and** every
-feature in `FEATURES` is ready for release, because the lock offers them for sale; update "Privacy" in both READMEs in the same change.
+**Not built yet:** billing. During the beta, `gomnote.app/pro` takes sign-ups by email and access is granted by hand.
+
+`CLOUD_URL` (`core/app.ts`) points every build at the server, so the lock offers what is in `FEATURES` to everyone: a feature goes in there only once it is ready
+for release, with "Privacy" in both READMEs and `gomnote.app/privacy` updated in the same go. `GOMNOTE_CLOUD_URL=` (empty) runs the app without a server: no account, plan or lock.
 
 This file covers only what every Pro feature shares. The features themselves, prices and plans are not decided here.
 
@@ -106,7 +107,7 @@ two belong to the account (`users.name`, `users.about`); `config.json` keeps the
 | `locked` | with a lock | dialog: what it does, "Upgrade", and "I have an account" when signed out |
 | `expired` | with a lock | dialog: "Renew", and that data on the device is still there |
 
-- "Upgrade" and "Renew" open `UPGRADE_URL` (`https://<APP.domain>/pro?feature=<id>`) in the browser; that page does not exist yet. The app handles no payment data.
+- "Upgrade" and "Renew" open `UPGRADE_URL` (`https://<APP.domain>/pro?feature=<id>`) in the browser. The app handles no payment data.
 - The dialog opens only on a click, never on its own, and never plays a sound.
 - One shared lock component and one dialog, given a `FeatureId`; features do not draw their own (`lockButton`, `openLockDialog` in
   `renderer/app/lock.ts`; a new feature adds its name and what it does to `TEXT` there).

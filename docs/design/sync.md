@@ -365,9 +365,6 @@ Not the port your own app uses: a server with another database ends its session.
 6. Done: two real computers, against the deployed server. The README of `gomnote-cloud` has a checklist for trying a new version the same way.
 7. Load test: done on a development machine, on Cloudflare not yet. Then release.
 
-For the release: `CLOUD_URL` set, `gomnote.app/pro` online (the lock's "Upgrade" opens it), a privacy policy page (Google asks for one), "Privacy" in both
-READMEs.
-
 Tests: merging as pure functions, every pair of edits; computers in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders
 (`test/app/sync-engine.test.ts`), also with random histories on three computers that turn sync off and on: `SYNC_RUNS=300 SYNC_FROM=1000` runs more and other ones than the 40 of `npm test`. Run some after every change of
 the engine or of merging. Speaker
