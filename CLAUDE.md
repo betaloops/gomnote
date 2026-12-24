@@ -200,7 +200,7 @@ npm test                              # vitest (pure logic: chunker, layer 3, fi
 npm run typecheck                     # src (main + renderer) and test (tsconfig.test.json)
 npm run lint                          # Biome lint, warning = FAIL
 npm run format                        # Biome format (140 columns, CSS not formatted); CI checks with format:check
-                                      # CI (.github/workflows/ci.yml): typecheck + lint + format:check + test + licenses
+                                      # CI (.github/workflows/ci.yml, by hand only): typecheck + lint + format:check + test + licenses
 npm run release                       # release/*.dmg, Developer ID + notarized (needs an Apple Developer account); -- --adhoc to only try the packaging. docs/design/release.md
 npm run licenses                      # generate LICENSES.txt, FAIL if a license is outside the whitelist
 ```
@@ -319,6 +319,8 @@ Overview for contributors: [docs/README.md](docs/README.md).
   be swallowed**. Seen: "2 QA, landing page" → "2 landing page" ("QA" lost).
 - Dataset logging is **off by default** (a build installed from GitHub must not copy meeting audio on its own).
   Turn on: `--dataset`, `--dataset-no-audio` (the lab uses this flag, so it still gets a dataset) or `dataset.enabled` in config. Stored locally only, never uploaded/committed.
+- **CI does not run on GitHub by itself** (`ci.yml` has only `workflow_dispatch`): run typecheck, lint, format:check, test and licenses locally before
+  pushing or merging, also for other people's PRs. Don't start CI on GitHub, or suggest it, unless the project owner asks.
 - Every PR needs the CLA before merge: commit status `CLA`, set by `scripts/cla.mjs` (`.github/workflows/cla.yml`); signatures are on the `cla-signatures` branch.
 - Run the app via `scripts/run-app.sh` (`open`), **not** `electron .` from a terminal: macOS grants the Microphone /
   "System audio recording" permissions to the responsible process; when run from VS Code, VS Code must have the permission; without it
