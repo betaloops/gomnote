@@ -32,6 +32,7 @@ type PromptAction = import("../ipc/views.js").PromptAction;
 type PromptView = import("../ipc/views.js").PromptView;
 type MeetingDetectState = import("../ipc/views.js").MeetingDetectState;
 type FeatureId = import("../ipc/views.js").FeatureId;
+type FeatureState = import("../ipc/views.js").FeatureState;
 type SyncStatus = import("../ipc/views.js").SyncStatus;
 type DeletedMeeting = import("../ipc/views.js").DeletedMeeting;
 type SyncStep = import("../ipc/views.js").SyncStep;

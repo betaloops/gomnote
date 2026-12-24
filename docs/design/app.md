@@ -33,12 +33,24 @@ Design notes: how this part works, why, and the measurements we have.
   only through `setHtml`/`replaceHtml`; `trusted()` only for code-generated markup (icons, `markdown.ts` escapes first, then adds tags).)
   The app window is an **ES module without a bundler** (`<script type="module">`, relative imports `./x.js`, imports nothing outside
   `renderer/`): `app.ts` = entry (calls each module's `install…()` in order, receives events from main, first render), `app/` = one
-  module per view (`home`, `meeting`, `transcript`, `player`, `live`, `settings`, `ai-models`, `key-dialog`, `pdf-dialog`, `onboarding`, `shell`, `markdown`, `actions`
+  module per view (`home`, `meeting`, `transcript`, `player`, `live`, `settings`, `ai-models`, `key-dialog`, `pdf-dialog`, `onboarding`, `shell`, `profile-menu`, `markdown`, `actions`
   = every user action) + `state.ts` (shared state = **one object `S`**; no module-level `let` anywhere else) +
   `ui.ts` (`tr`, time formatting, icons, toast) + `search.ts` (every search box ignores case and finds marked Vietnamese typed
   without marks; in the transcript, a query typed with marks finds only those marks, so "gặp" does not bring up "gấp"). Modules only declare; DOM listeners live in `install…()`.
   `test/electron/renderer-modules.test.ts` enforces those rules. `capture.ts` / `prompt.ts` are still plain scripts (IIFE).
   Closing the app window = hiding it; recording lives in the capture window, so it is not affected.
+
+### Profile button
+
+Bottom of the sidebar (`renderer/app/profile-menu.ts`): avatar with initials, name, and one line below it. That line is, in this order: notes being
+created, model download, no summary model, the account's email, the summary model. A badge counts the terms waiting for review.
+
+A click opens a card above the button: name and email, the plan ([pro.md](pro.md#entitlements)), Edit profile, Settings (Preferences), AI models with the
+model in use, Suggested terms when some wait, Sign in / Sign out.
+
+- Each entry opens one pane; the button never picks a pane by itself. ⌘, still opens Settings directly.
+- Email, plan and sign-in show only in a build with a server; without one the card says "Only on this computer".
+- "Sign in…" opens Settings → Profile, not the browser: that page says what the server stores and that the account's profile replaces this computer's.
 
 ## IPC
 

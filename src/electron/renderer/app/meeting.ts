@@ -337,7 +337,7 @@ function summaryBody(d: MeetingDetail): Html {
             reason: S.st?.llm.label ?? "",
           })
     } ${tr("The transcript is still in the right column.")}</p>
-    <div class="actions"><button class="btn primary" data-action="resummarize">${tr("Summarize again")}</button><button class="btn" data-action="settings">${tr("AI model settings")}</button></div></div>`;
+    <div class="actions"><button class="btn primary" data-action="resummarize">${tr("Summarize again")}</button><button class="btn" data-action="openPane" data-p="models">${tr("AI model settings")}</button></div></div>`;
   }
   const people = [...d.speakers.map((x) => x.display), ...S.voices.map((v) => v.name)];
   return html`<div class="md">${markdown(d.summary, people)}</div>`;

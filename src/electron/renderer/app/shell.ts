@@ -1,7 +1,7 @@
 /** Shell, sidebar and the main view switch (render / patch). */
 import { $, S } from "./state.js";
 import { html, setHtml, type Html } from "./html.js";
-import { ICON, clock, downloadTitle, etaText, folderOf, folders, selFolder, statusOf, tr } from "./ui.js";
+import { ICON, clock, folderOf, folders, selFolder, statusOf, tr } from "./ui.js";
 import { rowSub, viewHome } from "./home.js";
 import { keepNotes, notesIncoming, patchSteps, stageNote, tellNotesFocus, topMeeting, viewMeeting } from "./meeting.js";
 import { patchPlayer } from "./player.js";
@@ -11,6 +11,7 @@ import { viewSettings } from "./settings.js";
 import { termsKey } from "./terms.js";
 import { tplKey } from "./tpl-edit.js";
 import { contactsKey, viewContacts } from "./contacts.js";
+import { renderFoot } from "./profile-menu.js";
 
 // ───────────────────────── shell + sidebar ─────────────────────────
 
@@ -21,7 +22,6 @@ function renderShell(): void {
   app.classList.toggle("layout-home", home);
   app.classList.toggle("layout-full", !home);
   app.classList.toggle("side-hidden", home && S.sideHidden);
-  app.classList.toggle("route-settings", S.route.view === "settings");
 }
 
 export function renderSidebar(): void {
@@ -71,43 +71,6 @@ export function renderSidebar(): void {
     if (focused || !typing) input.focus();
   }
   renderFoot();
-}
-
-export function renderFoot(): void {
-  // Suggested terms waiting for review (Cài đặt → Thuật ngữ): a count on the settings button.
-  const pending = S.st?.termsPending ?? 0;
-  const badge = $("#footBadge")!;
-  badge.hidden = !pending;
-  badge.textContent = String(pending);
-  badge.title = pending ? tr("{n} suggested terms waiting for review", { n: pending }) : "";
-  const f = $("#sideFoot")!;
-  const d = S.st?.download;
-  // Warn on a failed download, or no summary model and none on its way (downloading is not a problem).
-  f.classList.toggle("warn", !S.st?.processing && (d ? d.state === "failed" : S.st?.llm.kind === "none"));
-  // Model downloads first (the app cannot make notes on this Mac without them); creating notes outranks them.
-  if (d && !S.st?.processing) {
-    const eta = etaText(d, true);
-    setHtml(
-      f,
-      html`<span class="foot-line">${d.state === "downloading" ? tr("Model download · {pct}%", { pct: d.pct }) : downloadTitle(d)}${eta ? ` · ${eta}` : ""}</span><progress class="mini-bar${d.state === "downloading" ? "" : " idle"}" max="100" value="${d.pct}" aria-label="${downloadTitle(d)}"></progress>`,
-    );
-    $("#sideFoot")!.closest("button")!.title = tr("Open Settings → AI models");
-    return;
-  }
-  $("#sideFoot")!.closest("button")!.title = tr("Settings (⌘,)");
-  if (S.st?.processing) {
-    f.textContent = S.st.queue.length ? tr("Creating notes · {n} waiting", { n: S.st.queue.length }) : tr("Creating notes");
-  } else if (S.st?.llm.kind === "none") {
-    f.textContent = tr("No AI summary model");
-  } else {
-    const llm = S.st?.llm;
-    f.textContent =
-      llm?.kind === "local"
-        ? tr("{model} · on-device", { model: llm.label })
-        : llm?.kind === "claude-code"
-          ? `${llm.label.replace(/^claude-code:/, "")} · Claude Code`
-          : `${llm?.label ?? "API"} · API`;
-  }
 }
 
 /** Cheap per-second refresh of everything that shows the recording clock. */
