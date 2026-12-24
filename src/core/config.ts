@@ -489,7 +489,7 @@ export function defaultConfig(): Config {
     layers: { lexicon: true, refine: true, summarize: true },
     llm: {
       provider: "auto",
-      model: "claude-sonnet-5-5",
+      model: "claude-opus-5-6",
       openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-6.2-sol", timeoutMs: 15 * 60_000 },
       claudeCode: { command: "", model: "claude-opus-5-6", timeoutMs: 15 * 60_000 },
       local: {

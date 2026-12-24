@@ -73,7 +73,7 @@ Design notes: how this area works, why, and the measurements we have.
   Measured on the 17-minute sample file: 1 pass 92s but lost the whole party/MC topic; 3 passes ~160s, all topics present. Still a scheduling-decision
   error (writes both "thứ 2" and "thứ 3/4", i.e. Monday vs. Tuesday/Wednesday). The Anthropic API runs 1 pass.
   Provider + model + API key are chosen in the app ("Settings", ⌘,): `app/settings.ts`. Provider and model are written to `config.json`
-  (`llm.model` for Anthropic, default `claude-sonnet-5-5`: "Action items" on par with Opus, cheaper; `llm.openai.model`); keys are encrypted with safeStorage (Keychain) in
+  (`llm.model` for Anthropic, default `claude-opus-5-6`; `claude-sonnet-5-5` in the list costs half, with "Action items" on par in the measurements below; `llm.openai.model`); keys are encrypted with safeStorage (Keychain) in
   `secrets.json` (0600, one field per provider), and reach the CLI only through env (`ANTHROPIC_API_KEY` / `OPENAI_API_KEY`)
   of the child process, never in config or on the command line. A key saved in the app wins over a key from the
   environment. "Check" on a key calls `GET /models` (no transcript sent) only to see that the key works and that the chosen model exists. The choices stay
@@ -247,4 +247,6 @@ layer 4 only sees one window at a time, so it has the meeting's terms).
 
   No separate "Action items" extraction pass per 10-minute window (JSON with quotes, checked by code, so a cheap model can catch up with Opus):
   measured, recall went up but precision dropped sharply (counts status described as "will do" as tasks, short windows can't merge
-  tasks mentioned several times), F1 went down. Default is Sonnet 5.5 (one pass, F1 97%).
+  tasks mentioned several times), F1 went down. Each API runs one pass.
+
+  The Anthropic default is `claude-opus-5-6`, **not measured yet**: the Opus scores above were recorded before 5.6 was added to the app.

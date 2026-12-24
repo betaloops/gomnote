@@ -2,7 +2,7 @@
 
 **Context.** Layer 4 and the summary need an LLM. Some users can use an API, some may not send transcripts out.
 
-**Decision.** The `LLMProvider` interface (`src/core/llm.ts`). Providers: Anthropic (default `claude-sonnet-5-5`), OpenAI
+**Decision.** The `LLMProvider` interface (`src/core/llm.ts`). Providers: Anthropic (default `claude-opus-5-6`), OpenAI
 (Chat Completions via fetch), local (llama.cpp's `llama-server`, GGUF model), or Claude Code: the user's own `claude -p`,
 signed in with their own Claude plan, one process per call. The provider itself tells the pipeline how to use it
 (`stages`: whether layer 4 runs, whether the summary has an outline pass); the pipeline never compares provider names.
@@ -19,4 +19,5 @@ signed in with their own Claude plan, one process per call. The provider itself 
   It runs isolated (no tools, none of the user's settings/hooks/MCP servers, no session history, empty cwd, no API key in its
   environment), because the transcript is untrusted text. Not installed → no summary, the transcript survives.
   Meeting content then falls under the user's Claude plan terms (whether it may be used for training is their account setting), not the API's.
-- Default API: Sonnet 5.5 ("Action items" on par with Opus, cheaper). Measurements: [design/llm.md](../design/llm.md).
+- Default Anthropic API model: Opus 5.6, the same model as the Claude Code column, at twice the list price of Sonnet 5.5, which stays in the list
+  ("Action items" on par in the scores on record, which predate Opus 5.6 here). Measurements: [design/llm.md](../design/llm.md).

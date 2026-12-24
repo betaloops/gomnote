@@ -663,12 +663,12 @@ describe("AiSettingsService", () => {
   });
 
   it("Kiểm tra: adds no models to the list, warns when the chosen one is missing, explains HTTP errors", async () => {
-    let answer: () => Promise<string[]> = async () => ["claude-sonnet-5-5", "claude-x"];
+    let answer: () => Promise<string[]> = async () => ["claude-opus-5-6", "claude-x"];
     const { s } = make({ ANTHROPIC_API_KEY: "sk-ant-api03-xxxxxxxxxxxx" }, () => answer());
     expect(await s.testKey("anthropic")).toMatchObject({ ok: true });
-    expect(s.settings().apis.anthropic.models).toEqual(["claude-sonnet-5-5", "claude-opus-5-6", "claude-opus-5-5", "claude-haiku-5-5"]);
+    expect(s.settings().apis.anthropic.models).toEqual(["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-5"]);
     answer = async () => ["claude-x"];
-    expect((await s.testKey("anthropic")).error).toMatch(/does not list the model claude-sonnet-5-5/);
+    expect((await s.testKey("anthropic")).error).toMatch(/does not list the model claude-opus-5-6/);
     answer = async () => {
       throw Object.assign(new Error("nope"), { status: 401 });
     };
