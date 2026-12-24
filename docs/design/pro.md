@@ -2,10 +2,11 @@
 
 Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Decision: [ADR 0014](../decisions/0014-pro-server-side.md).
 
-**Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides.
-**Not built yet:** billing, the website's upgrade page, any complete Pro feature ([sync](sync.md#building-it) is under way). The server is deployed, but its Google client is not set up, so nobody can sign in. `CLOUD_URL` (`core/app.ts`) is null and
-Settings and the profile card show no account, plan or lock (no "Sync" pane). Set it to `https://notes.<APP.domain>` only once the server is live **and** every feature in `FEATURES`
-works, because the lock offers them for sale; update "Privacy" in both READMEs in the same change.
+**Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides; the first Pro
+feature, [sync](sync.md#building-it). The server is live at `https://notes.<APP.domain>`, with Google sign-in, and in use on two computers.
+**Not built yet:** billing, the website's upgrade page. `CLOUD_URL` (`core/app.ts`) is still null: without `GOMNOTE_CLOUD_URL`, Settings and the profile card
+show no account, plan or lock (no "Sync" pane). Set it to `https://notes.<APP.domain>` only once the upgrade page and the privacy policy are online **and** every
+feature in `FEATURES` is ready for release, because the lock offers them for sale; update "Privacy" in both READMEs in the same change.
 
 This file covers only what every Pro feature shares. The features themselves, prices and plans are not decided here.
 
@@ -80,7 +81,7 @@ Google only. The first sign-in creates the user and their personal workspace; th
 Try it without a Google client: `npm run dev:fake` in `gomnote-cloud` (a fake Google that approves at once), then
 `GOMNOTE_CLOUD_URL=http://localhost:8787 npm run app`. Screenshot: `GOMNOTE_SCREENSHOT_VIEW=settings:profile`.
 
-Not built yet: deleting an account from the app. Not tried yet: the real Google, Windows.
+Not built yet: deleting an account from the app. Not tried yet: Windows.
 
 ## Profile
 
