@@ -50,6 +50,7 @@ import {
   turnOffSync,
 } from "./sync.js";
 import { obAct } from "./onboarding.js";
+import { toggleProfileMenu } from "./profile-menu.js";
 import { addTermFrom, filterTerms, loadTerms, termsAct } from "./terms.js";
 import { leaveTpl, tplAct, tplTyped } from "./tpl-edit.js";
 import { contactKey, filterContacts, loadContacts, playContact, resetContactField, saveContactField } from "./contacts.js";
@@ -152,13 +153,24 @@ export async function go(r: Route, o: { tab?: Tab } = {}): Promise<void> {
 
 export function closeMenu(): void {
   $("#menu")!.hidden = true;
+  $("#profileBtn")!.setAttribute("aria-expanded", "false");
 }
 
-export function showMenu(anchor: HTMLElement, items: HtmlValue[]): void {
+/** Below the anchor, right edges lined up; `above`: over it, left edges lined up (the profile button). */
+export function showMenu(anchor: HTMLElement, items: HtmlValue[], o: { above?: boolean } = {}): void {
   const m = $("#menu")!;
   setHtml(m, html`${items}`);
   m.hidden = false;
+  $("#profileBtn")!.setAttribute("aria-expanded", String(anchor.id === "profileBtn"));
   const r = anchor.getBoundingClientRect();
+  if (o.above) {
+    m.style.top = "auto";
+    m.style.bottom = `${window.innerHeight - r.top + 6}px`;
+    m.style.maxHeight = `${r.top - 14}px`;
+    m.style.left = `${r.left}px`;
+    return;
+  }
+  m.style.bottom = "auto";
   m.style.top = `${r.bottom + 6}px`;
   // A long menu (the templates) scrolls instead of running past the bottom of the window.
   m.style.maxHeight = `${Math.max(160, window.innerHeight - r.bottom - 14)}px`;
@@ -334,8 +346,15 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
     case "cancelSignIn":
       return B.cancelSignIn();
     case "signOut":
+      closeMenu();
       return B.signOut();
+    case "profileMenu":
+      return toggleProfileMenu();
+    case "openPane":
+      S.setPane = el.dataset.p as SetPane;
+      return go({ view: "settings" });
     case "openLock":
+      closeMenu();
       return openLockDialog(el.dataset.k as FeatureId);
     case "closeLock":
       return closeLockDialog();
@@ -673,12 +692,6 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       closeMenu();
       S.setPane = "templates";
       return go({ view: "settings" });
-    case "settings":
-      // Models downloading: the sidebar shows their progress, and this opens where they are.
-      // Suggested terms waiting: open their review.
-      if (S.st?.download) S.setPane = "models";
-      else if (S.st?.termsPending) S.setPane = "terms";
-      return go({ view: "settings" });
     case "summaryVersion": {
       const i = Number(el.dataset.i!);
       if (!S.detail || !id || i === S.detail.activeSummary) return;
@@ -868,9 +881,17 @@ export function installActions(): void {
     if (el.tagName === "BUTTON" && (el as HTMLButtonElement).disabled) return;
     if (
       !el.closest("#menu") &&
-      !["more", "exportMenu", "folderMenu", "templateMenu", "folderTemplateMenu", "todoWhoMenu", "tplMenu", "tplNew"].includes(
-        el.dataset.action!,
-      )
+      ![
+        "more",
+        "exportMenu",
+        "folderMenu",
+        "templateMenu",
+        "folderTemplateMenu",
+        "todoWhoMenu",
+        "tplMenu",
+        "tplNew",
+        "profileMenu",
+      ].includes(el.dataset.action!)
     )
       closeMenu();
     void act(el.dataset.action!, el);

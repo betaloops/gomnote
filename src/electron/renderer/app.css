@@ -222,12 +222,16 @@ svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width:
   margin: 0 10px 10px; border-radius: 10px; text-align: left;
 }
 .side-foot:hover { background: var(--side-hover); }
-.app.route-settings .side-foot { background: var(--side-hover); }
+.side-foot[aria-expanded="true"] { background: var(--nav-on); }
+.foot-caret { width: 12px; height: 12px; margin-left: -3px; color: var(--faint); }
+.side-foot:hover .foot-caret, .side-foot[aria-expanded="true"] .foot-caret { color: var(--muted-2); }
 .avatar {
   width: 24px; height: 24px; border-radius: 7px; background: var(--avatar); flex: none;
   display: grid; place-items: center; font-size: 10px; font-weight: 600; color: var(--fg-2);
 }
 .avatar svg { width: 14px; height: 14px; stroke-width: 1.4; }
+/* The user's own picture: round, in the brand tint. */
+.avatar.me { --avatar: rgb(220 146 47 / var(--tone-a)); width: 28px; height: 28px; border-radius: 50%; font-size: 11px; color: var(--fg); }
 /* One colour per person (ui.ts tone/TONES): it sets --avatar, so every avatar reading that variable takes it.
    --tone-a is the tint strength: stronger in dark mode, where a pale tint on a dark card is hard to tell apart. */
 .tone0 { --avatar: rgb(59 130 246 / var(--tone-a)); }
@@ -240,7 +244,10 @@ svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width:
 .tone7 { --avatar: rgb(166 124 82 / var(--tone-a)); }
 .foot-text { flex: 1; display: flex; flex-direction: column; min-width: 0; line-height: 1.25; }
 .side-foot .badge[hidden] { display: none; }
-.foot-title { font-size: 12.5px; }
+.foot-title { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; }
+#footName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pro-tag { flex: none; padding: 0 5px; border-radius: 5px; background: var(--brand-soft); color: var(--warn); font-size: 10px; font-weight: 700; line-height: 15px; }
+.pro-tag[hidden] { display: none; }
 .foot-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .foot-sub.warn { color: var(--warn); }
 /* Model downloads in the sidebar foot: one line + a thin bar (renderFoot). */
@@ -741,6 +748,28 @@ ul.ctx-opts { list-style: none; padding: 0; margin-bottom: 0; }
 .menu button.danger { color: var(--rec-fg); }
 .menu button.danger:hover { background: var(--rec); color: #fff; }
 .menu hr { border: 0; height: 1px; background: var(--menu-line); margin: 4px 6px; }
+/* The profile card (profile-menu.ts), opened by the profile button in the sidebar foot. */
+.menu .pm { width: 272px; padding: 3px; }
+.pm-head { display: flex; align-items: center; gap: 11px; padding: 8px 8px 12px; }
+.pm-head .avatar.me { width: 40px; height: 40px; font-size: 14px; font-weight: 600; }
+.pm-head .avatar svg { width: 21px; height: 21px; }
+.pm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
+.pm-text b { font-weight: 600; }
+.pm-text small { font-size: 11.5px; color: var(--muted-2); }
+.pm-head b { font-size: 14px; }
+.pm-head b, .pm-head small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pm-plan { display: flex; align-items: center; gap: 10px; margin: 0 2px 8px; padding: 9px 10px 9px 12px; border-radius: 9px; background: var(--chip); }
+.pm-plan.available { background: var(--brand-soft); }
+.menu .pm-plan .btn { flex: none; width: auto; height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; font-weight: 600; background: var(--accent); color: var(--on-accent); }
+.menu .pm-plan .btn:hover { background: var(--accent-hover); color: var(--on-accent); }
+.menu .pm > button { height: 32px; gap: 10px; border-radius: 7px; }
+.menu .pm > button svg { width: 15px; height: 15px; color: var(--muted-2); }
+.pm-label { flex: none; }
+.pm > button > :last-child:not(.pm-label) { margin-left: auto; }
+.pm-end { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11.5px; color: var(--muted); }
+.pm-end.warn { color: var(--warn); }
+.pm kbd { font: inherit; font-size: 12px; color: var(--muted); }
+.pm .badge { min-width: 18px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 7px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: var(--shadow); z-index: 20; }
 
 @media (max-width: 980px) {
