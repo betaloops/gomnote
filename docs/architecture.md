@@ -39,7 +39,7 @@ src/
                live.ts (near-live worker events), cloud.ts (CloudClient: the optional account), data.ts (session.json, note.json, voices, glossary, folders, summary templates)
   domain/      pure logic, no I/O: prompts/ (all text sent to the LLM, built-in summary templates), vad/ (chunker, speech regions),
                asr/ (hallucination, confidence), lang/ (layers 1/3/4, term suggestions while recording, context guessing), speaker/ (clustering,
-               voice library, vectors), output/ (notes, diff, action items), summarize/ (summary, structured notes, template suggestion),
+               voice library, vectors), output/ (notes, diff, action items, PDF page), summarize/ (summary, structured notes, template suggestion),
                live/ (chunk plan, valve), meeting-detect/ (detector, popup), recorder/ (aligner, level), folders/, account/ (Pro feature states), sync/ (recovery code, meeting ↔ parts, merging meetings and the library)
   adapters/    interface implementations, with I/O; one subfolder per adapter: asr/ (whisper-local/, openai-compatible/,
                soniox/ (async + real-time protocol) + engine.ts), llm/ (anthropic/, openai/, llama-local/, claude-code/ + index.ts, apis.ts,
@@ -52,7 +52,7 @@ src/
   app/         app use cases, no Electron: recording, queue (creating notes), live, live-terms + live-context (suggestions while recording),
                meeting-service + meetings (editing meetings), folders, templates, terms + term-queue, models (model downloads),
                model-picks (models compared per language), model-prices (cost estimate), ai-settings + settings, meeting-detect, account (optional sign-in, profile sync, Pro features), sync, sync-engine, sync-files, sync-library (sync between computers: keys; sending, receiving, merging; the files of a meeting; folders, terms, templates, contacts), profile, startup, store (AppState), prefs, stage (progress), cli-runner, onboarding
-  electron/    main.ts (composition root) + main/ (windows, menus, tray icon outside macOS, ipc-handlers: dialogs + calls into app/), ipc/, renderer/
+  electron/    main.ts (composition root) + main/ (windows, menus, tray icon outside macOS, pdf: page → PDF file, ipc-handlers: dialogs + calls into app/), ipc/, renderer/
   cli/
 test/          same layers as src/: core/, domain/, adapters/, pipeline/, app/, electron/ (tests for that layer's modules),
                architecture/ (dependency rules between layers), fixtures/

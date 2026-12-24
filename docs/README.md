@@ -28,7 +28,7 @@ Setting up the environment and review rules: [CONTRIBUTING.md](../.github/CONTRI
 | Models and RAM | [design/models-ram.md](design/models-ram.md) |
 | Meeting detection | [design/meeting-detect.md](design/meeting-detect.md) |
 | App: use-case layer, Electron, IPC, UI, i18n, onboarding | [design/app.md](design/app.md) |
-| Notes: my notes, versions, action items, playback, audio export | [design/notes.md](design/notes.md) |
+| Notes: my notes, versions, action items, playback, audio and PDF export | [design/notes.md](design/notes.md) |
 | Release build (.dmg): signing, notarization, permissions across updates | [design/release.md](design/release.md) |
 | Pro features: account; entitlements and the lock (not built yet) | [design/pro.md](design/pro.md) |
 | Sync between a user's computers (built; load test and two real computers before release) | [design/sync.md](design/sync.md) |

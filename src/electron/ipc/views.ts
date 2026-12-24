@@ -59,6 +59,13 @@ export type Seg = {
   wt?: number[];
 };
 
+/** Parts of a meeting in a PDF (src/domain/output/pdf.ts). */
+export interface PdfParts {
+  summary: boolean;
+  transcript: boolean;
+  notes: boolean;
+}
+
 export interface SpeakerView {
   id: string;
   display: string;

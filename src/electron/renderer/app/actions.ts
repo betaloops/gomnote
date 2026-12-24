@@ -35,6 +35,7 @@ import { liveTermAct, pickAbout, setLiveFolder } from "./live.js";
 import { loadSettings } from "./settings.js";
 import { closeKeyDialog, connectKey, keyOf, openKeyDialog, ownerName, removeKeyText } from "./key-dialog.js";
 import { closeLockDialog, openLockDialog } from "./lock.js";
+import { closePdfDialog, exportPdf, openPdfDialog } from "./pdf-dialog.js";
 import {
   closeSync,
   deleteSynced,
@@ -255,6 +256,7 @@ function folderTemplateMenu(anchor: HTMLElement, f: Folder): void {
 
 export function exportMenu(anchor: HTMLElement, d: MeetingDetail): void {
   showMenu(anchor, [
+    d.summary || d.segments.length ? html`<button data-action="openPdf">${tr("Export PDF")}…</button>` : "",
     d.notePath ? html`<button data-action="openNote">${tr("Open notes file (.md)")}</button>` : "",
     d.audio.length && statusOf(d) !== "recording"
       ? html`<button data-action="exportAudio">${tr("Export recording")}${d.audio.includes("mixed") ? "" : " (.m4a)"}…</button>`
@@ -532,6 +534,11 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       }
       return;
     }
+    case "openPdf":
+      closeMenu();
+      await flushNotes();
+      if (S.detail) openPdfDialog(S.detail);
+      return;
     case "openNote":
       closeMenu();
       await B.openNote(id);
@@ -767,6 +774,12 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
     }
     case "openKey":
       return openKeyDialog(el.dataset.k as KeyOwner, null);
+    case "closePdf":
+      closePdfDialog();
+      return;
+    case "exportPdf":
+      await exportPdf();
+      return;
     case "closeKey":
       return closeKeyDialog();
     case "connectKey": {

@@ -1,6 +1,6 @@
 # Meeting notes
 
-My notes, summary versions, transcript comparison, action items, playback, exporting recordings.
+My notes, summary versions, transcript comparison, action items, playback, exporting recordings and PDF.
 
 Design notes: how this part works, why, and the measurements so far.
 "Not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
@@ -52,6 +52,29 @@ Exporting a recording: Export menu → save dialog (default Downloads, name = me
 → `afconvert` AAC 48 kbps .m4a (opens in QuickTime; Ogg Opus does not). Imported meetings: the original file is copied as is. Written to a temp
 file next to the target, then renamed. Measured: 69-minute meeting → 12 s, 25 MB. A file joined from several parts (`<track>.joined.opus`) is always written via a temp file
 and reused if newer than every part (`sessionAudioFile`, adapters/recorder/join.ts), shared by the pipeline, the player and export.
+
+## Exporting a PDF
+
+Export menu → "Export PDF…" → a dialog with the parts to include → save dialog. For people who are not in the app, so it leaves out model names,
+warnings, doubtful-word marks, terms and the folder. Made on the computer with Electron's `printToPDF`, no library; free ([ADR 0014](../decisions/0014-pro-server-side.md)).
+
+- **Parts**: summary with action items (on), transcript (off), My notes (off). A part the meeting does not have is not offered; without a summary the
+  transcript is on. The choice is **not remembered**: My notes are private and must be ticked each time. Always there: title, date, duration, and the
+  participants **who have a name** (unnamed voices appear only in the transcript). The version being viewed is exported, ticks included.
+- **"Tôi" → the profile's name** as speaker and as owner of an action item (the reader does not know who "Tôi" is), never inside a sentence. No name in
+  the profile: "Tôi" stays and the dialog says so.
+- **Timestamps** in the summary link to the segment in the transcript; without the transcript in the file they are left out. My notes are printed as typed.
+- **Transcript**: one running paragraph per turn, a time again after 60 s. Not one paragraph per segment: that adds pages and breaks sentences up.
+- **Content and look are separate** (`domain/output/pdf.ts`): `pdfDoc` = what is in it, `PdfTemplate` = paper, margins, font size, accent, logo, header,
+  footer, as plain data. There is one template, `defaultPdfTemplate`, with no logo and "Created with <website>" + page number in the footer. The title and the headings are in capitals (CSS only, the text itself is unchanged).
+- `electron/main/pdf.ts` prints the page in a hidden window without scripts, from a temp file deleted afterwards (a `data:` URL has a size limit), and
+  writes beside the target, then renames.
+- **Font**: Helvetica Neue / Segoe UI / Arial. Not `-apple-system`: with it, macOS viewers showed another font with misplaced Vietnamese marks.
+- Measured (M1): summary only 1–6 pages, ~0.1 s; 69 minutes with transcript 33 pages, 0.3 s; 155 minutes 59 pages, 1.2 MB, 0.4 s.
+
+Next, not built: **the user's own PDF templates** (logo, header and footer with placeholders, accent, font, paper, parts on by default; several templates, picked in
+the dialog, with a preview). Fields only, no free HTML/CSS. Called "PDF template" so as not to be mixed up with summary templates. The logo is
+copied into the app's data as PNG/JPG and enters the page as a `data:` URL (its CSP loads nothing else). Not planned yet: several meetings at once, Word, a CLI command.
 
 ## Action items
 

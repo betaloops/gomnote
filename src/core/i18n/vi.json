@@ -968,5 +968,17 @@
   "Not everything is synced": "Chưa đồng bộ hết",
   "Sync is on": "Đồng bộ đang bật",
   "Synced, except {n} meetings": "Đã đồng bộ, trừ {n} cuộc họp",
-  "Open Settings → Sync": "Mở Cài đặt → Đồng bộ"
+  "Open Settings → Sync": "Mở Cài đặt → Đồng bộ",
+  "Created with {app}": "Tạo bằng {app}",
+  "Participants: {names}": "Người tham gia: {names}",
+  "Transcript": "Transcript",
+  "There is nothing to export in this meeting.": "Cuộc họp này chưa có gì để xuất.",
+  "Export PDF": "Xuất PDF",
+  "Summary and action items": "Tóm tắt và việc cần làm",
+  "The version shown now, ticks included.": "Phiên bản đang xem, kèm các việc đã tick.",
+  "The whole conversation, by speaker. A long meeting takes dozens of pages.": "Toàn bộ cuộc trò chuyện, theo người nói. Cuộc họp dài có thể tới vài chục trang.",
+  "What you typed yourself, word for word.": "Đúng nguyên văn những gì bạn đã gõ.",
+  "You appear as “Me” in the file. Add your name in Settings → Profile so that readers know who it is.": "Trong file, bạn hiện là “Tôi”. Thêm tên ở Cài đặt → Hồ sơ để người đọc biết đó là ai.",
+  "Export…": "Xuất…",
+  "Could not export the PDF.": "Không xuất được PDF."
 }

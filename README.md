@@ -50,6 +50,7 @@ audio → Silero VAD → chunk 25–30s → whisper large-v3 (vi, runs locally, 
   you can delete them in Settings.
 - One markdown file per meeting: title, sections by topic (what was decided, issues, key numbers, with timestamps), "Action items"
   as a checklist, "My notes" (if any), then the timestamped transcript.
+- Export a meeting as a PDF to send to others: the summary, plus the transcript and "My notes" if you choose.
 - During the meeting the transcript appears gradually, about 40–60 seconds behind speech (near-live). If the computer can't keep up
   (more than 3 minutes behind and still growing) or there isn't enough RAM, the app pauses this part and says so in the window.
   Anything skipped is recognized after the meeting. Whisper and the local LLM are never in RAM at the same time.

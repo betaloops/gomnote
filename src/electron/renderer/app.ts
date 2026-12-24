@@ -20,6 +20,7 @@ import { drawWave, speakingNow } from "./app/live.js";
 import { go, installActions, loadDetail, loadMeetings } from "./app/actions.js";
 import { installKeyDialog } from "./app/key-dialog.js";
 import { installLockDialog, lockChanged } from "./app/lock.js";
+import { installPdfDialog } from "./app/pdf-dialog.js";
 import { installSync, offerSync, syncChanged } from "./app/sync.js";
 import { installOnboarding, openOnboard, renderOnboard } from "./app/onboarding.js";
 
@@ -29,6 +30,7 @@ installUi();
 installActions();
 installKeyDialog();
 installLockDialog();
+installPdfDialog();
 installSync();
 installOnboarding();
 
