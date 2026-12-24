@@ -4,7 +4,6 @@
  */
 import { S } from "./state.js";
 import { EMPTY, html, type Html } from "./html.js";
-import { viewSync } from "./sync.js";
 import { ICON, tr } from "./ui.js";
 
 export function viewAccount(): Html {
@@ -18,7 +17,7 @@ export function viewAccount(): Html {
         : html`<span class="label">${tr("Not signed in")}<small>${tr("The first sign-in creates your account")}</small></span><button class="btn primary" data-action="signIn">${tr("Continue with Google")}</button>`;
   return html`
     <div class="sec">${tr("Account")}</div>
-    <div class="group-card"><div class="grow-row">${row}</div>${viewSync()}</div>
+    <div class="group-card"><div class="grow-row">${row}</div></div>
     ${a.error ? html`<div class="note bad">${ICON.info}<span>${a.error}</span></div>` : ""}
     <div class="note${a.error ? " note-tight" : ""}">${ICON.info}<span>${
       a.state === "signed-in"

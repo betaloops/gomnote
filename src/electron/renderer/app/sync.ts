@@ -1,87 +1,202 @@
 /**
- * Sync between the user's computers: the rows in the account card and the dialog for turning it on, the recovery code and the
- * list of computers (src/app/sync.ts).
+ * Sync between the user's computers: the pane Settings → Sync (computers and how each is doing, recovery code, recently
+ * deleted) and the dialog for turning it on and the recovery code (src/app/sync.ts).
  * First computer: what is sent → a recovery code to save. Next ones: the code is asked for.
  */
 import { $, B, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
 import { featureText, lockButton } from "./lock.js";
+import { renderMain } from "./shell.js";
 import { ICON, dayLabel, hhmm, toast, tr } from "./ui.js";
+
+// ───────────────────────── Settings → Sync ─────────────────────────
+
+/** Builds without a server have no sync, and no pane for it. */
+export const hasSync = (): boolean => !!S.st?.features?.sync && !!S.st.sync;
+
+const row = (label: string, small: string, control: Html) =>
+  html`<div class="grow-row"><span class="label">${label}<small>${small}</small></span>${control}</div>`;
 
 export function viewSync(): Html {
   const feature = S.st?.features?.sync;
   const sync = S.st?.sync;
   if (!feature || !sync) return EMPTY;
   const { name, what } = featureText("sync");
-  const row = (small: string, control: Html, bad = false, label = name) =>
-    html`<div class="grow-row"><span class="label">${label}<small${bad ? html` class="bad"` : ""}>${small}</small></span>${control}</div>`;
-  if (feature === "locked") return row(what, lockButton("sync", tr("Turn on")));
-  // Without Pro too: what is on the server can always be deleted.
-  const computers =
-    sync.state === "on"
-      ? row(
-          sync.computers ? tr("{n} computers sync with this account", { n: sync.computers }) : tr("Computers that sync with this account"),
-          html`<button class="btn" data-action="showComputers">${tr("Show")}</button>`,
-          false,
-          tr("Your computers"),
-        )
-      : sync.data
+  const on = sync.state === "on" && feature !== "locked";
+  const top =
+    feature === "locked"
+      ? row(name, what, lockButton("sync", tr("Turn on")))
+      : feature === "expired"
         ? row(
-            tr("What your computers have synced is on the server, encrypted."),
-            html`<button class="btn" data-action="syncDeleteAll">${tr("Delete…")}</button>`,
-            false,
+            name,
+            tr("Your access to this feature has ended. Everything on this computer is still here."),
+            lockButton("sync", tr("Renew")),
+          )
+        : on
+          ? EMPTY
+          : offRow(sync.ended, name, what);
+  const rows = [
+    ...(on && feature === "available" ? onRows(sync.status) : []),
+    // Without Pro too: what is on the server can always be deleted.
+    ...(feature !== "locked" && (on || sync.data)
+      ? [
+          row(
             tr("Synced data"),
-          )
-        : EMPTY;
-  if (feature === "expired")
-    return html`${row(tr("Your access to this feature has ended. Everything on this computer is still here."), lockButton("sync", tr("Renew")))}${computers}`;
-  if (sync.state === "on")
-    return html`${row(statusText(sync.status), html`<button class="btn" data-action="showSyncCode">${tr("Show recovery code")}</button>`, !!sync.status?.problem && !sync.status.progress)}${computers}${
-      sync.status?.excluded || sync.status?.libraryExcluded
-        ? row(
-            !sync.status.excluded
-              ? tr("They are not synced with this account.")
-              : sync.status.libraryExcluded
-                ? tr("They are not synced with this one, nor are the folders, terms and contacts here.")
-                : tr("They are not synced with this one."),
-            html`<button class="btn" data-action="syncOthers">${tr("Sync them too")}</button>`,
-            false,
-            sync.status.excluded
-              ? tr("{n} meetings here belong to another account", { n: sync.status.excluded })
-              : tr("The folders, terms and contacts here belong to another account"),
-          )
-        : ""
-    }${
-      sync.status?.deleted
-        ? row(
-            tr("{n} meetings can be brought back", { n: sync.status.deleted }),
-            html`<button class="btn" data-action="showDeleted">${tr("Show")}</button>`,
-            false,
-            tr("Recently deleted"),
-          )
-        : ""
-    }`;
-  if (sync.ended === "restarted" || sync.ended === "removed")
-    return html`${row(
-      sync.ended === "removed"
+            tr("What your computers have synced is on the server, encrypted."),
+            html`<button class="btn" data-action="syncDeleteAll"${S.syncPc.busy ? html` disabled` : ""}>${tr("Delete…")}</button>`,
+          ),
+        ]
+      : []),
+  ];
+  return html`${top === EMPTY ? "" : html`<div class="group-card">${top}</div>`}${on ? computersCard(sync.status, sync.computers) : ""}${
+    rows.length ? html`<div class="group-card">${rows}</div>` : ""
+  }<div class="note">${ICON.info}<span>${tr("Everything is encrypted on this computer before it is sent. We cannot read any of it.")}</span></div>`;
+}
+
+function offRow(ended: SyncEnded | null, name: string, what: string): Html {
+  if (ended === "restarted" || ended === "removed")
+    return row(
+      name,
+      ended === "removed"
         ? tr("This computer was removed from the list of your computers. Enter the recovery code to sync here again.")
         : tr("Sync was started over on another computer. Enter its new recovery code to go on here."),
       html`<button class="btn" data-action="syncStart">${tr("Enter code")}</button>`,
-    )}${computers}`;
-  const off =
-    sync.ended === "off"
+    );
+  const text =
+    ended === "off"
       ? tr("Sync is off on this computer. Everything on it is still here.")
-      : sync.ended === "deleted"
+      : ended === "deleted"
         ? tr("The synced data was deleted, so sync is off. Everything on this computer is still here.")
         : what;
-  return html`${row(off, html`<button class="btn" data-action="openSync">${tr("Turn on")}</button>`)}${computers}`;
+  return row(name, text, html`<button class="btn" data-action="openSync">${tr("Turn on")}</button>`);
 }
 
-function statusText(s: SyncStatus | null): string {
-  if (s?.progress) return tr("Syncing {done}/{total}…", s.progress);
-  if (s?.problem) return s.problem;
-  return s?.syncedAt ? tr("Synced at {time}", { time: hhmm(s.syncedAt) }) : tr("This computer is set up");
+function onRows(status: SyncStatus | null): Html[] {
+  const rows = [
+    row(
+      tr("Recovery code"),
+      tr("Enter it on another computer to set up sync there. Keep it where only you can read it."),
+      html`<button class="btn" data-action="showSyncCode">${tr("Show")}</button>`,
+    ),
+  ];
+  if (status?.excluded || status?.libraryExcluded)
+    rows.push(
+      row(
+        status.excluded
+          ? tr("{n} meetings here belong to another account", { n: status.excluded })
+          : tr("The folders, terms and contacts here belong to another account"),
+        !status.excluded
+          ? tr("They are not synced with this account.")
+          : status.libraryExcluded
+            ? tr("They are not synced with this one, nor are the folders, terms and contacts here.")
+            : tr("They are not synced with this one."),
+        html`<button class="btn" data-action="syncOthers">${tr("Sync them too")}</button>`,
+      ),
+    );
+  if (status?.deleted)
+    rows.push(
+      row(
+        tr("Recently deleted"),
+        tr("{n} meetings can be brought back", { n: status.deleted }),
+        html`<button class="btn" data-action="showDeleted">${tr("Show")}</button>`,
+      ),
+    );
+  return rows;
 }
+
+type Health = { dot: "ok" | "busy" | "bad" | "idle"; text: string };
+
+/** This computer: known here at once, also offline. */
+function healthHere(s: SyncStatus | null): Health {
+  if (s?.progress) return { dot: "busy", text: tr("Syncing {done}/{total}…", s.progress) };
+  if (s?.problem) return { dot: "bad", text: s.problem };
+  if (s?.syncedAt) return { dot: "ok", text: tr("Synced at {time}", { time: hhmm(s.syncedAt) }) };
+  return { dot: "idle", text: tr("This computer is set up") };
+}
+
+/** The server notes to the hour when a computer was last there: one whose app is open is never further back than this. */
+const RECENT_MS = 2 * 3600_000;
+const isRecent = (c: SyncComputer) => Date.now() - Date.parse(c.lastSeen) < RECENT_MS;
+
+function healthOf(c: SyncComputer): Health {
+  if (isRecent(c)) return { dot: "ok", text: tr("Synced in the last two hours") };
+  return { dot: "idle", text: tr("Last synced: {day}, around {time}", { day: dayLabel(c.lastSeen), time: hhmm(c.lastSeen) }) };
+}
+
+function computersCard(status: SyncStatus | null, count: number | null): Html {
+  const { list, error, busy } = S.syncPc;
+  const off = busy ? html` disabled` : "";
+  const pc = (name: Html | string, h: Health, button: Html) =>
+    html`<div class="grow-row"><span class="pc-dot ${h.dot}" aria-hidden="true"></span><span class="label">${name}<small${h.dot === "bad" ? html` class="bad"` : ""}>${h.text}</small></span>${button}</div>`;
+  const mine = list?.find((c) => c.current)?.name;
+  const here = pc(
+    mine ? html`${mine} <span class="pc-here">${tr("This computer")}</span>` : tr("This computer"),
+    healthHere(status),
+    html`<button class="btn" data-action="syncTurnOff"${off}>${tr("Turn off sync")}</button>`,
+  );
+  const others = list
+    ? list
+        .filter((c) => !c.current)
+        .map((c) =>
+          pc(
+            c.name ?? tr("Unknown computer"),
+            healthOf(c),
+            html`<button class="btn" data-action="removeComputer" data-id="${c.id}"${off}>${tr("Remove…")}</button>`,
+          ),
+        )
+    : error || count === 1
+      ? ""
+      : html`<div class="grow-row" role="status"><span class="label"><small>${tr("One moment…")}</small></span></div>`;
+  return html`<div class="sec">${tr("Your computers")}</div>
+    <div class="group-card">${here}${others}</div>
+    ${error ? html`<div class="note bad">${ICON.info}<span>${tr("Your other computers: {error}", { error })}</span></div>` : ""}
+${
+  list?.some((c) => !c.current)
+    ? html`<div class="note${error ? " note-tight" : ""}">${ICON.info}<span>${tr("A computer you remove keeps what is already on it.")}</span></div>`
+    : ""
+}`;
+}
+
+/** What the pane shows besides AppState. */
+export const syncPaneKey = (): string => {
+  const { list, error, busy } = S.syncPc;
+  return JSON.stringify([list, error, busy, list?.map(isRecent)]);
+};
+
+/** While the pane is open: how often the list is asked for again (focus, each pass of sync). */
+const LIST_EVERY_MS = 60_000;
+
+export async function loadComputers(force = false): Promise<void> {
+  if (S.st?.sync?.state !== "on") return;
+  if (!force && Date.now() - S.syncPc.at < LIST_EVERY_MS) return;
+  S.syncPc.at = Date.now();
+  const n = ++S.syncPc.n;
+  let r: Awaited<ReturnType<typeof B.syncComputers>>;
+  try {
+    r = await B.syncComputers();
+  } catch (e) {
+    r = { computers: [], error: (e as Error).message };
+  }
+  if (n !== S.syncPc.n) return; // asked again meanwhile, or sync ended here
+  // Offline: the list from before stays. No list and no error: sync has ended here, and the state says why.
+  if (r.error) S.syncPc.error = r.error;
+  else Object.assign(S.syncPc, { list: r.computers.length ? r.computers : null, error: null });
+  if (S.route.view === "settings" && S.setPane === "sync") renderMain();
+}
+
+/** New state from main. The list belongs to the account that was on: gone with it. */
+export function syncChanged(prev: AppState | null): void {
+  const [was, now] = [prev?.sync, S.st?.sync];
+  if (now?.state !== "on") {
+    Object.assign(S.syncPc, { list: null, error: null, n: S.syncPc.n + 1, at: 0 });
+    return;
+  }
+  if (S.route.view !== "settings" || S.setPane !== "sync") return;
+  if (was?.state !== "on" || was.computers !== now.computers) void loadComputers(true);
+  else if (was.status?.syncedAt !== now.status?.syncedAt) void loadComputers();
+}
+
+// ───────────────────────── the dialog ─────────────────────────
 
 const warn = (text: string | Html) => html`<div class="dlg-warn">${ICON.info}<span>${text}</span></div>`;
 
@@ -115,7 +230,7 @@ function body(d: NonNullable<typeof S.syncDlg>): { title: string; main: Html; fo
     case "enter-code":
       return {
         title: tr("Enter your recovery code"),
-        main: html`<p>${tr("On a computer that is already set up, it is in Settings → Profile → Show recovery code.")}</p>
+        main: html`<p>${tr("On a computer that is already set up, it is in Settings → Sync → Recovery code.")}</p>
         <input id="syncInput" class="input key-input sync-input" aria-label="${tr("Recovery code")}" aria-describedby="syncError" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" value="${d.typed}" autocomplete="off" autocapitalize="characters" spellcheck="false">`,
         foot: html`<button class="btn big dlg-left" data-action="syncLost">${tr("I lost the code")}</button>${later(tr("Cancel"))}${go("syncEnter", tr("Continue"))}`,
       };
@@ -131,26 +246,6 @@ function body(d: NonNullable<typeof S.syncDlg>): { title: string; main: Html; fo
         title: tr("Recovery code"),
         main: html`<p>${tr("Enter it on another computer to set up sync there. Keep it where only you can read it.")}</p>${codeBox(d.code)}`,
         foot: html`<button class="btn big dlg-left" data-action="syncChangeCode"${d.busy ? html` disabled` : ""}>${tr("Make a new code")}</button>${later(tr("Close"))}`,
-      };
-    case "computers":
-      return {
-        title: tr("Your computers"),
-        main: html`<p>${tr("They sync with this account. A computer you remove keeps what is already on it.")}</p>
-        ${
-          d.computers?.length
-            ? html`<div class="group-card deleted-list">${d.computers.map(
-                (c) =>
-                  html`<div class="grow-row"><span class="label">${c.name ?? tr("Unknown computer")}<small>${c.current ? tr("This computer") : tr("Last synced: {day}", { day: dayLabel(c.lastSeen) })}</small></span>${
-                    c.current
-                      ? html`<button class="btn" data-action="syncTurnOff"${d.busy ? html` disabled` : ""}>${tr("Turn off sync")}</button>`
-                      : html`<button class="btn" data-action="removeComputer" data-id="${c.id}"${d.busy ? html` disabled` : ""}>${tr("Remove…")}</button>`
-                  }</div>`,
-              )}</div>`
-            : d.computers
-              ? ""
-              : html`<p role="status">${tr("One moment…")}</p>`
-        }`,
-        foot: html`<button class="btn big dlg-left" data-action="syncDeleteAll"${d.busy ? html` disabled` : ""}>${tr("Delete all synced data…")}</button>${later(tr("Close"))}`,
       };
     case "deleted":
       return {
@@ -192,7 +287,6 @@ const fresh = {
   saved: false,
   typed: "",
   deleted: [],
-  computers: null,
 };
 
 export function openSync(step: Dlg["step"], o: Partial<Dlg> = {}): void {
@@ -207,7 +301,7 @@ export function closeSync(): void {
 /** Asks main for the next step; the dialog follows its answer. */
 export async function syncStep(run: () => Promise<SyncStep>): Promise<void> {
   if (S.syncDlg?.busy) return;
-  // From the row's own button there is no dialog yet: the first answer decides which one.
+  // From the pane's own button there is no dialog yet: the first answer decides which one.
   if (!S.syncDlg) S.syncDlg = { ...fresh, step: "enter-code" };
   const d = S.syncDlg;
   d.typed = $<HTMLInputElement>("#syncInput")?.value ?? d.typed;
@@ -241,62 +335,39 @@ export async function showSyncCode(): Promise<void> {
   const d = S.syncDlg;
   const now = await B.syncCode(true);
   if (!d || S.syncDlg !== d || d.busy) return;
-  if (!now) return closeSync(); // sync has ended here: the row says why
+  if (!now) return closeSync(); // sync has ended here: the pane says why
   if (now === d.code) return;
   d.code = now;
   d.note = tr("Changed on another computer");
   renderSync();
 }
 
-export async function showComputers(): Promise<void> {
-  openSync("computers");
-  await loadComputers();
-}
-
-async function loadComputers(): Promise<void> {
-  const d = S.syncDlg;
-  if (d?.step !== "computers") return;
-  const r = await B.syncComputers();
-  if (S.syncDlg !== d) return; // closed meanwhile
-  if (!r.error && !r.computers.length) return closeSync(); // sync has ended here: the row says why
-  if (!r.error || !d.computers) d.computers = r.computers;
-  d.error = r.error ?? d.error;
-  renderSync();
-}
-
-/** Asks (main does), and says in the dialog what went wrong; from the row's own button, in a toast. True = done. */
+/** Asks (main does), one at a time; what went wrong is said in a toast. True = done. */
 async function ask(run: () => Promise<{ ok: boolean; canceled?: boolean; error?: string }>): Promise<boolean> {
-  const d = S.syncDlg;
-  if (d?.busy) return false;
-  if (d) {
-    d.busy = true;
-    d.error = null;
-    renderSync();
+  if (S.syncPc.busy) return false;
+  S.syncPc.busy = true;
+  renderMain();
+  try {
+    const r = await run();
+    if (!r.ok && !r.canceled) toast(r.error ?? tr("unknown error"), 4000);
+    return r.ok;
+  } finally {
+    S.syncPc.busy = false;
+    renderMain();
   }
-  const r = await run();
-  if (!r.ok && !r.canceled && !d) toast(r.error ?? tr("unknown error"));
-  if (!d || S.syncDlg !== d) return r.ok;
-  d.busy = false;
-  d.error = r.ok || r.canceled ? null : (r.error ?? tr("unknown error"));
-  renderSync();
-  return r.ok;
 }
 
 export async function removeComputer(id: string): Promise<void> {
-  const name = S.syncDlg?.computers?.find((c) => c.id === id)?.name ?? tr("Unknown computer");
-  if (await ask(() => B.syncRemove(id, name))) await loadComputers();
+  const name = S.syncPc.list?.find((c) => c.id === id)?.name ?? tr("Unknown computer");
+  if (await ask(() => B.syncRemove(id, name))) await loadComputers(true);
 }
 
 export async function turnOffSync(): Promise<void> {
-  if (!(await ask(() => B.syncTurnOff()))) return;
-  closeSync();
-  toast(tr("Sync is off on this computer"));
+  if (await ask(() => B.syncTurnOff())) toast(tr("Sync is off on this computer"));
 }
 
 export async function deleteSynced(): Promise<void> {
-  if (!(await ask(() => B.syncDeleteAll()))) return;
-  closeSync();
-  toast(tr("The synced data was deleted"));
+  if (await ask(() => B.syncDeleteAll())) toast(tr("The synced data was deleted"));
 }
 
 export async function showDeleted(): Promise<void> {

@@ -66,9 +66,5 @@
   "{n} meetings can be brought back": {
     "one": "1 meeting can be brought back",
     "other": "{n} meetings can be brought back"
-  },
-  "{n} computers sync with this account": {
-    "one": "1 computer syncs with this account",
-    "other": "{n} computers sync with this account"
   }
 }

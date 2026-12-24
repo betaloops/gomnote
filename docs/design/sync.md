@@ -33,18 +33,20 @@ Three rules decide everything below:
 ## What the user sees
 
 **Turning it on.** After sign-in, if the account has the feature, the app asks once (not while recording). The dialog says what is sent, that recordings stay, that voice
-data (biometric) is included, and that we cannot read any of it. "Not now" sends nothing; it can be turned on later in Settings → Profile.
+data (biometric) is included, and that we cannot read any of it. "Not now" sends nothing; it can be turned on later in Settings → Sync.
 
 - **First computer:** the app makes a recovery code. The user copies it or saves it to a file and confirms before anything is sent. The dialog says that
   without the code and without a computer that is already set up, nobody can recover what is on the server. If the answer to the confirmation is
   lost, trying again finds the keys already there, opened by the same code.
-- **Next computer:** the app asks for the code. It can be read on a computer that is already set up: Settings → Profile → "Show recovery code".
+- **Next computer:** the app asks for the code. It can be read on a computer that is already set up: Settings → Sync → "Recovery code".
 - **New code:** "Make a new code" in the same dialog, for when someone else may have seen the old one. It counts once the user has confirmed that they saved it. Computers that
   are set up go on and show the new code, also when it was made on another one.
 - Approving a new computer from one already set up, by comparing a short code on both, comes later. The recovery code stays needed for when no computer is left.
 - **Code lost, no computer left:** "Start over" deletes the synced data on the server and makes a new code. Files on computers stay.
 
-**Status.** One line in Settings → Profile: synced, syncing (12/230), not synced with the reason. A meeting with unsent edits has a small mark. No
+**Where.** Settings → Sync, a pane of its own, only in builds with a server. Without Pro it shows the lock.
+
+**Status.** In that pane, on this computer's line: synced, syncing (12/230), not synced with the reason. Known here, so also offline. A meeting with unsent edits has a small mark. No
 sound and no pop-up.
 
 **Keep only on this computer.** In the ⋯ menu of a meeting, also before and during the recording, so that a sensitive meeting never leaves. The meeting shows a mark and cannot
@@ -60,20 +62,22 @@ be shared. "Sync this meeting" in the same menu undoes it.
 - In a team workspace: not offered, because the meeting is the team's. It has to be moved back to the private workspace first.
 - Offline: the app says that the server and the people it is shared with still have it, until the server has confirmed.
 
-**Computers.** Settings → Profile → "Your computers" lists the ones that sync, with the day each last did. "Remove" signs that computer out, and it can no longer sync. What it
+**Computers.** Settings → Sync lists the ones that sync, this one first, each with a dot and when it last synced. The server notes that to the hour, so
+another computer says "in the last two hours" or "around 14:00"; whether it has every change is not known here. The list is asked for when the pane opens, then at
+most once a minute (window focus, each pass of sync) and at once when a computer joins or leaves. Offline: the list from before stays, with the reason. "Remove" signs that computer out, and it can no longer sync. What it
 already has stays on it, and the app says so. Signed in again there, it does not go on by itself: it needs the recovery code. If someone else may have
 the computer, a new code is needed as well, because the old one can be read on it.
 
-**Deleted meetings.** "Recently deleted" in Settings → Profile lists what was deleted in the last 30 days, with "Restore".
+**Deleted meetings.** "Recently deleted" in Settings → Sync lists what was deleted in the last 30 days, with "Restore".
 
 **Another account.** When a second account turns sync on here, the meetings already on the computer are left out and marked, and its folders, terms, templates and
-contacts are neither sent nor mixed with the account's. Settings → Profile says so, with "Sync them too". For one meeting: "Sync this meeting" in its ⋯ menu.
+contacts are neither sent nor mixed with the account's. Settings → Sync says so, with "Sync them too". For one meeting: "Sync this meeting" in its ⋯ menu.
 
 **Turning it off.** Per computer, at once, also offline. Everything stays, here and on the server; the computer leaves the list and stays signed in. Its keys stay
 too, so turning it on again needs no code. Meetings edited meanwhile are then merged. Meetings deleted here while sync is off are deleted only here: they come back.
 
-**Deleting the synced data.** "Delete all synced data…" in the list of computers deletes everything on the server and ends sync on all computers. Files on
-computers stay. A computer that is signed in but does not sync has it in Settings → Profile. It works without Pro too.
+**Deleting the synced data.** "Synced data" → "Delete…" in Settings → Sync deletes everything on the server and ends sync on all computers. Files on
+computers stay. A computer that is signed in but does not sync has it too. It works without Pro too.
 
 ## Objects
 
@@ -298,7 +302,7 @@ one receives all in 2.5 s, a pass with nothing new takes 0.03 s. The main proces
 | | `app/sync-engine.ts` | `SyncEngine`: when, what, order, retries, deletions, keeping a meeting here |
 | | `app/sync-files.ts` | the files of a meeting: find, has it changed, read, write |
 | | `app/sync-library.ts` | the library's files ↔ parts; meetings and notes follow folders and contacts that became one |
-| electron | IPC, `renderer/app/sync.ts` | turning on and off, code, computers, status, recently deleted. Marks and menu of a meeting: `ui.ts` `syncText`, `meeting.ts` `keepItem` |
+| electron | IPC, `renderer/app/sync.ts` | the pane Settings → Sync: computers and their status, code, recently deleted, turning on and off. Marks and menu of a meeting: `ui.ts` `syncText`, `meeting.ts` `keepItem` |
 
 A request goes through `AccountService.call`: it keeps the access token until the server refuses it, then refreshes the session once. Every 10 minutes at
 most, a computer that is set up checks that its keys still hold: a new `epoch` with the same keys is taken over, other keys mean the new code is needed, no
