@@ -12,7 +12,7 @@ export interface CloudUser extends Profile {
 }
 
 /** Pro features this build can run. One the server names and this build does not know is ignored. */
-export const FEATURES = ["sync"] as const;
+export const FEATURES = ["sync", "llm"] as const;
 export type FeatureId = (typeof FEATURES)[number];
 export type FeatureState = "locked" | "expired" | "available";
 
@@ -82,6 +82,12 @@ export interface PartWrite {
   writeId: string;
 }
 
+/** A model of the project's own LLM, as the server offers it. */
+export interface CloudModel {
+  id: string;
+  name: string;
+}
+
 export type ItemOp = "delete" | "restore" | "keep" | "release";
 
 export interface CloudClient {
@@ -110,4 +116,8 @@ export interface CloudClient {
   putPart(accessToken: string, w: PartWrite, content: Uint8Array): Promise<{ revision: number; seq: number }>;
   /** `seen`: the latest `seq` of the meeting known here; `conflict` when it was changed since. null = the server never had it. */
   changeItem(accessToken: string, o: { item: string; op: ItemOp; epoch: string; seen: number }): Promise<SyncItem | null>;
+  /** The default one first. */
+  llmModels(accessToken: string): Promise<CloudModel[]>;
+  /** One request to the project's own LLM (JSON, docs/design/cloud-llm.md); the answer comes as JSON lines (schema/cloud.ts llmLineSchema). */
+  completeLlm(accessToken: string, request: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
 }

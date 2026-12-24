@@ -1,6 +1,6 @@
 # LLM: refine and summary
 
-Providers (Anthropic, OpenAI, local llama.cpp), summary prompt, quality measurements.
+Providers (Anthropic, OpenAI, local llama.cpp, Claude Code), summary prompt, quality measurements. Our own LLM for Pro: [cloud-llm.md](cloud-llm.md).
 
 Design notes: how this area works, why, and the measurements we have.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
@@ -11,7 +11,7 @@ Design notes: how this area works, why, and the measurements we have.
   uses the provider (whether layer 4 runs, whether the summary has an outline pass); the pipeline asks `stages`, it does not compare provider names),
   `anthropic/`, `llama-local/` (child llama-server on 127.0.0.1, random port, OpenAI-compatible API, SSE streaming
   because without streaming fetch gives up after 300s; JSON via `response_format: json_schema` = grammar-constrained decoding;
-  Qwen3 thinking off), `index.ts` (`resolveLlm`: auto/anthropic/openai/local, loads nothing).
+  Qwen3 thinking off), `index.ts` (`resolveLlm`: the provider in use, or why there is none; loads nothing).
   Anthropic `json`: calls `messages.create` with the SDK's zod format and parses itself, **not** `messages.parse`:
   `parse` reads the text before we see `stop_reason`, so a refusal / truncation becomes a confusing "Failed to parse structured output"
   error. Parsing ourselves reports the right "refused" / "truncated" / "invalid JSON", as llama-local does. Tested through the real SDK against a fake server

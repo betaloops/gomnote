@@ -28,6 +28,7 @@ const state = (): AppState => ({
   queue: [],
   llm: { kind: "none", label: "" },
   asr: { cloud: false, name: "" },
+  settingsRev: 0,
   lastError: null,
   profileName: "",
   profileAbout: "",

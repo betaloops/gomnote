@@ -113,6 +113,10 @@ async function chooseAi(v: string): Promise<void> {
     const r = await B.setModel(p, model);
     S.settings = r.ok ? await B.setProvider(p) : r.settings;
     if (!r.ok) error = r.error ?? tr("Could not save.");
+  } else if (kind === "cloud") {
+    const r = await B.setCloudModel(rest);
+    S.settings = r.ok ? await B.setProvider("cloud") : r.settings;
+    if (!r.ok) error = r.error ?? tr("Could not save.");
   } else if (kind === "cc") {
     const r = await B.setClaudeCodeModel(rest);
     S.settings = r.ok ? await B.setProvider("claude-code") : r.settings;

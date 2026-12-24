@@ -16,7 +16,7 @@ Gomnote records meetings, so most of its data is sensitive. By default everythin
 | Data | Where | Leaves the machine when |
 |---|---|---|
 | Audio (`me.opus`, `them.opus`) | `~/Library/Application Support/gomnote/recordings/` | Only when you choose a cloud ASR engine (Soniox, OpenAI-compatible) |
-| Transcript, "My notes" | `.md` / `.note.json` / `notes.md` | Sent to the chosen LLM (Anthropic, OpenAI, your own Claude Code) for refine and summary; not if you choose the "On-device" LLM. With sync on: to our server, end-to-end encrypted |
+| Transcript, "My notes" | `.md` / `.note.json` / `notes.md` | Sent to the chosen LLM (Anthropic, OpenAI, your own Claude Code) for refine and summary; not if you choose the "On-device" LLM. With Gomnote AI: through our server, which can read it and keeps none of it. With sync on: to our server, end-to-end encrypted |
 | Voice features (`voices.json`) | `data/`, mode 0600, no audio | Only with sync on, end-to-end encrypted (biometric data; not included in the dataset) |
 | Dataset (audio + transcript of each layer) | `dataset/`, **off by default** (enable with `--dataset`) | Never |
 | API keys | `secrets.json` (0600), encrypted with the Keychain via `safeStorage` | Only to that provider itself |
@@ -30,6 +30,8 @@ uploads no file, it only streams.
 - **Sync** ([design](../docs/design/sync.md#keys)): content is encrypted on the device with AES-256-GCM (WebCrypto); the server never gets a key.
 - **API keys** are not in `config.json`, on the command line or in logs; they reach child processes only through environment variables. "Check" on a key only
   calls `GET /models`, it sends no transcript/audio.
+- **Gomnote AI** ([design](../docs/design/cloud-llm.md)): not end-to-end encrypted. The account's token stays in the app; its child process reaches the server through a listener on
+  `127.0.0.1` with a random port and a random secret path.
 - **Local models** (`whisper-server`, `llama-server`) listen on `127.0.0.1`, on a random port.
 - **The renderer** runs sandboxed, with `contextIsolation`, and a CSP that blocks inline scripts/styles. Markup is built with the `` html`…` `` tag: every inserted value
   is escaped, except markup also built with that tag, so forgetting to escape is impossible (transcripts and summaries are untrusted data: speech in a meeting can contain HTML).

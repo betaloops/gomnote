@@ -2,8 +2,8 @@
 
 Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Decision: [ADR 0014](../decisions/0014-pro-server-side.md).
 
-**Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides; the first Pro
-feature, [sync](sync.md#building-it). The server is live at `https://notes.<APP.domain>`, with Google sign-in, and in use on two computers.
+**Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides; two Pro
+features, [sync](sync.md#building-it) and [Gomnote AI](cloud-llm.md). The server is live at `https://notes.<APP.domain>`, with Google sign-in, and in use on two computers.
 **Not built yet:** billing. During the beta, `gomnote.app/pro` takes sign-ups by email and access is granted by hand, on the admin pages.
 
 `CLOUD_URL` (`core/app.ts`) points every build at the server, so the lock offers what is in `FEATURES` to everyone: a feature goes in there only once it is ready
@@ -35,7 +35,8 @@ apps do not update themselves, so a version stays up as long as apps in use call
 | electron | IPC, `renderer/app/account.ts`, `renderer/app/lock.ts`, `renderer/app/profile-menu.ts` | the account card in Settings → Profile; the lock and its dialog (shown in the feature's own pane); email and plan in the sidebar's [profile card](app.md#profile-button) |
 
 `GOMNOTE_CLOUD_URL` overrides `CLOUD_URL` for development (https, or http on this computer only). The usual layer rules apply
-([architecture.md](../architecture.md#directory-layout)). Recorder, pipeline and CLI do not know about accounts.
+([architecture.md](../architecture.md#directory-layout)). Recorder, pipeline and CLI do not know about accounts; the CLI reaches
+Gomnote AI through a [relay](cloud-llm.md#client) in the app.
 
 ## Entitlements
 
@@ -123,7 +124,7 @@ Cloudflare Workers + D1, where the domain and the website already are. Five part
 - **features**: one module each. Asks entitlements before every request that uses the feature; never asks billing. Reading and deleting what is
   already stored needs only the account.
 
-- **admin** (`/admin`): accounts, Pro by hand, sign-ups and active accounts per day. For the Google addresses in the `ADMIN_EMAILS` secret only.
+- **admin** (`/admin`): accounts, Pro by hand, sign-ups and active accounts per day, the keys, usage and cost of [Gomnote AI](cloud-llm.md#server). For the Google addresses in the `ADMIN_EMAILS` secret only.
   An account is active on a day it signed in or refreshed its session. The server keeps the number per day and each account's last day, never who
   was active on which day.
 
@@ -157,7 +158,7 @@ Look at this again when a feature needs:
 
 ### End-to-end encryption
 
-Built for meetings ([sync.md](sync.md)). Content in a private workspace is encrypted on the device before upload and decrypted only on the user's own devices. The server
+Built for meetings ([sync.md](sync.md)). [Gomnote AI](cloud-llm.md#what-leaves-the-device) is outside it: the server passes the text on, so it can read it, and keeps none. Content in a private workspace is encrypted on the device before upload and decrypted only on the user's own devices. The server
 never gets a key, so neither we nor anyone who gets into the server can read it.
 
 **Shared content is the exception:** what a user shares with people or moves to a team is readable by the server
@@ -205,6 +206,6 @@ Errors the client treats specially:
 
 ## Decided later
 
-- Which features besides [sync](sync.md) are Pro, prices, plans, trials.
+- Which features besides [sync](sync.md) and [Gomnote AI](cloud-llm.md) are Pro, prices, plans, trials.
 - Features where the server reads shared content (a public link to a meeting, processing in our cloud): which ones, and how the user agrees to each.
 - Other sign-in methods, payment providers.

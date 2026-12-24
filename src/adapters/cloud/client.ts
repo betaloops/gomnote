@@ -2,6 +2,7 @@
 import { APP } from "../../core/app.js";
 import type {
   CloudClient,
+  CloudModel,
   CloudSession,
   CloudUser,
   FetchedParts,
@@ -19,6 +20,7 @@ import {
   cloudUserSchema,
   fetchedHeaderSchema,
   itemChangedSchema,
+  llmModelsSchema,
   partWrittenSchema,
   syncChangesSchema,
   syncOverviewSchema,
@@ -122,6 +124,18 @@ export class HttpCloudClient implements CloudClient {
 
   async changeItem(accessToken: string, o: { item: string; op: ItemOp; epoch: string; seen: number }): Promise<SyncItem | null> {
     return itemChangedSchema.parse(await this.send("POST", "/v1/sync/item", o, accessToken)).item;
+  }
+
+  async llmModels(accessToken: string): Promise<CloudModel[]> {
+    return llmModelsSchema.parse(await this.send("GET", "/v1/llm/models", undefined, accessToken)).models;
+  }
+
+  /** Minutes long: `signal` ends it, there is no timeout here. */
+  async completeLlm(accessToken: string, request: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>> {
+    const path = "/v1/llm/complete";
+    const res = await fetch(this.origin + path, { ...this.request("POST", accessToken, "application/json"), body: request, signal });
+    if (!res.ok || !res.body) return (await this.answer(res, path)) as never;
+    return res.body;
   }
 
   private post(path: string, body: Record<string, string>): Promise<unknown> {

@@ -43,7 +43,7 @@ Reasons and consequences are in the ADR in the last column. Changing a decision 
 | ASR language | Forced per meeting: `vi` (default, English mixed in) or `en`, chosen in Settings → AI models. No auto-detect, no language lock | [0004](docs/decisions/0004-language-vi-hard.md) |
 | Mode | **Near-live** (40–60s delay), not true live. The only exception: `asr.engine: soniox` → real-time, with partial text | [0005](docs/decisions/0005-near-live.md) |
 | RAM | whisper and the local LLM **sequential, never in RAM together**: unload whisper (`finally` in `pipeline/runner.ts`) before loading the LLM | [0006](docs/decisions/0006-ram-sequential.md) |
-| LLM | Behind a swappable interface: Anthropic, OpenAI, local (`llama-server` + Qwen3.5-9B) or the user's own Claude Code (`claude -p`, their Claude plan). `auto` only in the CLI and never picks Claude Code; the app chooses explicitly, default `local` | [0008](docs/decisions/0008-llm-swappable.md) |
+| LLM | Behind a swappable interface: Anthropic, OpenAI, local (`llama-server` + Qwen3.5-9B), the user's own Claude Code (`claude -p`, their Claude plan) or Gomnote AI (our server, Pro). `auto` only in the CLI and never picks the last two; the app chooses explicitly, default `local` | [0008](docs/decisions/0008-llm-swappable.md) |
 | Speakers | Track `me` = Me; `them`/`mixed`: CAM++ + clustering, names from saved voices. Names from the call app are only provisional names/suggestions | [0009](docs/decisions/0009-speakers.md) |
 | Output | 1 markdown file per meeting in 1 folder (+ `.note.json`) | [0010](docs/decisions/0010-output-markdown.md) |
 | Trigger | Manual click to record. Meeting detection by the app holding the mic (on by default) **only asks**, never records on its own. No calendar | [0011](docs/decisions/0011-meeting-detection.md) |
@@ -236,6 +236,7 @@ and record new decisions/measurements **in that file**, not here. Docs describe 
 | App layer, Electron, IPC, renderer, i18n, onboarding, folders | [docs/design/app.md](docs/design/app.md) |
 | Release build (.dmg), signing, permissions across updates | [docs/design/release.md](docs/design/release.md) |
 | Pro features: account, entitlements, lock | [docs/design/pro.md](docs/design/pro.md) |
+| Gomnote AI: our own LLM for Pro, through our server | [docs/design/cloud-llm.md](docs/design/cloud-llm.md) |
 | Sync between a user's computers (built, in use on two computers; load test on Cloudflare before release) | [docs/design/sync.md](docs/design/sync.md) |
 | My notes, versions, comparison, action items, player, audio and PDF export | [docs/design/notes.md](docs/design/notes.md) |
 

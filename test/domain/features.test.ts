@@ -15,6 +15,6 @@ describe("featureState", () => {
     expect(featureState("sync", until("2026-01-10T00:00:00.000Z"), now)).toBe("expired");
   });
   it("a feature this build does not know is ignored", () => {
-    expect(featureStates({ features: [{ id: "later", until: null }] }, now)).toEqual({ sync: "locked" });
+    expect(featureStates({ features: [{ id: "later", until: null }] }, now)).toEqual({ sync: "locked", llm: "locked" });
   });
 });

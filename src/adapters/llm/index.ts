@@ -9,17 +9,20 @@ import type { Config } from "../../core/config.js";
 import { findModel } from "../models/registry.js";
 import { AnthropicProvider } from "./anthropic/anthropic.js";
 import { API_PROVIDER_IDS, API_PROVIDERS, apiModel, setApiModel, type ApiProviderId } from "./apis.js";
+import { CloudLlmProvider, cloudLabel, RELAY_ENV } from "./cloud/cloud.js";
 import { ClaudeCodeProvider, findClaude } from "./claude-code/claude-code.js";
 import { LlamaLocalProvider } from "./llama-local/llama-local.js";
 import { chatModels, listModels, OpenAICompatProvider } from "./openai/openai.js";
 import Anthropic from "@anthropic-ai/sdk";
 import type { LLMProvider } from "../../core/llm.js";
+import { APP } from "../../core/app.js";
 import { t as tr } from "../../core/i18n/index.js";
 
 export type LlmChoice =
   | { kind: ApiProviderId; label: string }
   | { kind: "local"; label: string; modelPath: string }
   | { kind: "claude-code"; label: string; command: string }
+  | { kind: "cloud"; label: string; relay: string }
   | { kind: "none"; reason: string };
 
 function localModelPath(cfg: Config): string {
@@ -42,13 +45,17 @@ function claudeMissing(cfg: Config): string {
 
 /** The LLM runs off this machine (no RAM to share with whisper): usable while recording (app/live-context.ts). */
 export function isRemoteLlm(kind: LlmChoice["kind"]): boolean {
-  return kind === "anthropic" || kind === "openai" || kind === "claude-code";
+  return kind === "anthropic" || kind === "openai" || kind === "claude-code" || kind === "cloud";
 }
 
 /** Use model `m` with the chosen provider (CLI --llm-model); false: that provider has no model to choose here. */
 export function setChoiceModel(cfg: Config, kind: LlmChoice["kind"], m: string): boolean {
   if (kind === "claude-code") {
     cfg.llm.claudeCode.model = m;
+    return true;
+  }
+  if (kind === "cloud") {
+    cfg.llm.cloud.model = m;
     return true;
   }
   if (kind === "anthropic" || kind === "openai") {
@@ -68,6 +75,12 @@ export function resolveLlm(cfg: Config, env: NodeJS.ProcessEnv = process.env): L
     const command = findClaude(cfg.llm.claudeCode.command, env);
     if (!command) return { kind: "none", reason: claudeMissing(cfg) };
     return { kind: "claude-code", label: `claude-code:${cfg.llm.claudeCode.model}`, command };
+  }
+  if (p === "cloud") {
+    // Only when chosen, and only from the app: it sets the variable while the account may use this (app/cloud-llm.ts).
+    const relay = env[RELAY_ENV];
+    if (!relay) return { kind: "none", reason: tr("{app} AI needs an account with Pro, signed in in the app", { app: APP.name }) };
+    return { kind: "cloud", label: cloudLabel(cfg.llm.cloud.model), relay };
   }
   if (p === "openai") {
     // Not a throw: this runs after ASR, and the transcript must survive a missing key.
@@ -106,6 +119,7 @@ export function createProvider(cfg: Config, choice: LlmChoice, env: NodeJS.Proce
     // Tầng 4 on and the summary in one pass: the defaults, as for the API models.
     return new ClaudeCodeProvider({ command: choice.command, model: c.model, timeoutMs: c.timeoutMs, env });
   }
+  if (choice.kind === "cloud") return new CloudLlmProvider({ relay: choice.relay, ...cfg.llm.cloud });
   if (choice.kind !== "local") return API_FACTORIES[choice.kind](cfg, env);
   const m = findModel(cfg.llm.local.model);
   if (m && m.kind !== "llm") throw new Error(`${cfg.llm.local.model} is not an LLM model`);

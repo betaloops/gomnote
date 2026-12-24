@@ -341,11 +341,11 @@ describe("Pro features", () => {
   it("locked until signed in to an account that has them; locked again after sign-out", async () => {
     const s = await setup();
     Object.assign(s.entitlements, pro);
-    expect(s.a.features).toEqual({ sync: "locked" });
+    expect(s.a.features).toMatchObject({ sync: "locked" });
     await s.a.signIn();
-    expect(s.a.features).toEqual({ sync: "available" });
+    expect(s.a.features).toMatchObject({ sync: "available" });
     await s.a.signOut();
-    expect(s.a.features).toEqual({ sync: "locked" });
+    expect(s.a.features).toMatchObject({ sync: "locked" });
   });
 
   it("offline after a restart: the server's last answer still counts, until its end date", async () => {
@@ -356,13 +356,13 @@ describe("Pro features", () => {
     down = true;
     const again = s.make();
     await again.restore();
-    expect(again.features).toEqual({ sync: "available" });
+    expect(again.features).toMatchObject({ sync: "available" });
     const saved = JSON.parse(s.slot.get()!);
     saved.entitlements.features[0].until = new Date(Date.now() - 1).toISOString();
     s.slot.set(JSON.stringify(saved));
     const late = s.make();
     await late.restore();
-    expect(late.features).toEqual({ sync: "expired" });
+    expect(late.features).toMatchObject({ sync: "expired" });
   });
 
   it("back from the website after Upgrade: asks the server again; otherwise coming back asks nothing", async () => {
@@ -384,7 +384,7 @@ describe("Pro features", () => {
     await s.a.signIn();
     s.entitlements.features = [];
     await s.a.sync();
-    expect(s.a.features).toEqual({ sync: "locked" });
+    expect(s.a.features).toMatchObject({ sync: "locked" });
   });
 });
 

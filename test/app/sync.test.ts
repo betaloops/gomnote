@@ -75,7 +75,7 @@ function computer(
   const account = {
     userId: (o.user ?? "u1") as string | null,
     lapsed: false,
-    features: { sync: o.feature ?? ("available" as FeatureState) },
+    features: { sync: o.feature ?? ("available" as FeatureState), llm: "locked" as FeatureState },
     call: <T>(run: (t: string) => Promise<T>) => run(name),
   };
   const slot = o.slot ?? new MemorySlot();

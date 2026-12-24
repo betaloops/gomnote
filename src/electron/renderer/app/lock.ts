@@ -11,6 +11,10 @@ const TEXT: Record<FeatureId, () => { name: string; what: string }> = {
     name: tr("Sync between your computers"),
     what: tr("Transcripts, summaries and “My notes” on every computer you use. Recordings stay on the computer that made them."),
   }),
+  llm: () => ({
+    name: tr("{app} AI", { app: S.st?.appName ?? "" }),
+    what: tr("Claude and GPT models for proofreading and summaries, with no API key to set up and no separate bill."),
+  }),
 };
 
 export const featureText = (id: FeatureId) => TEXT[id]();

@@ -14,6 +14,8 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
   - Works offline. Edits made on two computers are merged; two edits of the same place in "My notes" are both kept.
   - "Keep only on this computer" leaves a meeting out. Deleted meetings can be restored for 30 days (notes, not the recording).
   - Settings → Sync lists your computers and when each last synced. From there: remove a computer, make a new recovery code, turn sync off, delete the synced data.
+- Gomnote AI (Pro): Claude and GPT models for proofreading and summaries without an API key, chosen in Settings → AI models. The text goes through our server to
+  Anthropic or OpenAI; the server keeps none of it, only how much was used. Recordings are never sent.
 - Export a meeting as a PDF: summary, transcript, "My notes".
 - Claude Code as a choice for proofreading and summaries: uses your own Claude plan, no API key.
 - First step towards Windows (x64): builds and runs from source, meeting detection included. Not tried on a Windows computer yet; importing m4a/mp3 and
