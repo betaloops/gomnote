@@ -41,6 +41,11 @@ B.on("state", (s) => {
   const prev = S.st;
   S.st = s;
   lockChanged();
+  if (prev && prev.settingsRev !== s.settingsRev && S.settings)
+    void B.getSettings().then((x) => {
+      S.settings = x;
+      renderMain();
+    });
   offerSync();
   syncChanged(prev);
   const statusChanged =

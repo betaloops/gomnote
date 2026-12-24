@@ -27,6 +27,7 @@ function llmText(): string {
   if (!llm || llm.kind === "none") return tr("No AI summary model");
   if (llm.kind === "local") return tr("{model} · on-device", { model: llm.label });
   if (llm.kind === "claude-code") return `${llm.label.replace(/^claude-code:/, "")} · Claude Code`;
+  if (llm.kind === "cloud") return `${llm.label.replace(/^[^:]*:/, "")} · ${featureText("llm").name}`;
   return `${llm.label} · API`;
 }
 

@@ -18,6 +18,7 @@ import {
   templates,
   tr,
 } from "./ui.js";
+import { featureText } from "./lock.js";
 import { markdown } from "./markdown.js";
 import { renderMain } from "./shell.js";
 import { txCard } from "./transcript.js";
@@ -442,7 +443,12 @@ export function stageNote(): string {
       return st.llm.kind === "local"
         ? tr("Proofreading and summarizing on this Mac ({name}).", { name: st.llm.label.replace(/^local:/, "") })
         : tr("Proofreading and summarizing with {name} (cloud).", {
-            name: st.llm.kind === "claude-code" ? `Claude Code (${st.llm.label.replace(/^claude-code:/, "")})` : st.llm.label,
+            name:
+              st.llm.kind === "claude-code"
+                ? `Claude Code (${st.llm.label.replace(/^claude-code:/, "")})`
+                : st.llm.kind === "cloud"
+                  ? `${featureText("llm").name} (${st.llm.label.replace(/^[^:]*:/, "")})`
+                  : st.llm.label,
           });
     default:
       return st?.asr.cloud

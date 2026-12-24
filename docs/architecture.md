@@ -42,16 +42,16 @@ src/
                voice library, vectors), output/ (notes, diff, action items, PDF page), summarize/ (summary, structured notes, template suggestion),
                live/ (chunk plan, valve), meeting-detect/ (detector, popup), recorder/ (aligner, level), folders/, account/ (Pro feature states), sync/ (recovery code, meeting ↔ parts, merging meetings and the library)
   adapters/    interface implementations, with I/O; one subfolder per adapter: asr/ (whisper-local/, openai-compatible/,
-               soniox/ (async + real-time protocol) + engine.ts), llm/ (anthropic/, openai/, llama-local/, claude-code/ + index.ts, apis.ts,
+               soniox/ (async + real-time protocol) + engine.ts), llm/ (anthropic/, openai/, llama-local/, claude-code/, cloud/ (our own, for Pro) + index.ts, apis.ts,
                sse.ts), recorder/ (session, opus, join + desktop-capturer/ (Electron source, used only by electron/), mock/ (audio-mock),
                native-helper/ (JSON-lines)), audio/, vad/silero, speaker/ (CAM++, diarize, provisional names), models/ (registry, RAM gate,
-               free-port), meeting-detect/ (helper), cloud/ (client of the project's server, sign-in listener, encryption of synced data), dataset/, storage/ (data file repos: SessionRepo, NoteRepo, VoiceRepo,
+               free-port), meeting-detect/ (helper), cloud/ (client of the project's server, sign-in listener, relay for the LLM, encryption of synced data), dataset/, storage/ (data file repos: SessionRepo, NoteRepo, VoiceRepo,
                GlossaryRepo + LexiconRepo, FolderRepo, TemplateRepo)
   pipeline/    runner.ts (stage order), stage.ts (RunContext, PipelineDeps), stages/, transcribe.ts (ASR loop, shared
                with near-live), summary-trace.ts, live/ (near-live worker; soniox-rt.ts coordinates Soniox real-time)
   app/         app use cases, no Electron: recording, queue (creating notes), live, live-terms + live-context (suggestions while recording),
                meeting-service + meetings (editing meetings), folders, templates, terms + term-queue, models (model downloads),
-               model-picks (models compared per language), model-prices (cost estimate), ai-settings + settings, meeting-detect, account (optional sign-in, profile sync, Pro features), sync, sync-engine, sync-files, sync-library (sync between computers: keys; sending, receiving, merging; the files of a meeting; folders, terms, templates, contacts), profile, startup, store (AppState), prefs, stage (progress), cli-runner, onboarding
+               model-picks (models compared per language), model-prices (cost estimate), ai-settings + settings, meeting-detect, account (optional sign-in, profile sync, Pro features), cloud-llm (our own LLM: models, relay), sync, sync-engine, sync-files, sync-library (sync between computers: keys; sending, receiving, merging; the files of a meeting; folders, terms, templates, contacts), profile, startup, store (AppState), prefs, stage (progress), cli-runner, onboarding
   electron/    main.ts (composition root) + main/ (windows, menus, tray icon outside macOS, pdf: page → PDF file, ipc-handlers: dialogs + calls into app/), ipc/, renderer/
   cli/
 test/          same layers as src/: core/, domain/, adapters/, pipeline/, app/, electron/ (tests for that layer's modules),

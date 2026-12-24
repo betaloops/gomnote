@@ -147,6 +147,8 @@ export interface IpcMethods {
   setModel: M<[p: ApiProviderId, m: string], WithSettings>;
   /** Model `claude --model` takes (config llm.claudeCode.model). */
   setClaudeCodeModel: M<[m: string], WithSettings>;
+  /** Model of the project's own LLM (config llm.cloud.model); refused without Pro. */
+  setCloudModel: M<[m: string], WithSettings>;
   /** Claude Code's install guide, in the browser. */
   openClaudeCodeSetup: M<[], void>;
   setAsrEngine: M<[e: "whisper-local" | "soniox"], AiSettings>;
@@ -277,6 +279,7 @@ export const IPC_CHANNELS = {
   connectKey: "settings:connectKey",
   setModel: "settings:setModel",
   setClaudeCodeModel: "settings:setClaudeCodeModel",
+  setCloudModel: "settings:setCloudModel",
   openClaudeCodeSetup: "settings:openClaudeCodeSetup",
   setAsrEngine: "settings:setAsrEngine",
   setMeetingLanguage: "settings:setMeetingLanguage",

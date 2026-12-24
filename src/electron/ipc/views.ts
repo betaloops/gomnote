@@ -229,7 +229,7 @@ export type AccountView =
   | { state: "signed-in"; email: string; unsynced: boolean; error: string | null };
 
 /** Pro features (core/cloud.ts FEATURES) and what the account may do with each (domain/account/features.ts). */
-export type FeatureId = "sync";
+export type FeatureId = "sync" | "llm";
 export type FeatureState = "locked" | "expired" | "available";
 
 /**
@@ -323,9 +323,11 @@ export interface AppState {
   /** `phase`: which model the current step runs on (app/stage.ts); null before the first step. */
   processing: { id: string; stage: string; phase: ProcessingPhase | null; steps: ProcessingStep[] } | null;
   queue: string[];
-  llm: { kind: "anthropic" | "openai" | "local" | "claude-code" | "none"; label: string };
+  llm: { kind: "anthropic" | "openai" | "local" | "claude-code" | "cloud" | "none"; label: string };
   /** ASR engine the next note uses. */
   asr: AsrView;
+  /** Goes up when AiSettings changed without the window asking for it (the account, the server's models). */
+  settingsRev: number;
   lastError: string | null;
   /** Cài đặt → Hồ sơ; "" = not set (the app says "Tôi"). */
   profileName: string;
@@ -459,7 +461,7 @@ export type Nav =
   | { view: "contacts" }
   | { view: "meeting"; id: string; tab?: string };
 
-export type Provider = "auto" | ApiProviderId | "local" | "claude-code";
+export type Provider = "auto" | ApiProviderId | "local" | "claude-code" | "cloud";
 export type ApiProviderId = "anthropic" | "openai";
 /** Cloud services that take an API key. */
 export type KeyOwner = ApiProviderId | "soniox";
@@ -485,6 +487,11 @@ export interface AiSettings {
   local: { model: string; missing: string | null };
   /** The user's own Claude Code (`claude -p`, their Claude plan): `command` null = not found on this machine. */
   claudeCode: { model: string; models: string[]; recommended: string; command: string | null };
+  /**
+   * The project's own LLM, for accounts with Pro. `models`: what the server offers, the one in use included. `gone`: the one in
+   * use is not offered any more. Null in a build without a server.
+   */
+  cloud: { model: string; models: { id: string; name: string }[]; gone: boolean } | null;
   /** What the next note will use. */
   effective: AppState["llm"];
   asr: {

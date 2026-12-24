@@ -11,9 +11,11 @@ import type { Config } from "../core/config.js";
 import { t } from "../core/i18n/index.js";
 import { API_PROVIDER_IDS, API_PROVIDERS, apiModel, isApiProvider, setApiModel, type ApiProviderId } from "../adapters/llm/apis.js";
 import { listApiModels, localMissing, resolveLlm } from "../adapters/llm/index.js";
+import { RELAY_ENV } from "../adapters/llm/cloud/cloud.js";
 import { CLAUDE_CODE_MODELS, CLAUDE_CODE_RECOMMENDED, findClaude } from "../adapters/llm/claude-code/claude-code.js";
 import { HttpError } from "../core/errors.js";
 import type { AiSettings, ApiSettings, AppState, AsrView } from "../electron/ipc/views.js";
+import type { CloudLlm } from "./cloud-llm.js";
 import { speechPicks } from "./model-picks.js";
 import { llmCostPerHour, PRICES_AS_OF, sonioxCostPerHour } from "./model-prices.js";
 import {
@@ -27,6 +29,7 @@ import {
   normalizeSonioxKey,
   writeApiModel,
   writeClaudeCodeModel,
+  writeCloudModel,
   writeAsrEngine,
   writeMeetingLanguage,
   writeProvider,
@@ -46,6 +49,8 @@ export interface AiSettingsDeps {
   env: NodeJS.ProcessEnv;
   /** UI language, handed to children. */
   lang: () => string;
+  /** The project's own LLM, for accounts with Pro; null in a build without a server. */
+  cloudLlm?: () => Pick<CloudLlm, "available" | "models" | "relayUrl"> | null;
   /** Something the window shows changed (effective LLM, ASR). */
   changed: (v: { llm: AppState["llm"]; asr: AsrView }) => void;
   /** Tests: what "Kiểm tra" asks the provider. Default: its models endpoint. */
@@ -101,6 +106,9 @@ export class AiSettingsService {
     }
     const sk = this.sonioxKey();
     if (sk) env[this.cfg.asr.soniox.apiKeyEnv] = sk;
+    const relay = this.d.cloudLlm?.()?.relayUrl;
+    if (relay) env[RELAY_ENV] = relay;
+    else delete env[RELAY_ENV];
     env[`${APP.envPrefix}_UI_LANG`] = this.d.lang(); // errors and note warnings in the UI language (cli/index.ts)
     return env;
   }
@@ -169,6 +177,7 @@ export class AiSettingsService {
         recommended: CLAUDE_CODE_RECOMMENDED,
         command: findClaude(cfg.llm.claudeCode.command, this.d.env),
       },
+      cloud: this.cloudModels(),
       effective: this.llmInfo(),
       asr: {
         engine: cfg.asr.engine,
@@ -187,6 +196,14 @@ export class AiSettingsService {
             : { source: null, hint: null },
       },
     };
+  }
+
+  private cloudModels(): AiSettings["cloud"] {
+    const c = this.d.cloudLlm?.();
+    if (!c) return null;
+    const { model } = this.cfg.llm.cloud;
+    const gone = c.models.length > 0 && !c.models.some((m) => m.id === model);
+    return { model, models: gone || !c.models.length ? [{ id: model, name: model }, ...c.models] : c.models, gone };
   }
 
   private changed(): void {
@@ -210,6 +227,7 @@ export class AiSettingsService {
 
   setProvider(p: unknown): AiSettings {
     if (!isProvider(p)) throw new Error("bad provider");
+    if (p === "cloud" && !this.d.cloudLlm?.()?.available) throw new Error("not available for this account");
     writeProvider(this.d.configFile, p);
     this.cfg.llm.provider = p;
     this.changed();
@@ -244,6 +262,19 @@ export class AiSettingsService {
       const m = normalizeModelId(raw);
       writeClaudeCodeModel(this.d.configFile, m);
       this.cfg.llm.claudeCode.model = m;
+    });
+  }
+
+  /** A model of the project's own LLM. The window shows a lock instead, so without Pro nothing gets here. */
+  setCloudModel(raw: unknown): Result {
+    return this.attempt(() => {
+      const m = normalizeModelId(raw);
+      const c = this.d.cloudLlm?.();
+      if (!c?.available) throw new Error(t("This is a Pro feature."));
+      if (c.models.length && !c.models.some((x) => x.id === m))
+        throw new Error(t("{name} no longer offers the model {model}", { name: APP.name, model: m }));
+      writeCloudModel(this.d.configFile, m);
+      this.cfg.llm.cloud.model = m;
     });
   }
 

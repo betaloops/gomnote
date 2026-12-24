@@ -17,6 +17,7 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import type { Effort, LLMProvider } from "../../../core/llm.js";
+import { RELAY_ENV } from "../cloud/cloud.js";
 
 /**
  * Models the app offers, full ids as the Anthropic API names them (`claude --model` takes them as they are), so a note says
@@ -41,10 +42,10 @@ export interface ClaudeCodeOptions {
 
 /**
  * Variables never passed on: API keys (ANTHROPIC_API_KEY would bill the key instead of the plan; the others are
- * the app's secrets for other services); the rest make it think it runs inside another Claude Code.
+ * the app's secrets for other services, and so is the way to the project's own LLM); the rest make it think it runs inside another Claude Code.
  * CLAUDE_CODE_OAUTH_TOKEN (a sign-in made with `claude setup-token`) is kept.
  */
-const DROP_ENV = ["ANTHROPIC_AUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"];
+const DROP_ENV = [RELAY_ENV, "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"];
 
 export function childEnv(base: NodeJS.ProcessEnv, command: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};

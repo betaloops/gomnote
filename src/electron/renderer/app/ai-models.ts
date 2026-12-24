@@ -6,13 +6,14 @@
  * Then the API keys of the cloud services (always shown: who has one, who does not), what every recording needs, and
  * the disk space. Choosing a cloud model without a key asks for it (key-dialog.ts).
  * A choice is the same string everywhere (data-v, actions.ts chooseAi): `whisper:<ref>`, `soniox`, `local:<ref>`,
- * `api:<provider>:<model>`.
+ * `api:<provider>:<model>`, `cc:<model>` (Claude Code), `cloud:<model>` (the project's own, for Pro).
  */
 import { S } from "./state.js";
 import type { Status } from "./state.js";
 import { EMPTY, html, type Html } from "./html.js";
 import { ICON, LOCALE, gb, pct, tr } from "./ui.js";
 import { keyOf, ownerName } from "./key-dialog.js";
+import { featureText, lockButton } from "./lock.js";
 
 type Task = "asr" | "llm";
 
@@ -301,6 +302,28 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
       cells: [tr("On-device"), tr("Nothing"), gb(main.ramBytes), tr("Free"), tr("Not needed")],
       action: html`${localAction(main, local && main.selected)}${errorLine(main)}`,
     });
+  // The project's own LLM: for Pro, otherwise the lock. Which models: the server says (main's cloud-llm.ts).
+  const cl = s.cloud;
+  const clState = S.st?.features?.llm ?? "locked";
+  const clOn = s.provider === "cloud" && clState === "available" && !cl?.gone;
+  const clName = (id: string) => cl?.models.find((x) => x.id === id)?.name ?? id;
+  if (cl)
+    cols.push({
+      name: clName(cl.model),
+      badge: `${S.st?.appName ?? ""} Pro`,
+      recommended: false,
+      blurb: tr("No API key and no separate bill. Fast, and good on long meetings with many topics."),
+      on: clOn,
+      cells: [tr("Cloud"), tr("Transcript and “My notes”"), DASH, tr("Included in Pro"), tr("Not needed")],
+      action:
+        clState === "available"
+          ? cl.gone
+            ? html`<small class="bad">${tr("No longer offered")}</small>`
+            : clOn
+              ? inUse()
+              : useButton(`cloud:${cl.model}`)
+          : lockButton("llm", clState === "expired" ? tr("Renew") : tr("Use")),
+    });
   // The user's own Claude Code, before the Anthropic API: the same models, on their Claude plan, no key here. Not installed → how to get it instead of "Use".
   const cc = s.claudeCode;
   const ccInstall = () => html`<button class="btn" data-action="openClaudeCodeSetup">${tr("How to install…")}</button>`;
@@ -345,6 +368,13 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
     }</div>
       ${ccOthers.map((x) => row(x, [], [tr("Included in your Claude plan")], ccAction(x, ccOn && x === cc.model)))}`;
 
+  const clOthers = clState === "available" ? (cl?.models.filter((x) => x.id !== cl.model) ?? []) : [];
+  const clGroup = () =>
+    clOthers.length
+      ? html`<div class="grow-row cmp-group"><span class="label">${featureText("llm").name}</span></div>
+      ${clOthers.map((x) => row(x.name, [], [tr("Included in Pro")], useButton(`cloud:${x.id}`)))}`
+      : "";
+
   /** The provider's models other than the one in the comparison. */
   const others = (p: ApiProviderId) => s.apis[p].models.filter((x) => x !== s.apis[p].model);
   const apiGroup = (p: ApiProviderId) => {
@@ -363,9 +393,13 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
   };
   const custom = local && !chosen;
   const list = () =>
-    html`${models.filter((i) => i !== main).map((i) => localRow(i, local && i.selected))}${custom ? customRow(m.llm.name) : ""}${ccGroup()}${apiIds.map(apiGroup)}`;
+    html`${models.filter((i) => i !== main).map((i) => localRow(i, local && i.selected))}${custom ? customRow(m.llm.name) : ""}${clGroup()}${ccGroup()}${apiIds.map(apiGroup)}`;
   const count =
-    models.filter((i) => i !== main).length + (custom ? 1 : 0) + apiIds.reduce((n, p) => n + others(p).length, 0) + ccOthers.length;
+    models.filter((i) => i !== main).length +
+    (custom ? 1 : 0) +
+    apiIds.reduce((n, p) => n + others(p).length, 0) +
+    ccOthers.length +
+    clOthers.length;
 
   const needsKey = isApi(s.provider) && !s.apis[s.provider].key.source ? s.provider : null;
   return html`${compare(
@@ -388,6 +422,11 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
 function notesStatus(s: AiSettings, m: ModelsView): Html {
   const eff = s.effective;
   const chosen = s.provider === "local" ? selectedItem(m, "llm") : undefined;
+  if (s.provider === "cloud" && s.cloud?.gone)
+    return note(
+      tr("{model} is no longer offered, so the next notes will have no summary: choose another model.", { model: s.cloud.model }),
+      "bad",
+    );
   if (eff.kind === "none") {
     if (chosen && inLine(chosen))
       return note(tr("The next notes wait until {model} is downloaded, then are summarized on this Mac.", { model: chosen.name }));

@@ -233,7 +233,7 @@ export interface Config {
      * "auto": the first API with a key (ANTHROPIC_API_KEY, then OPENAI_API_KEY),
      * else the local model if it is installed, else no LLM (transcript only). See adapters/llm/index.ts.
      */
-    provider: "auto" | "anthropic" | "openai" | "local" | "claude-code";
+    provider: "auto" | "anthropic" | "openai" | "local" | "claude-code" | "cloud";
     /** Anthropic model. */
     model: string;
     /** OpenAI: Chat Completions API (adapters/llm/openai/openai.ts); key from the environment. */
@@ -244,6 +244,11 @@ export interface Config {
      * `model` is what `claude --model` takes: a full model id, as for the Anthropic API (an alias such as "sonnet" works too).
      */
     claudeCode: { command: string; model: string; timeoutMs: number };
+    /**
+     * The project's own LLM (adapters/llm/cloud/), for accounts with Pro: only through the app, which holds the account.
+     * Never picked by "auto". `model`: an id the server offers.
+     */
+    cloud: { model: string; timeoutMs: number };
     local: {
       /** Registry id (adapters/models/registry.ts, kind "llm") or a path with a license manifest. */
       model: string;
@@ -492,6 +497,7 @@ export function defaultConfig(): Config {
       model: "claude-opus-5-6",
       openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-6.2-sol", timeoutMs: 15 * 60_000 },
       claudeCode: { command: "", model: "claude-opus-5-6", timeoutMs: 15 * 60_000 },
+      cloud: { model: "claude-opus-5-6", timeoutMs: 15 * 60_000 },
       local: {
         model: "qwen3.5-9b",
         contextSize: 32768,

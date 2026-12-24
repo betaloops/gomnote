@@ -16,7 +16,7 @@ only the models that are not in the comparison.
 - **Speech recognition**: the meeting language is chosen first (`asr.language`, [ADR 0004](../decisions/0004-language-vi-hard.md)), then its three models are compared
   (`src/app/model-picks.ts`). `vi`: Large v3 (recommended), Turbo, Soniox. `en`: Turbo (recommended), Large v3, Soniox; the `en` order follows
   what OpenAI publishes, **not measured yet**. Changing the language never changes the chosen model.
-- **Proofreading and summary**: the local model, then each API with its current model. Does not depend on the language.
+- **Proofreading and summary**: the local model, then each API with its current model, Claude Code, and [Gomnote AI](cloud-llm.md#in-the-window) (Pro, else with a lock). Does not depend on the language.
 - Rows only state what we know (where it runs, delay, terms, RAM, cost estimate). No accuracy row: Soniox vs. whisper is not measured.
 - "Use" sets engine/provider and model at once. The local models in the comparison are deleted there too. A model in use that is none of the columns is
   named on the "Show more" line.

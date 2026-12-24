@@ -42,6 +42,7 @@ import {
 } from "electron";
 import { APP, appSupportDir, CLOUD_URL, env, UPDATE_URL } from "../core/app.js";
 import { cloudOrigin, HttpCloudClient } from "../adapters/cloud/client.js";
+import { listenForLlm } from "../adapters/cloud/llm-relay.js";
 import { listenForCallback } from "../adapters/cloud/loopback.js";
 import { fetchLatest } from "../adapters/update/latest.js";
 import { loadConfig } from "../core/config.js";
@@ -57,6 +58,7 @@ import { getMeeting, isMeetingId, isPlayTrack, listMeetings, meetingDir, playbac
 import { AUDIO_SCHEME, fileResponse } from "./media.js";
 import { initialOnboarding, parseOnboardingView, showOnboarding } from "../app/onboarding.js";
 import { AiSettingsService } from "../app/ai-settings.js";
+import { CloudLlm } from "../app/cloud-llm.js";
 import { ModelManager, neededModels } from "../app/models.js";
 import { CliRunner } from "../app/cli-runner.js";
 import { MeetingService } from "../app/meeting-service.js";
@@ -127,6 +129,7 @@ const store = new Store({
   queue: [],
   llm: { kind: "none", label: "" }, // set below, once the settings service exists
   asr: { cloud: false, name: "" },
+  settingsRev: 0,
   lastError: null,
   profileName: cfg.profile.name,
   profileAbout: cfg.profile.about,
@@ -164,6 +167,9 @@ const update = new UpdateService({
   log,
 });
 
+/** The project's own LLM; set in createCloud. */
+let cloudLlm: CloudLlm | null = null;
+
 const ai = new AiSettingsService({
   cfg,
   configFile: userConfig,
@@ -172,6 +178,7 @@ const ai = new AiSettingsService({
   ready: () => app.isReady(),
   env: process.env,
   lang,
+  cloudLlm: () => cloudLlm,
   changed: ({ llm, asr }) => {
     state.llm = llm;
     state.asr = asr;
@@ -209,11 +216,23 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
     onChange: (v, finished) => {
       state.account = v;
       state.features = account.features;
+      llm.accountChanged();
       sync.accountChanged(); // also tells the windows
       if (finished) showWindow();
     },
     log,
   });
+  const llm = new CloudLlm({
+    account,
+    client,
+    listen: listenForLlm,
+    onChange: () => {
+      state.settingsRev++;
+      ai.refresh(); // also tells the windows
+    },
+    log,
+  });
+  cloudLlm = llm;
   const sync: SyncService = new SyncService({
     account,
     client,
@@ -927,6 +946,7 @@ if (!app.requestSingleInstanceLock()) {
       meetings,
       prefs,
       update,
+      cloudLlm,
       account: cloud?.account ?? null,
       sync: cloud?.sync ?? null,
       syncEngine: cloud?.engine ?? null,

@@ -122,7 +122,7 @@ function computer(name: string, o: { feature?: FeatureState } = {}) {
       deviceId: `dev-${name}`,
       workspaceKeys: { 1: KEY },
     } as SyncKeys | null,
-    features: { sync: o.feature ?? ("available" as FeatureState) },
+    features: { sync: o.feature ?? ("available" as FeatureState), llm: "locked" as FeatureState },
     busy: new Set<string>(),
     editing: null as string | null,
     notices: [] as string[],

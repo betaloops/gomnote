@@ -1,6 +1,6 @@
 /** Answers of the project's server, /v1 (docs/design/pro.md). The server follows these; it may add fields, which are ignored. */
 import { z } from "zod";
-import type { CloudSession, CloudUser, Entitlements, SyncChanges, SyncItem, SyncOverview } from "../cloud.js";
+import type { CloudModel, CloudSession, CloudUser, Entitlements, SyncChanges, SyncItem, SyncOverview } from "../cloud.js";
 
 const user: z.ZodType<CloudUser> = z.object({ id: z.string().min(1), email: z.string(), name: z.string(), about: z.string() });
 
@@ -67,5 +67,14 @@ export const fetchedHeaderSchema = z.object({
 
 export const partWrittenSchema = z.object({ revision: z.number().int().positive(), seq: z.number().int() });
 export const itemChangedSchema = z.object({ item: syncItem.nullable() });
+
+const cloudModel: z.ZodType<CloudModel> = z.object({ id: z.string().min(1), name: z.string().min(1) });
+export const llmModelsSchema = z.object({ models: z.array(cloudModel) });
+
+/** The last line of an LLM answer. Any other line only says that the model is still at work. */
+export const llmLineSchema = z.discriminatedUnion("t", [
+  z.object({ t: z.literal("done"), text: z.string(), stop: z.string(), model: z.string() }),
+  z.object({ t: z.literal("error"), code: z.string(), message: z.string(), retry: z.boolean() }),
+]);
 
 export const cloudErrorSchema = z.object({ error: z.object({ code: z.string(), message: z.string() }) });

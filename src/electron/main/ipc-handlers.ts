@@ -35,6 +35,7 @@ import type { AccountService } from "../../app/account.js";
 import type { SyncService } from "../../app/sync.js";
 import type { SyncEngine } from "../../app/sync-engine.js";
 import type { AiSettingsService } from "../../app/ai-settings.js";
+import type { CloudLlm } from "../../app/cloud-llm.js";
 import type { ModelManager } from "../../app/models.js";
 import type { MeetingDetectController } from "../../app/meeting-detect.js";
 import type { FolderService } from "../../app/folders.js";
@@ -59,6 +60,7 @@ export interface IpcContext {
   store: Store;
   root: () => string;
   ai: AiSettingsService;
+  cloudLlm: CloudLlm | null;
   models: ModelManager;
   recording: RecordingController;
   live: LiveWorker;
@@ -138,10 +140,14 @@ export function installIpc(c: IpcContext): void {
     state.llm = c.ai.llmInfo(); // the model may have been installed since start
     return state;
   });
-  handle("getSettings", () => c.ai.settings());
+  handle("getSettings", () => {
+    void c.cloudLlm?.load(); // what it brings comes with state.settingsRev
+    return c.ai.settings();
+  });
   handle("setProvider", (p) => c.ai.setProvider(p));
   handle("setKey", (p, raw) => c.ai.setKey(p, raw));
   handle("setModel", (p, raw) => c.ai.setModel(p, raw));
+  handle("setCloudModel", (raw) => c.ai.setCloudModel(raw));
   handle("setClaudeCodeModel", (raw) => c.ai.setClaudeCodeModel(raw));
   handle("openClaudeCodeSetup", () => shell.openExternal(CLAUDE_CODE_SETUP_URL));
   handle("connectKey", (p, raw) => c.ai.connectKey(p, raw));
