@@ -145,10 +145,10 @@ describe("API model choice", () => {
     const f = path.join(tmp, "config.json");
     fs.writeFileSync(f, JSON.stringify({ llm: { provider: "openai", openai: { timeoutMs: 1000 } } }));
     writeApiModel(f, "openai", "gpt-6-luna");
-    writeApiModel(f, "anthropic", "claude-haiku-5-5");
+    writeApiModel(f, "anthropic", "claude-sonnet-5-5");
     const cfg = loadConfig(f);
     expect(cfg.llm.openai).toMatchObject({ model: "gpt-6-luna", timeoutMs: 1000, baseUrl: "https://api.openai.com/v1" });
-    expect(cfg.llm.model).toBe("claude-haiku-5-5");
+    expect(cfg.llm.model).toBe("claude-sonnet-5-5");
     expect(cfg.llm.provider).toBe("openai");
   });
   it("checks model ids", () => {

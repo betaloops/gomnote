@@ -19,10 +19,9 @@ interface TokenPrice {
 const PRICES: Record<ApiProviderId, Record<string, TokenPrice>> = {
   // https://platform.claude.com/docs/en/about-claude/pricing
   anthropic: {
-    "claude-sonnet-5-5": { input: 2, output: 10 },
     "claude-opus-5-6": { input: 4, output: 20 },
     "claude-opus-5-5": { input: 4, output: 20 },
-    "claude-haiku-5-5": { input: 0.1, output: 0.5 },
+    "claude-sonnet-5-5": { input: 2, output: 10 },
   },
   // https://developers.openai.com/api/docs/pricing
   openai: {

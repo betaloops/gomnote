@@ -12,7 +12,8 @@ describe("cost estimate", () => {
 
   it("80k tokens in + 20k out at list price, rounded", () => {
     expect(llmCostPerHour(cfg(), "anthropic", "claude-sonnet-5-5")).toBe(0.35);
-    expect(llmCostPerHour(cfg(), "anthropic", "claude-haiku-5-5")).toBe(0.02);
+    expect(llmCostPerHour(cfg(), "anthropic", "claude-opus-5-6")).toBe(0.7);
+    expect(llmCostPerHour(cfg(), "openai", "gpt-6-luna")).toBe(0.02);
     expect(llmCostPerHour(cfg(), "openai", "gpt-6.2-astra")).toBe(1.45);
   });
 
