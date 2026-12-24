@@ -242,6 +242,7 @@ export function installIpc(c: IpcContext): void {
     return c.sync;
   };
   handle("syncAsked", () => c.sync?.asked());
+  handle("syncDismiss", () => c.sync?.dismiss());
   handle("syncStart", () => sync().start());
   handle("syncConfirm", () => sync().confirm());
   handle("syncEnter", (code) => sync().enter(code));

@@ -105,6 +105,8 @@ export interface State {
   /** Settings → Sync: the computers as the server last said (null = not known yet), why it did not answer, a question about
    * one of them under way, and the last time the server was asked (`n`: only the newest answer counts). */
   syncPc: { list: SyncComputer[] | null; error: string | null; busy: boolean; n: number; at: number };
+  /** When the pass of sync under way began to have something to do (ms), 0 = nothing or not known. */
+  syncBusyAt: number;
   setPane: SetPane;
   /** Cài đặt → Model AI: pushed by main while downloads run. */
   models: ModelsView | null;
@@ -222,6 +224,7 @@ export const S: State = {
   lockDlg: null,
   syncDlg: null,
   syncPc: { list: null, error: null, busy: false, n: 0, at: 0 },
+  syncBusyAt: 0,
   setPane: "prefs",
   models: null,
   modelsStatus: null,

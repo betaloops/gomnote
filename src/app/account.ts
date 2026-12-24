@@ -66,6 +66,8 @@ export class AccountService {
   /** Good for an hour; only in memory. */
   private access: string | null = null;
   private error: string | null = null;
+  /** The server refused the last session. */
+  private ended = false;
   /** Ends the sign-in waiting for the browser. */
   private cancel: (() => void) | null = null;
   /** Changes with every sign-in and sign-out: an answer to an older request is dropped. */
@@ -82,6 +84,11 @@ export class AccountService {
     return this.user
       ? { state: "signed-in", email: this.user.email, unsynced: this.unsynced, error: this.error }
       : { state: "signed-out", error: this.error };
+  }
+
+  /** Signed out by the server, not by the user. */
+  get lapsed(): boolean {
+    return !this.user && this.ended;
   }
 
   /** null = signed out. */
@@ -185,6 +192,7 @@ export class AccountService {
       this.d.log(`account: sync failed: ${(e as Error).message}`);
       if (e instanceof HttpError && e.status === 401) {
         this.forget();
+        this.ended = true;
         this.error = t("Your session has ended. Sign in again.");
       } else {
         // Offline, server down: still signed in.
@@ -315,6 +323,7 @@ export class AccountService {
 
   private forget(): void {
     this.user = null;
+    this.ended = false;
     this.entitlements = null;
     this.access = null;
     this.unsynced = false;

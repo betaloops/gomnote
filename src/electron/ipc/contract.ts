@@ -185,6 +185,8 @@ export interface IpcMethods {
   openUpgrade: M<[feature: FeatureId], void>;
   /** The question after signing in was shown. */
   syncAsked: M<[], void>;
+  /** The notice on Home that sync has stopped was closed. */
+  syncDismiss: M<[], void>;
   syncStart: M<[], SyncStep>;
   syncConfirm: M<[], SyncStep>;
   syncEnter: M<[code: string], SyncStep>;
@@ -302,6 +304,7 @@ export const IPC_CHANNELS = {
   signOut: "account:signOut",
   openUpgrade: "account:openUpgrade",
   syncAsked: "sync:asked",
+  syncDismiss: "sync:dismiss",
   syncStart: "sync:start",
   syncConfirm: "sync:confirm",
   syncEnter: "sync:enter",

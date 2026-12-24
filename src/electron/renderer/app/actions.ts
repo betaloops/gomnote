@@ -344,6 +344,11 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
     case "openUpgrade":
       closeLockDialog();
       return B.openUpgrade(el.dataset.k as FeatureId);
+    case "syncPane":
+      S.setPane = "sync";
+      return go({ view: "settings" });
+    case "syncDismiss":
+      return B.syncDismiss();
     case "openSync":
       return openSync("intro");
     case "closeSync":

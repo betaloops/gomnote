@@ -962,5 +962,11 @@
   "Use this code": "Dùng mã này",
   "The new recovery code is in use": "Đã chuyển sang mã khôi phục mới",
   "Changed on another computer": "Đã được đổi trên máy khác",
-  "The server and your other computers still have it. When you turn on sync here again, it is deleted from the server, and your other computers move their copy to the Trash.": "Server và các máy khác của bạn vẫn còn cuộc họp này. Khi bạn bật lại đồng bộ trên máy này, nó sẽ bị xoá khỏi server và các máy khác chuyển bản của mình vào Thùng rác."
+  "The server and your other computers still have it. When you turn on sync here again, it is deleted from the server, and your other computers move their copy to the Trash.": "Server và các máy khác của bạn vẫn còn cuộc họp này. Khi bạn bật lại đồng bộ trên máy này, nó sẽ bị xoá khỏi server và các máy khác chuyển bản của mình vào Thùng rác.",
+  "Sync has stopped: your access to it has ended. Everything on this computer is still here.": "Đồng bộ đã dừng: quyền dùng tính năng này đã hết hạn. Mọi dữ liệu trên máy này vẫn còn nguyên.",
+  "Sync has stopped: your session has ended. Sign in again to go on.": "Đồng bộ đã dừng: phiên đăng nhập đã hết hạn. Hãy đăng nhập lại để tiếp tục.",
+  "Not everything is synced": "Chưa đồng bộ hết",
+  "Sync is on": "Đồng bộ đang bật",
+  "Synced, except {n} meetings": "Đã đồng bộ, trừ {n} cuộc họp",
+  "Open Settings → Sync": "Mở Cài đặt → Đồng bộ"
 }

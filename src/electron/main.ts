@@ -222,6 +222,7 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
     computerName,
     folders: () => [cfg.paths.outputDir, cfg.paths.recordingsDir],
     asked: { read: () => prefs.read().syncAsked, write: (syncAsked) => prefs.write({ syncAsked }) },
+    lapsed: { read: () => !!prefs.read().syncLapsed, write: (syncLapsed) => prefs.write({ syncLapsed }) },
     leaving: (wiped) => engine.leaving(wiped),
     onChange: () => {
       engine.start();
