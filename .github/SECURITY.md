@@ -16,16 +16,18 @@ Gomnote records meetings, so most of its data is sensitive. By default everythin
 | Data | Where | Leaves the machine when |
 |---|---|---|
 | Audio (`me.opus`, `them.opus`) | `~/Library/Application Support/gomnote/recordings/` | Only when you choose a cloud ASR engine (Soniox, OpenAI-compatible) |
-| Transcript, "My notes" | `.md` / `.note.json` / `notes.md` | Sent to the chosen LLM API (Anthropic, OpenAI) for refine and summary; not if you choose the "On-device" LLM |
-| Voice features (`voices.json`) | `data/`, mode 0600, no audio | Never (biometric data; not included in the dataset) |
+| Transcript, "My notes" | `.md` / `.note.json` / `notes.md` | Sent to the chosen LLM (Anthropic, OpenAI, your own Claude Code) for refine and summary; not if you choose the "On-device" LLM. With sync on: to our server, end-to-end encrypted |
+| Voice features (`voices.json`) | `data/`, mode 0600, no audio | Only with sync on, end-to-end encrypted (biometric data; not included in the dataset) |
 | Dataset (audio + transcript of each layer) | `dataset/`, **off by default** (enable with `--dataset`) | Never |
 | API keys | `secrets.json` (0600), encrypted with the Keychain via `safeStorage` | Only to that provider itself |
+| Account (optional): email, Google account ID, name, "About you and your work" | `secrets.json`, `config.json`; our server | When you sign in. Not end-to-end encrypted |
 
 Soniox: the app deletes the file and the transcription on Soniox right after fetching the result (by default they keep them for 30 days). Real-time mode
 uploads no file, it only streams.
 
 ## Related design
 
+- **Sync** ([design](../docs/design/sync.md#keys)): content is encrypted on the device with AES-256-GCM (WebCrypto); the server never gets a key.
 - **API keys** are not in `config.json`, on the command line or in logs; they reach child processes only through environment variables. "Check" on a key only
   calls `GET /models`, it sends no transcript/audio.
 - **Local models** (`whisper-server`, `llama-server`) listen on `127.0.0.1`, on a random port.
@@ -39,4 +41,4 @@ uploads no file, it only streams.
 
 ## What users should know
 
-Tell everyone in the meeting that you are recording. Voice is personal data (in Vietnam: Decree 13/2023/NĐ-CP).
+Tell everyone in the meeting that you are recording. Voice is personal data (in Vietnam: the Law on Personal Data Protection, 91/2025/QH15).

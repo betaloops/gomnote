@@ -29,8 +29,8 @@ cũng lưu ngay trên máy:
 - **Giọng đã lưu** (chỉ đặc trưng giọng, không lưu âm thanh)
 - **Kho thuật ngữ và cài đặt**
 
-Không tài khoản, không đồng bộ lên mây. Tất cả là file thường: bạn tự mở, sao chép, sao lưu hay xoá được.
-Dữ liệu chỉ rời máy khi chính bạn bật một dịch vụ đám mây (xem [Quyền riêng tư](#quyền-riêng-tư)).
+Không cần tài khoản. Tất cả là file thường: bạn tự mở, sao chép, sao lưu hay xoá được.
+Dữ liệu chỉ rời máy khi chính bạn bật một dịch vụ đám mây hoặc đồng bộ (xem [Quyền riêng tư](#quyền-riêng-tư)).
 
 <img src="docs/screenshots/vi-meeting.png" alt="Một cuộc họp trong Gomnote: tóm tắt AI và việc cần làm bên trái, transcript có tên người nói và thanh nghe lại bên phải" width="100%">
 
@@ -123,10 +123,17 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - giọng đã lưu (dãy số, không có âm thanh), kho thuật ngữ, cài đặt: `~/Library/Application Support/gomnote/data/` và `config.json`;
   - model đã tải: `~/Library/Application Support/gomnote/models/`;
   - API key (nếu có nhập): mã hoá bằng keychain của hệ thống.
-- Dữ liệu chỉ rời máy **khi chính bạn chọn dịch vụ đám mây**:
-  - LLM đám mây (Anthropic hoặc OpenAI, cần API key của bạn): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính và tóm tắt;
+- Dữ liệu chỉ rời máy **khi chính bạn chọn dịch vụ đám mây hoặc đăng nhập**:
+  - LLM đám mây (Anthropic hoặc OpenAI bằng API key của bạn, hoặc Claude Code của bạn): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính và tóm tắt;
   - engine nhận dạng đám mây (Soniox trong Cài đặt, hoặc `asr.engine: "openai-compatible"`): audio **được gửi** tới dịch vụ đó.
     Với Soniox, app xoá file và kết quả trên Soniox ngay sau khi lấy về.
+  - tài khoản (không bắt buộc, đăng nhập bằng Google): server của chúng tôi lưu email, mã tài khoản Google, tên và phần "Về bạn và công việc".
+    Không đăng nhập thì app không bao giờ kết nối tới server này.
+  - đồng bộ giữa các máy của bạn (Pro, chỉ chạy khi bạn bật): transcript, tóm tắt, "Ghi chú của tôi", thư mục, thuật ngữ, mẫu tóm tắt và danh bạ,
+    kể cả đặc trưng giọng nói. Tất cả được **mã hoá trên máy bạn trước khi gửi**, chúng tôi không có khoá để đọc. File ghi âm không bao giờ được gửi.
+    Server vẫn thấy tài khoản, số cuộc họp, dung lượng và thời điểm thay đổi. Nếu mất mã khôi phục và không còn máy nào đã bật đồng bộ,
+    không ai mở lại được dữ liệu trên server.
+  - Chúng tôi giữ gì, trong bao lâu và cách xoá: [gomnote.app/privacy](https://gomnote.app/privacy).
 - Kết nối mạng khác, không mang theo gì về cuộc họp:
   - lần thiết lập đầu tải model (từ Hugging Face): chỉ tải về;
   - mỗi ngày một lần app kiểm `https://gomnote.app/latest.json` để báo có bản mới (chỉ gửi tên app + số phiên bản).
@@ -135,7 +142,7 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   `"dataset": { "enabled": true }` trong `config.json`; khi bật, nó chỉ nằm trên máy bạn
   (`~/Library/Application Support/gomnote/dataset/`).
 - **Hãy báo cho mọi người trong cuộc họp rằng bạn đang ghi âm.** Giọng nói là dữ liệu cá nhân
-  (Nghị định 13/2023/NĐ-CP).
+  (Luật Bảo vệ dữ liệu cá nhân, số 91/2025/QH15).
 - Nên đeo tai nghe: không đeo thì mic thu cả tiếng loa.
 
 ## Đóng góp

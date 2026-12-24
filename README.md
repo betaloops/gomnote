@@ -29,8 +29,8 @@ the app makes is stored there too:
 - **Saved voices** (voice features only, never audio)
 - **Term library and settings**
 
-No account, no cloud sync. They are plain files: you can open, copy, back up or delete them yourself.
-Data leaves your computer only when you turn on a cloud service yourself (see [Privacy](#privacy)).
+No account needed. They are plain files: you can open, copy, back up or delete them yourself.
+Data leaves your computer only when you turn on a cloud service or sync yourself (see [Privacy](#privacy)).
 
 <img src="docs/screenshots/en-meeting.png" alt="A meeting in Gomnote: AI summary and action items on the left, transcript with speaker names and playback on the right" width="100%">
 
@@ -125,10 +125,17 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - saved voices (numbers only, no audio), term library, settings: `~/Library/Application Support/gomnote/data/` and `config.json`;
   - downloaded models: `~/Library/Application Support/gomnote/models/`;
   - API keys (if you add any): encrypted with the system keychain.
-- Data leaves your computer **only when you choose a cloud service yourself**:
-  - a cloud LLM (Anthropic or OpenAI, needs your API key): the transcript and "My notes" (not audio) are sent for proofreading and summarizing;
+- Data leaves your computer **only when you choose a cloud service or sign in yourself**:
+  - a cloud LLM (Anthropic or OpenAI with your API key, or your own Claude Code): the transcript and "My notes" (not audio) are sent for proofreading and summarizing;
   - a cloud recognition engine (Soniox in Settings, or `asr.engine: "openai-compatible"`): audio **is sent** to that service.
     With Soniox, the app deletes the file and result on Soniox right after fetching them.
+  - an account (optional, sign in with Google): our server stores your email, Google account ID, name and "About you and your work".
+    Signed out, the app never contacts that server.
+  - sync between your computers (Pro, off until you turn it on): transcripts, summaries, "My notes", folders, terms, templates and contacts,
+    including voice data. All of it is **encrypted on your computer first**, and we have no key to read it. Recordings are never sent.
+    The server does see your account, the number and size of meetings, and when they change. If you lose the recovery code and every computer
+    that is set up, nobody can recover what is on the server.
+  - What we keep, for how long, and how to delete it: [gomnote.app/privacy](https://gomnote.app/privacy) (in Vietnamese).
 - Other network use, none of which carries your meetings:
   - first setup downloads the models (from Hugging Face): download only;
   - once a day the app checks `https://gomnote.app/latest.json` for a new version (it sends only the app name + version number).
@@ -137,7 +144,7 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   `"dataset": { "enabled": true }` in `config.json`; when on, it stays only on your computer
   (`~/Library/Application Support/gomnote/dataset/`).
 - **Tell everyone in the meeting that you are recording.** Voice is personal data
-  (Vietnam's Decree 13/2023).
+  (in Vietnam: the Law on Personal Data Protection, 91/2025/QH15).
 - Wear headphones: without them the mic also picks up the speakers.
 
 ## Contributing
