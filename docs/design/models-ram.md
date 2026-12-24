@@ -79,7 +79,7 @@ After onboarding the default is local models, so the app downloads the models it
 - **One progress line** (`summary()` → `AppState.download`): total bytes of the whole queue (including `.part`), %, the model downloading,
   ETA from the average speed over the last 15s (needs ≥ 3s of data), state downloading/paused/retrying/failed (failed =
   a needed model failed and can't be retried automatically, shown until the user deals with it). Main only pushes state when %/minutes left/state
-  changes. Shown in: the sidebar footer (click → Settings → AI models), a progress bar
+  changes. Shown in: the profile button at the bottom of the sidebar (and "AI models" in the card it opens), a progress bar
   on the Dock icon (`setProgressBar`, paused/error by state), 1 line in the tray menu, a silent notification "Models
   ready" when done.
 - **Missing models don't block use**: recording needs no model. Near-live without a recognition model → the worker doesn't run,

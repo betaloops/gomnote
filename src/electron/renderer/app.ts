@@ -10,7 +10,8 @@
  */
 import { $, B, S, WAVE, installState, levels } from "./app/state.js";
 import { installUi, toast } from "./app/ui.js";
-import { renderFoot, renderMain, renderSidebar, tick } from "./app/shell.js";
+import { renderMain, renderSidebar, tick } from "./app/shell.js";
+import { renderFoot } from "./app/profile-menu.js";
 import { patchModelProgress } from "./app/ai-models.js";
 import { startNew } from "./app/home.js";
 import { cmpTargets, loadCompare, requestStop, stopPlaying } from "./app/meeting.js";
@@ -64,7 +65,7 @@ B.on("state", (s) => {
     S.ob = null;
     renderOnboard();
   }
-  // termsPending: the count on the settings button, and Cài đặt → Thuật ngữ reloads its queue.
+  // termsPending: the count on the profile button, and Cài đặt → Thuật ngữ reloads its queue.
   if (statusChanged || prev?.termsPending !== s.termsPending || JSON.stringify(prev?.folders) !== JSON.stringify(s.folders)) {
     renderSidebar();
     void loadDetail().then(() => renderMain());
