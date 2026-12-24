@@ -44,6 +44,7 @@ export const IPC_ARGS = {
   compare: z.tuple([id, index]),
   speakerClip: z.tuple([id, id]),
   exportAudio: z.tuple([id]),
+  exportPdf: z.tuple([id, z.object({ summary: z.boolean(), transcript: z.boolean(), notes: z.boolean() })]),
   createFolder: z.tuple([str]),
   renameFolder: z.tuple([id, str]),
   setFolderTemplate: z.tuple([id, z.string().max(64).nullable()]),

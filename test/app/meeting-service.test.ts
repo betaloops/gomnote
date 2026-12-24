@@ -17,6 +17,7 @@ import { MeetingService } from "../../src/app/meeting-service.js";
 import { closeCrashed, crashedSessions, recoverInterrupted } from "../../src/app/startup.js";
 import { Store } from "../../src/app/store.js";
 import { VoiceRepo } from "../../src/adapters/storage/voices.js";
+import { noteJson } from "../../src/domain/output/markdown.js";
 import { emptyStore, enroll } from "../../src/domain/speaker/voices.js";
 
 const state = (): AppState => ({
@@ -127,6 +128,38 @@ describe("MeetingService", () => {
     expect(readSession(b).error).toBeUndefined();
     expect(queue.enqueue).toHaveBeenCalledWith("b", { mode: "fresh" });
     expect(changed).toHaveBeenCalled();
+  });
+
+  it("pdfPage: the parts chosen, with the profile's name; refused when there is nothing to print", () => {
+    const { svc, store } = setup();
+    session("empty");
+    expect(svc.pdfPage("empty", { summary: true, transcript: true, notes: true })).toMatchObject({ ok: false });
+    expect(svc.pdfPage("gone", { summary: true, transcript: true, notes: true })).toMatchObject({ ok: false });
+
+    const note = path.join(tmp, "n.md");
+    const meta = {
+      title: "Họp a/b: tuần 1",
+      date: new Date(0),
+      durationSec: 60,
+      sources: [],
+      asrModel: "x",
+      promptTerms: [],
+      warnings: [],
+    };
+    const layers = { prompt: false, lexicon: false, refine: false, summary: true };
+    const segments = [{ id: "s1", track: "me" as const, start: 0, end: 5, text: "Xin chào." }];
+    const j = noteJson({ ...meta, layers }, "## Việc cần làm\n- [ ] (Tôi) Gửi file [00:00:01]", segments);
+    fs.writeFileSync(note, "# x\n");
+    fs.writeFileSync(path.join(tmp, "n.note.json"), JSON.stringify(j));
+    session("full", { note, title: meta.title });
+    store.state.profileName = "Vũ";
+    const r = svc.pdfPage("full", { summary: true, transcript: false, notes: false });
+    if (!r.ok) throw new Error(r.error);
+    expect(r.page.name).toBe("Họp a-b- tuần 1");
+    expect(r.page.html).toContain("<b>(Vũ)</b> Gửi file</li>");
+    expect(r.page.html).not.toContain("Xin chào.");
+    expect(r.page.footer).toContain("totalPages");
+    expect(svc.pdfPage("full", { summary: false, transcript: false, notes: true })).toMatchObject({ ok: false });
   });
 
   it("reprocess summary only: needs a note", () => {

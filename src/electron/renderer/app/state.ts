@@ -85,6 +85,8 @@ export interface State {
   keyDlg: { owner: KeyOwner; choice: string | null } | null;
   /** The dialog of a locked Pro feature (lock.ts), null = closed. */
   lockDlg: FeatureId | null;
+  /** The "Export PDF" dialog (pdf-dialog.ts) and its meeting, null = closed. */
+  pdfDlg: { id: string } | null;
   /** The dialog that turns sync on or shows its code (sync.ts), null = closed. */
   syncDlg: {
     step: "intro" | "new-code" | "enter-code" | "start-over" | "show" | "deleted";
@@ -222,6 +224,7 @@ export const S: State = {
   allModels: { asr: false, llm: false },
   keyDlg: null,
   lockDlg: null,
+  pdfDlg: null,
   syncDlg: null,
   syncPc: { list: null, error: null, busy: false, n: 0, at: 0 },
   syncBusyAt: 0,

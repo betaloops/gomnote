@@ -49,6 +49,7 @@ audio → Silero VAD → chunk 25–30s → whisper large-v3 (vi, chạy local, 
   âm thanh, trên máy (`~/Library/Application Support/gomnote/data/voices.json`); xoá được trong Cài đặt.
 - Một file markdown mỗi buổi: tiêu đề, các mục theo chủ đề (chốt gì, vấn đề, số chính, kèm mốc giờ), "Việc cần làm"
   dạng checklist, "Ghi chú của tôi" (nếu có), rồi transcript có mốc thời gian.
+- Xuất cuộc họp ra PDF để gửi người khác: bản tóm tắt, kèm transcript và "Ghi chú của tôi" nếu bạn chọn.
 - Trong lúc họp, transcript hiện dần, trễ khoảng 40–60 giây so với lời nói (near-live). Nếu máy không theo kịp
   (trễ quá 3 phút và còn tăng) hoặc không đủ RAM, app tạm ngừng phần này và báo trên cửa sổ. Phần bị bỏ qua
   được nhận dạng sau cuộc họp. Whisper và LLM local không bao giờ nằm trong RAM cùng lúc.
