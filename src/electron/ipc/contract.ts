@@ -30,6 +30,7 @@ import type {
   Msg,
   Nav,
   OnboardingInfo,
+  PdfParts,
   PromptAction,
   PromptView,
   Provider,
@@ -95,6 +96,8 @@ export interface IpcMethods {
   compare: M<[id: string, other: number], Result & { diff?: TranscriptDiff }>;
   speakerClip: M<[id: string, speakerId: string], Uint8Array<ArrayBuffer> | null>;
   exportAudio: M<[id: string], { ok: boolean; canceled?: boolean; error?: string; path?: string }>;
+  /** Asks where to save, then writes the parts chosen as a PDF. */
+  exportPdf: M<[id: string, parts: PdfParts], { ok: boolean; canceled?: boolean; error?: string; path?: string }>;
   // folders
   createFolder: M<[name: string], Result & { folder?: Folder }>;
   renameFolder: M<[id: string, name: string], Result>;
@@ -239,6 +242,7 @@ export const IPC_CHANNELS = {
   compare: "meetings:compare",
   speakerClip: "meetings:speakerClip",
   exportAudio: "meetings:exportAudio",
+  exportPdf: "meetings:exportPdf",
   createFolder: "folders:create",
   renameFolder: "folders:rename",
   setFolderTemplate: "folders:setTemplate",

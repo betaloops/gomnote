@@ -237,7 +237,7 @@ and record new decisions/measurements **in that file**, not here. Docs describe 
 | Release build (.dmg), signing, permissions across updates | [docs/design/release.md](docs/design/release.md) |
 | Pro features: account; entitlements, lock (not built yet) | [docs/design/pro.md](docs/design/pro.md) |
 | Sync between a user's computers (built; load test and two real computers before release) | [docs/design/sync.md](docs/design/sync.md) |
-| My notes, versions, comparison, action items, player, audio export | [docs/design/notes.md](docs/design/notes.md) |
+| My notes, versions, comparison, action items, player, audio and PDF export | [docs/design/notes.md](docs/design/notes.md) |
 
 Overview for contributors: [docs/README.md](docs/README.md).
 

@@ -963,5 +963,17 @@
   "Use this code": "Dùng mã này",
   "The new recovery code is in use": "Đã chuyển sang mã khôi phục mới",
   "Changed on another computer": "Đã được đổi trên máy khác",
-  "The server and your other computers still have it. When you turn on sync here again, it is deleted from the server, and your other computers move their copy to the Trash.": "Server và các máy khác của bạn vẫn còn cuộc họp này. Khi bạn bật lại đồng bộ trên máy này, nó sẽ bị xoá khỏi server và các máy khác chuyển bản của mình vào Thùng rác."
+  "The server and your other computers still have it. When you turn on sync here again, it is deleted from the server, and your other computers move their copy to the Trash.": "Server và các máy khác của bạn vẫn còn cuộc họp này. Khi bạn bật lại đồng bộ trên máy này, nó sẽ bị xoá khỏi server và các máy khác chuyển bản của mình vào Thùng rác.",
+  "Created with {app}": "Tạo bằng {app}",
+  "Participants: {names}": "Người tham gia: {names}",
+  "Transcript": "Transcript",
+  "There is nothing to export in this meeting.": "Cuộc họp này chưa có gì để xuất.",
+  "Export PDF": "Xuất PDF",
+  "Summary and action items": "Tóm tắt và việc cần làm",
+  "The version shown now, ticks included.": "Phiên bản đang xem, kèm các việc đã tick.",
+  "The whole conversation, by speaker. A long meeting takes dozens of pages.": "Toàn bộ cuộc trò chuyện, theo người nói. Cuộc họp dài có thể tới vài chục trang.",
+  "What you typed yourself, word for word.": "Đúng nguyên văn những gì bạn đã gõ.",
+  "You appear as “Me” in the file. Add your name in Settings → Profile so that readers know who it is.": "Trong file, bạn hiện là “Tôi”. Thêm tên ở Cài đặt → Hồ sơ để người đọc biết đó là ai.",
+  "Export…": "Xuất…",
+  "Could not export the PDF.": "Không xuất được PDF."
 }
