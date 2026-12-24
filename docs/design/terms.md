@@ -27,8 +27,8 @@ No grouping; the goal is for the app to find terms for the whisper prompt **by i
 **The "Terms" section** (in Settings, after "Models"): the app manages its own **term library**, and terms recognized automatically from meetings
 enter the library **only when the user agrees**.
 1. The sidebar has only Home + folders. The count of terms waiting for review (`AppState.termsPending`, recounted when the meeting list changes,
-   500ms delay) shows on the "Terms" section of Settings and on the Settings button at the bottom of the sidebar; while terms wait for review (and no
-   model is downloading), that button opens the "Terms" section directly. `GOMNOTE_SCREENSHOT_VIEW=terms` = `settings:terms`.
+   500ms delay) shows on the "Terms" section of Settings and on the profile button at the bottom of the sidebar; while terms wait for review,
+   the card it opens has "Suggested terms", which opens the "Terms" section. `GOMNOTE_SCREENSHOT_VIEW=terms` = `settings:terms`.
 2. The user doesn't have to type anything: terms **heard with certainty** go into the meeting on their own, without asking: library terms said ≥ 2 times (including layer 3
    variants) or present in the notes, words close to a library term heard ≥ 3 times (`SIMILAR_MIN`). They show as a "×" chip ("Not “{term}”":
    removes it from the meeting and from `heardTerms`, not suggested again in that meeting; `LiveTermSuggester.reject`, IPC `rejectLiveTerm`). Close

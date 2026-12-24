@@ -4,7 +4,7 @@ Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Dec
 
 **Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides.
 **Not built yet:** billing, the website's upgrade page, any complete Pro feature ([sync](sync.md#building-it) is under way). The server is deployed, but its Google client is not set up, so nobody can sign in. `CLOUD_URL` (`core/app.ts`) is null and
-Settings shows no account and no lock (no "Sync" pane). Set it to `https://notes.<APP.domain>` only once the server is live **and** every feature in `FEATURES`
+Settings and the profile card show no account, plan or lock (no "Sync" pane). Set it to `https://notes.<APP.domain>` only once the server is live **and** every feature in `FEATURES`
 works, because the lock offers them for sale; update "Privacy" in both READMEs in the same change.
 
 This file covers only what every Pro feature shares. The features themselves, prices and plans are not decided here.
@@ -30,7 +30,7 @@ apps do not update themselves, so a version stays up as long as apps in use call
 | domain | `domain/account/features.ts` | `featureState()`: pure, unit-tested |
 | adapters | `adapters/cloud/client.ts`, `loopback.ts`, `crypto.ts` | HTTP client; the listener that ends a browser sign-in; encryption |
 | app | `app/account.ts`, `app/profile.ts`, `app/sync.ts` ([sync.md](sync.md)) | `AccountService`: sign in/out, saved session, profile sync, entitlements cache. `ProfileService`: the profile in `config.json` |
-| electron | IPC, `renderer/app/account.ts`, `renderer/app/lock.ts` | the account card in Settings → Profile; the lock and its dialog (shown in the feature's own pane) |
+| electron | IPC, `renderer/app/account.ts`, `renderer/app/lock.ts`, `renderer/app/profile-menu.ts` | the account card in Settings → Profile; the lock and its dialog (shown in the feature's own pane); email and plan in the sidebar's [profile card](app.md#profile-button) |
 
 `GOMNOTE_CLOUD_URL` overrides `CLOUD_URL` for development (https, or http on this computer only). The usual layer rules apply
 ([architecture.md](../architecture.md#directory-layout)). Recorder, pipeline and CLI do not know about accounts.
@@ -49,6 +49,8 @@ featureState(id, entitlements | null, now): FeatureState  // null = signed out
 - Each feature has its own end date. One that has passed stays in the list: that is how the app tells `expired` from `locked`.
 - `/v1/auth/token` and `/v1/auth/refresh` answer them next to the user; there is no separate request.
 - The server sends **features, not a plan name**. Plans, trials and promotions then change on the server, without an app release.
+- The profile card names a plan from the features, as text only: "Pro plan" when one is available, else "Pro plan has ended" when one is expired, else
+  "Free plan". Its "Upgrade" / "Renew" opens the lock dialog of the first such feature. With several plans the server has to send a name to show.
 - `featureState()` is the only place that decides. No `isPro` checks elsewhere; the renderer receives the states in `AppState.features` (null = this build has no server).
 - `FEATURES` lists what a build with a server offers. A feature is not released with `CLOUD_URL` set before it works.
 - Refreshed with the profile (at app start, every hour), after sign-in, and when the window gets focus within an hour after "Upgrade" was clicked.

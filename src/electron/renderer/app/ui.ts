@@ -163,6 +163,8 @@ export const ICON = {
   side: html`<svg viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2.5"/><path d="M6 2.5v11"/></svg>`,
   gear: html`<svg viewBox="0 0 16 16"><path d="M6.32 1.72L9.68 1.72L9.95 3.4A5 5 0 0 1 11.01 4.01L12.6 3.4L14.28 6.32L12.96 7.39A5 5 0 0 1 12.96 8.61L14.28 9.68L12.6 12.6L11.01 11.99A5 5 0 0 1 9.95 12.6L9.68 14.28L6.32 14.28L6.05 12.6A5 5 0 0 1 4.99 11.99L3.4 12.6L1.72 9.68L3.04 8.61A5 5 0 0 1 3.04 7.39L1.72 6.32L3.4 3.4L4.99 4.01A5 5 0 0 1 6.05 3.4Z"/><circle cx="8" cy="8" r="2.2"/></svg>`,
   voice: html`<svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.3v-.8a3.5 3.5 0 0 1 3.5-3.5h3a3.5 3.5 0 0 1 3.5 3.5v.8"/></svg>`,
+  enter: html`<svg viewBox="0 0 16 16"><path d="M9.5 2.8h2.2a1.5 1.5 0 0 1 1.5 1.5v7.4a1.5 1.5 0 0 1-1.5 1.5H9.5M2.8 8h6.4M6.6 5.2L9.4 8l-2.8 2.8"/></svg>`,
+  exit: html`<svg viewBox="0 0 16 16"><path d="M6.5 2.8H4.3a1.5 1.5 0 0 0-1.5 1.5v7.4a1.5 1.5 0 0 0 1.5 1.5h2.2M6.8 8h6.4M10.6 5.2L13.4 8l-2.8 2.8"/></svg>`,
   lock: html`<svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.8"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg>`,
   laptop: html`<svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="7.2" rx="1.2"/><path d="M1.5 12.8h13"/></svg>`,
   unsynced: html`<svg viewBox="0 0 16 16"><path d="M4.6 12.2h6.6a2.8 2.8 0 0 0 .5-5.5 3.9 3.9 0 0 0-7.4-.6 3.1 3.1 0 0 0 .3 6.1z"/><path d="M2.5 14L13.5 2.5"/></svg>`,

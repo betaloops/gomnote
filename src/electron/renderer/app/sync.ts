@@ -6,7 +6,8 @@
 import { $, B, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
 import { featureText, lockButton } from "./lock.js";
-import { renderFoot, renderMain } from "./shell.js";
+import { renderFoot } from "./profile-menu.js";
+import { renderMain } from "./shell.js";
 import { ICON, dayLabel, hhmm, toast, tr } from "./ui.js";
 
 // ───────────────────────── Settings → Sync ─────────────────────────
@@ -109,7 +110,7 @@ const BUSY_AFTER_MS = 2000;
 /** Of a meeting that stays unsynced although sync works (the mark on it says why). */
 const LEFT_OUT: ReadonlySet<SyncMark | null> = new Set<SyncMark>(["too-large", "newer", "unreadable", "broken", "kept"]);
 
-/** The line above Settings; only while sync is on here. */
+/** The line above the profile button; only while sync is on here. */
 export function renderSideSync(): void {
   const el = $<HTMLButtonElement>("#sideSync");
   if (!el) return;
