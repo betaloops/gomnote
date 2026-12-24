@@ -1,6 +1,6 @@
 # Sync between a user's computers
 
-**Built:** all of the first version. Before release: a load test and a week on two real computers ([Building it](#building-it)). A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
+**Built:** all of the first version, in use on two real computers. Before release: a load test on Cloudflare and what the release needs ([Building it](#building-it)). A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
 private content the server cannot read.
 
 The first version syncs the computers of **one person**. Sharing comes later. What is shared will be readable by the server; everything else stays
@@ -362,9 +362,10 @@ Not the port your own app uses: a server with another database ends its session.
 3. Done: meetings: send, receive, merge, delete, restore, keep on one computer.
 4. Done: library: folders, terms, fixes, templates, contacts.
 5. Done: list of computers, turning off, deleting synced data, a new recovery code.
-6. Load test: done on a development machine, on Cloudflare not yet. Then two real computers for a week (checklist in the README of `gomnote-cloud`), then release.
+6. Done: two real computers, against the deployed server. The README of `gomnote-cloud` has a checklist for trying a new version the same way.
+7. Load test: done on a development machine, on Cloudflare not yet. Then release.
 
-For the release: Google sign-in working on the deployed server, `CLOUD_URL` set, `gomnote.app/pro` online (the lock's "Upgrade" opens it), a privacy policy page (Google asks for one), "Privacy" in both
+For the release: `CLOUD_URL` set, `gomnote.app/pro` online (the lock's "Upgrade" opens it), a privacy policy page (Google asks for one), "Privacy" in both
 READMEs.
 
 Tests: merging as pure functions, every pair of edits; computers in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders
