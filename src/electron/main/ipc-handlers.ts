@@ -243,6 +243,7 @@ export function installIpc(c: IpcContext): void {
     return c.sync;
   };
   handle("syncAsked", () => c.sync?.asked());
+  handle("syncDismiss", () => c.sync?.dismiss());
   handle("syncStart", () => sync().start());
   handle("syncConfirm", () => sync().confirm());
   handle("syncEnter", (code) => sync().enter(code));
@@ -405,7 +406,7 @@ export function installIpc(c: IpcContext): void {
       message: t("Move “{title}” to the Trash?", { title }),
       detail: ms.isSynced(m)
         ? t(
-            "The meeting is deleted on all your computers, including the recording on the computer that has it. Each moves its files to its Trash. For 30 days you can bring the notes back in Settings → Profile → Recently deleted.",
+            "The meeting is deleted on all your computers, including the recording on the computer that has it. Each moves its files to its Trash. For 30 days you can bring the notes back in Settings → Sync → Recently deleted.",
           )
         : t("This meeting's recording and notes will be moved to the macOS Trash. You can restore them from there."),
       buttons: [t("Move to Trash"), t("Cancel")],

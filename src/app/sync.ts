@@ -11,7 +11,7 @@ import { t } from "../core/i18n/index.js";
 import { cloudService } from "../domain/sync/cloud-folder.js";
 import { CODE_BYTES, formatCode, parseCode } from "../domain/sync/recovery-code.js";
 import { fromBase64, keyFromCode, open, randomKey, seal, toBase64 } from "../adapters/cloud/crypto.js";
-import type { SyncComputer, SyncEnded, SyncStep, SyncView } from "../electron/ipc/views.js";
+import type { SyncComputer, SyncEnded, SyncStep, SyncStopped, SyncView } from "../electron/ipc/views.js";
 import type { AccountService, SecretSlot } from "./account.js";
 import type { SyncKeys } from "./sync-engine.js";
 
@@ -35,6 +35,8 @@ type Here = Pick<Saved, "origin" | "userId" | "deviceId"> &
     ended?: SyncEnded;
     /** Turned off, and the server does not know yet: it is still in the list. */
     listed?: boolean;
+    /** The notice that sync stopped for this reason needs no showing (any more). */
+    seen?: SyncStopped;
   };
 
 /** A code shown to the user, used only once they have saved it. Encrypted once: sent again after a lost answer, it is the same. */
@@ -49,7 +51,7 @@ interface Draft {
 }
 
 export interface SyncDeps {
-  account: Pick<AccountService, "userId" | "features" | "call">;
+  account: Pick<AccountService, "userId" | "lapsed" | "features" | "call">;
   client: CloudClient;
   origin: string;
   slot: SecretSlot;
@@ -58,6 +60,8 @@ export interface SyncDeps {
   folders: () => string[];
   /** The account the user was asked about already. */
   asked: { read(): string | undefined; write(userId: string): void };
+  /** The session ended while sync was on: kept apart from the keys, which cannot be read while signed out. */
+  lapsed: { read(): boolean; write(v: boolean): void };
   /** Sync is about to end here; `keys` is still the account's. `wiped`: what the server had is gone. */
   leaving: (wiped: boolean) => void;
   onChange: (v: KeysView) => void;
@@ -81,11 +85,14 @@ export class SyncService {
   private queued: Promise<void> | null = null;
   private checkedAt = 0;
   private lastUser: string | null = null;
+  private lapsed: boolean;
   /** The server's last answer: who is in the list, and is there anything. null = not asked yet. */
   private server: { devices: string[]; data: boolean } | null = null;
   private cached: Here | null | undefined;
 
-  constructor(private readonly d: SyncDeps) {}
+  constructor(private readonly d: SyncDeps) {
+    this.lapsed = d.lapsed.read();
+  }
 
   /** For sending and receiving; null = not on here, or signed out. */
   get keys(): SyncKeys | null {
@@ -106,10 +113,35 @@ export class SyncService {
     return {
       state: on ? "on" : "off",
       ended: here?.ended ?? null,
+      stopped: this.stopped(here),
       data: server?.data ?? on,
       computers: server?.devices.length ?? null,
       ask,
     };
+  }
+
+  /** Only what the user did not do on this computer, and can do something about here. */
+  private stopped(h: Here | null): SyncStopped | null {
+    if (!this.d.account.userId) return this.lapsed ? "signed-out" : null;
+    const feature = this.d.account.features.sync;
+    const why =
+      h && !h.ended && feature === "expired" ? "expired" : h?.ended && h.ended !== "off" && feature === "available" ? h.ended : null;
+    return why === h?.seen ? null : why;
+  }
+
+  /** The notice that sync has stopped was closed: not shown again for the same reason. */
+  dismiss(): void {
+    const h = this.here();
+    const why = this.stopped(h);
+    if (why === "signed-out") this.setLapsed(false);
+    else if (h && why) this.write({ ...h, seen: why });
+    this.changed();
+  }
+
+  private setLapsed(v: boolean): void {
+    if (this.lapsed === v) return;
+    this.lapsed = v;
+    this.d.lapsed.write(v);
   }
 
   /** The question after signing in was shown: once per account, whatever the answer. */
@@ -282,9 +314,9 @@ export class SyncService {
       const { epoch } = o;
       await this.d.account.call((token) => this.d.client.wipeSync(token, epoch));
       this.d.log("sync: the synced data was deleted from the server");
-      this.end("deleted");
+      this.end("deleted", true);
       o = await this.overview();
-    } else this.end("deleted");
+    } else this.end("deleted", true);
     return o;
   }
 
@@ -294,11 +326,17 @@ export class SyncService {
   accountChanged(): void {
     const user = this.d.account.userId;
     if (user !== this.lastUser) {
+      // Signed out by the server. `cached`: the keys as they were read while signed in.
+      const was = this.cached?.userId === this.lastUser && !this.cached?.ended;
+      if (user || (this.lastUser && was && this.d.account.lapsed)) this.setLapsed(!user);
       this.lastUser = user;
       this.draft = null;
       this.checkedAt = 0;
       this.server = null;
     }
+    // Renewed: should it end again, that is said again.
+    const h = this.here();
+    if (h?.seen === "expired" && this.d.account.features.sync === "available") this.write({ ...h, seen: undefined });
     this.changed();
     if (user && Date.now() - this.checkedAt >= CHECK_EVERY_MS) void this.check();
   }
@@ -481,7 +519,7 @@ export class SyncService {
   }
 
   /** Registers this computer, then keeps the keys: nothing is saved that the server does not know of. */
-  private async save({ ended: _, listed: __, ...s }: Saved & Partial<Here>): Promise<void> {
+  private async save({ ended: _, listed: __, seen: ___, ...s }: Saved & Partial<Here>): Promise<void> {
     await this.register(s);
     if (this.d.account.userId === s.userId) this.write(s);
   }
@@ -492,14 +530,16 @@ export class SyncService {
     if (this.server && !this.server.devices.includes(s.deviceId)) this.server.devices.push(s.deviceId);
   }
 
-  /** Sync ends here. Files stay; so does what is known about the server, for turning it on again. */
-  private end(why: SyncEnded): void {
+  /** Sync ends here. Files stay; so does what is known about the server, for turning it on again. `asked`: by the user, here. */
+  private end(why: SyncEnded, asked = false): void {
     const h = this.here();
     if (!h) return;
     if (this.saved()) this.d.leaving(why === "deleted" || why === "restarted");
     const { origin, userId, deviceId } = h;
     this.draft = null;
-    this.write(why === "off" ? { ...h, ended: why, listed: true } : { origin, userId, deviceId, ended: why });
+    this.write(
+      why === "off" ? { ...h, ended: why, listed: true } : { origin, userId, deviceId, ended: why, seen: asked ? why : undefined },
+    );
   }
 
   /** What is kept of this account. Another account's is left alone until this one sets up sync here. */

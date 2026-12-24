@@ -44,6 +44,7 @@ Design notes: how this part works, why, and the measurements we have.
 
 Bottom of the sidebar (`renderer/app/profile-menu.ts`): avatar with initials, name, and one line below it. That line is, in this order: notes being
 created, model download, no summary model, the account's email, the summary model. A badge counts the terms waiting for review.
+The state of sync is not in it: it has a line of its own right above ([sync.md](sync.md#what-the-user-sees)).
 
 A click opens a card above the button: name and email, the plan ([pro.md](pro.md#entitlements)), Edit profile, Settings (Preferences), AI models with the
 model in use, Suggested terms when some wait, Sign in / Sign out.

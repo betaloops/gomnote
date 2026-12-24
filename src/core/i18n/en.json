@@ -63,12 +63,12 @@
     "one": "1 meeting here belongs to another account",
     "other": "{n} meetings here belong to another account"
   },
+  "Synced, except {n} meetings": {
+    "one": "Synced, except 1 meeting",
+    "other": "Synced, except {n} meetings"
+  },
   "{n} meetings can be brought back": {
     "one": "1 meeting can be brought back",
     "other": "{n} meetings can be brought back"
-  },
-  "{n} computers sync with this account": {
-    "one": "1 computer syncs with this account",
-    "other": "{n} computers sync with this account"
   }
 }
