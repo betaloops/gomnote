@@ -19,6 +19,7 @@ import {
   tr,
 } from "./ui.js";
 import { renderMain } from "./shell.js";
+import { syncStoppedBar } from "./sync.js";
 import { go, loadMeetings } from "./actions.js";
 
 // ───────────────────────── home ─────────────────────────
@@ -77,7 +78,7 @@ export function viewHome(): Html {
   if (q) list = list.filter((m) => fold(m.title).includes(q) || fold(folderOf(m)?.name ?? "").includes(q));
   const f = selFolder();
   const title = f ? folderHead(f) : html`<h1 class="h1">${S.folderSel === "" ? tr("Unfiled") : tr("Meetings")}</h1>`;
-  const head = html`${title}${f || S.folderSel !== null ? "" : html`${updateBar()}${homeStats()}`}`;
+  const head = html`${title}${f || S.folderSel !== null ? "" : html`${syncStoppedBar()}${updateBar()}${homeStats()}`}`;
   if (f && !S.meetings.some((m) => m.folder === f.id)) {
     return html`<div class="page home">${head}<div class="list-empty"><h2>${tr("Empty folder")}</h2>
       <p>${tr("New recordings started here go into this folder. To move an existing meeting, open it and click the folder name under its title.")}</p>

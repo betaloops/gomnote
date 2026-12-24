@@ -22,7 +22,7 @@ import { go, installActions, loadDetail, loadMeetings } from "./app/actions.js";
 import { installKeyDialog } from "./app/key-dialog.js";
 import { installLockDialog, lockChanged } from "./app/lock.js";
 import { installPdfDialog } from "./app/pdf-dialog.js";
-import { installSync, offerSync } from "./app/sync.js";
+import { installSync, offerSync, syncChanged } from "./app/sync.js";
 import { installOnboarding, openOnboard, renderOnboard } from "./app/onboarding.js";
 
 // Listeners and setup of each module, in the order the single script had them.
@@ -42,6 +42,7 @@ B.on("state", (s) => {
   S.st = s;
   lockChanged();
   offerSync();
+  syncChanged(prev);
   const statusChanged =
     prev?.recording?.id !== s.recording?.id || prev?.processing?.id !== s.processing?.id || prev?.queue.join() !== s.queue.join();
   if (prev?.recording?.id !== s.recording?.id) {
@@ -136,7 +137,14 @@ B.on("nav", (n) => {
     S.setPane = "terms";
     void go({ view: "settings" });
   } else if (n.view === "settings") {
-    if (n.pane === "prefs" || n.pane === "models" || n.pane === "terms" || n.pane === "templates" || n.pane === "profile")
+    if (
+      n.pane === "prefs" ||
+      n.pane === "models" ||
+      n.pane === "terms" ||
+      n.pane === "templates" ||
+      n.pane === "profile" ||
+      n.pane === "sync"
+    )
       S.setPane = n.pane;
     void go({ view: "settings" });
   } else if (n.view === "contacts") {

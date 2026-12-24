@@ -5,6 +5,9 @@
 # Signatures: signatures/cla.json on the `cla-signatures` branch, which the script creates when the first one comes in.
 # No third-party action. The job has a write token on PRs from forks, so it only ever runs the default branch's copy of
 # the script and never checks out or runs code from the PR.
+#
+# GitHub blocks pull_request_target on public repos by default (the run ends in "startup failure"). A policy in Settings →
+# Actions → Policies allows it, with issue_comment, for this file only: renaming the file or adding an event means changing the policy too.
 name: CLA
 
 on:

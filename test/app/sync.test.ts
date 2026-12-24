@@ -68,9 +68,13 @@ beforeEach(() => {
   server = new Server();
 });
 
-function computer(name: string, o: { slot?: MemorySlot; user?: string; feature?: FeatureState; folders?: string[] } = {}) {
+function computer(
+  name: string,
+  o: { slot?: MemorySlot; lapsed?: { v: boolean }; user?: string; feature?: FeatureState; folders?: string[] } = {},
+) {
   const account = {
     userId: (o.user ?? "u1") as string | null,
+    lapsed: false,
     features: { sync: o.feature ?? ("available" as FeatureState) },
     call: <T>(run: (t: string) => Promise<T>) => run(name),
   };
@@ -80,6 +84,7 @@ function computer(name: string, o: { slot?: MemorySlot; user?: string; feature?:
   /** Each time sync ended here: had the server lost everything? */
   const left: boolean[] = [];
   let asked: string | undefined;
+  const lapsed = o.lapsed ?? { v: false };
   const s = new SyncService({
     account,
     client: server.client,
@@ -92,6 +97,7 @@ function computer(name: string, o: { slot?: MemorySlot; user?: string; feature?:
     },
     folders: () => o.folders ?? ["/data"],
     asked: { read: () => asked, write: (v) => (asked = v) },
+    lapsed: { read: () => lapsed.v, write: (v) => (lapsed.v = v) },
     onChange: (v) => views.push(v),
     log: (m) => logs.push(m),
   });
@@ -104,7 +110,7 @@ function computer(name: string, o: { slot?: MemorySlot; user?: string; feature?:
       epoch: string;
       ended?: string;
     } | null;
-  return { s, account, slot, saved, logs, views, left };
+  return { s, account, slot, lapsed, saved, logs, views, left };
 }
 const codeOf = (r: SyncStep) => {
   if (r.step !== "new-code") throw new Error(`expected a new code, got ${JSON.stringify(r)}`);
@@ -133,7 +139,7 @@ describe("turning on", () => {
     expect(server.calls).toEqual(["overview"]);
     expect(a.saved()).toBeNull();
     expect(await a.s.confirm()).toEqual({ step: "done" });
-    expect(a.s.view).toEqual({ state: "on", ended: null, data: true, computers: 1, ask: false });
+    expect(a.s.view).toEqual({ state: "on", ended: null, stopped: null, data: true, computers: 1, ask: false });
 
     const b = computer("two");
     expect(await b.s.start()).toEqual({ step: "enter-code" });
@@ -302,7 +308,7 @@ describe("later on", () => {
     a.account.userId = null;
     server.calls = [];
     a.s.accountChanged();
-    expect(a.s.view).toEqual({ state: "off", ended: null, data: false, computers: null, ask: false });
+    expect(a.s.view).toEqual({ state: "off", ended: null, stopped: null, data: false, computers: null, ask: false });
     await a.s.check();
     expect(server.calls).toEqual([]);
     a.account.userId = "u2";
@@ -556,6 +562,80 @@ describe("deleting the synced data", () => {
     a.s.accountChanged();
     await a.s.check();
     expect(server.calls).toEqual([]);
+  });
+});
+
+describe("the notice that sync has stopped", () => {
+  it("for what happened on another computer; closed, it stays closed, also after a restart", async () => {
+    const a = await first();
+    const b = await next(a.code);
+    expect(b.s.view.stopped).toBeNull();
+    await a.s.remove(b.saved()!.deviceId);
+    await b.s.check();
+    expect(b.s.view.stopped).toBe("removed");
+    b.s.dismiss();
+    expect(b.s.view).toMatchObject({ ended: "removed", stopped: null });
+    expect(computer("two", { slot: b.slot }).s.view.stopped).toBeNull();
+    // On again, then something else happens: that is said.
+    expect(await b.s.enter(a.code)).toEqual({ step: "done" });
+    expect(await a.s.deleteAll()).toBeNull();
+    await b.s.check();
+    expect(b.s.view.stopped).toBe("deleted");
+  });
+
+  it("not for what the user did here", async () => {
+    const a = await first();
+    await a.s.turnOff();
+    expect(a.s.view).toMatchObject({ ended: "off", stopped: null });
+    await a.s.start();
+    expect(await a.s.deleteAll()).toBeNull();
+    expect(a.s.view).toMatchObject({ ended: "deleted", stopped: null });
+  });
+
+  it("access ended: closed, it comes back only when access was renewed and ends again", async () => {
+    const a = await first();
+    a.account.features.sync = "expired";
+    a.s.accountChanged();
+    expect(a.s.view).toMatchObject({ state: "on", stopped: "expired" });
+    a.s.dismiss();
+    a.s.accountChanged();
+    expect(a.s.view).toMatchObject({ state: "on", stopped: null });
+    a.account.features.sync = "available";
+    a.s.accountChanged();
+    a.account.features.sync = "expired";
+    a.s.accountChanged();
+    expect(a.s.view.stopped).toBe("expired");
+  });
+
+  it("the session ended: said until signing in or closing it, also after a restart; not after signing out", async () => {
+    const a = await first();
+    a.s.accountChanged();
+    const signOut = (lapsed: boolean) => {
+      Object.assign(a.account, { userId: null, lapsed });
+      a.s.accountChanged();
+    };
+    const signIn = () => {
+      Object.assign(a.account, { userId: "u1", lapsed: false });
+      a.s.accountChanged();
+    };
+    signOut(false);
+    expect(a.s.view.stopped).toBeNull();
+    signIn();
+    signOut(true);
+    expect(a.s.view).toMatchObject({ state: "off", stopped: "signed-out" });
+    const later = computer("one", { slot: a.slot, lapsed: a.lapsed });
+    later.account.userId = null;
+    expect(later.s.view.stopped).toBe("signed-out");
+    signIn();
+    expect(a.s.view).toMatchObject({ state: "on", stopped: null });
+    signOut(true);
+    a.s.dismiss();
+    expect([a.s.view.stopped, a.lapsed.v]).toEqual([null, false]);
+    // Sync was off anyway: nothing has stopped.
+    signIn();
+    await a.s.turnOff();
+    signOut(true);
+    expect(a.s.view.stopped).toBeNull();
   });
 });
 

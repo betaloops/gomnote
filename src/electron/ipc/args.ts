@@ -117,6 +117,7 @@ export const IPC_ARGS = {
   signOut: none,
   openUpgrade: z.tuple([z.enum(FEATURES)]),
   syncAsked: none,
+  syncDismiss: none,
   syncStart: none,
   syncConfirm: none,
   syncEnter: z.tuple([z.string().max(200)]),

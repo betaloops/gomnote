@@ -6,6 +6,7 @@ import { $, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
 import { closeMenu, showMenu } from "./actions.js";
 import { featureText } from "./lock.js";
+import { renderSideSync } from "./sync.js";
 import { ICON, downloadTitle, etaText, initials, tr } from "./ui.js";
 
 const button = () => $<HTMLButtonElement>("#profileBtn")!;
@@ -97,8 +98,9 @@ export function toggleProfileMenu(): void {
   showMenu(button(), [card()], { above: true });
 }
 
-/** The button, and the card when it is open: app state changed. */
+/** The button, the line of sync above it, and the card when it is open: app state changed. */
 export function renderFoot(): void {
+  renderSideSync();
   const st = S.st;
   const pending = st?.termsPending ?? 0;
   const badge = $("#footBadge")!;

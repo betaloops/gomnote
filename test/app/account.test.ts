@@ -201,6 +201,9 @@ describe("saved session", () => {
     await ended.a.restore();
     expect(ended.a.view).toMatchObject({ state: "signed-out", error: expect.stringMatching(/session has ended/) });
     expect(ended.slot.get()).toBeNull();
+    expect([ended.a.lapsed, down.a.lapsed]).toEqual([true, false]);
+    await ended.a.signOut();
+    expect(ended.a.lapsed).toBe(false);
   });
 
   it("a session of another server is not used", async () => {
