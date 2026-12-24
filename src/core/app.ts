@@ -18,14 +18,15 @@ export const APP = {
   domain: "gomnote.app",
 } as const;
 
-/** The newest release, as the website publishes it (domain/update/). */
-export const UPDATE_URL = `https://${APP.domain}/latest.json`;
-
 /**
- * The project's own server, for the optional account (docs/design/pro.md). Signed out, the app never contacts it.
+ * The project's own server, for the optional account (docs/design/pro.md). Signed out, the app only asks it for
+ * the newest version (UPDATE_URL).
  * <PREFIX>_CLOUD_URL overrides it (development); set but empty = a build without a server: no account in Settings.
  */
 export const CLOUD_URL = `https://notes.${APP.domain}`;
+
+/** The newest release (domain/update/). Asked with or without an account, and also when <PREFIX>_CLOUD_URL is set. */
+export const UPDATE_URL = `${CLOUD_URL}/v1/latest.json`;
 
 /** Where "Upgrade" goes: the website sells, the app handles no payment. `?feature=<id>` says what was locked. */
 export const UPGRADE_URL = `https://${APP.domain}/pro`;

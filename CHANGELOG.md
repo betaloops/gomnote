@@ -7,7 +7,7 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 
 ### Features
 - Optional account: sign in with Google in Settings → Profile. Your name and "About you and your work" are then the same on all your computers.
-  Everything on the device still works without an account, and signed out the app never contacts our server. `GOMNOTE_CLOUD_URL=` (empty) runs the app without it.
+  Everything on the device still works without an account, and signed out the app only asks our server for the newest version. `GOMNOTE_CLOUD_URL=` (empty) runs the app without it.
 - Sync between your computers (Pro, free during the beta: [gomnote.app/pro](https://gomnote.app/pro)): transcripts, summaries, "My notes", folders, terms,
   templates and contacts. Off until you turn it on in Settings → Sync.
   - Encrypted on the device before it is sent; the server has no key. A recovery code opens the data on another computer. Recordings are never sent.
@@ -22,6 +22,7 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 
 ### Changed
 - The Anthropic API uses Claude Opus 5.6 by default; Haiku 5.5 is no longer offered.
+- The check for a new version asks `https://notes.gomnote.app/v1/latest.json`. The old address leads there, so 0.1.0 still gets the notice.
 - Action items name the owner first, in brackets. Each person has one avatar colour.
 
 ## [0.1.0] — 2026-12-20

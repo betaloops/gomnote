@@ -66,7 +66,7 @@ rebuilding for Electron's ABI; for 16kHz mono WASM is more than enough). Electro
   [docs/design/speakers.md](docs/design/speakers.md)).
 - Account/login/sync, Notion/Slack integration. The only exception: Pro features the project owner has decided on, built on the framework in
   [docs/design/pro.md](docs/design/pro.md).
-- Auto-update. Only **notify of a new version** (read `https://gomnote.app/latest.json`, banner + tray line); the user downloads and installs it.
+- Auto-update. Only **notify of a new version** (read `https://notes.gomnote.app/v1/latest.json`, banner + tray line); the user downloads and installs it.
   See "Update notice" in [docs/design/app.md](docs/design/app.md).
 - GPU fallback, RTF measurement, automatic model downgrade.
 - Fancy UI. App = tray icon + window (sidebar with the meeting list + details on the right). No account, no sync, no

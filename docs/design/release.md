@@ -74,4 +74,4 @@ The app is notarized and stapled first, then the dmg: the app opens offline afte
 2. `npm run release`.
 3. Install it on a second Mac and record a short call.
 4. Upload the dmg.
-5. Only then update `latest.json` (format: "Update notice" in [app.md](app.md)): it is what tells users.
+5. Only then change `src/release.ts` in `gomnote-cloud` and deploy it (format: "Update notice" in [app.md](app.md)): it is what tells users.

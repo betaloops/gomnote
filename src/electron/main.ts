@@ -152,7 +152,7 @@ const store = new Store({
 });
 const state = store.state;
 
-/** Newer version on the website (app/update.ts): tells, never installs. <PREFIX>_UPDATE_URL: another latest.json (test). */
+/** Newer version (app/update.ts): tells, never installs. <PREFIX>_UPDATE_URL: another latest.json (test). */
 const update = new UpdateService({
   current: app.getVersion(),
   fetch: () => fetchLatest(env("UPDATE_URL") ?? UPDATE_URL, { version: app.getVersion() }),

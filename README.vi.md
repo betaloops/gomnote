@@ -128,7 +128,7 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - engine nhận dạng đám mây (Soniox trong Cài đặt, hoặc `asr.engine: "openai-compatible"`): audio **được gửi** tới dịch vụ đó.
     Với Soniox, app xoá file và kết quả trên Soniox ngay sau khi lấy về.
   - tài khoản (không bắt buộc, đăng nhập bằng Google): server của chúng tôi lưu email, mã tài khoản Google, tên và phần "Về bạn và công việc".
-    Không đăng nhập thì app không bao giờ kết nối tới server này.
+    Không đăng nhập thì app chỉ hỏi server này xem có bản mới không.
   - đồng bộ giữa các máy của bạn (Pro, chỉ chạy khi bạn bật): transcript, tóm tắt, "Ghi chú của tôi", thư mục, thuật ngữ, mẫu tóm tắt và danh bạ,
     kể cả đặc trưng giọng nói. Tất cả được **mã hoá trên máy bạn trước khi gửi**, chúng tôi không có khoá để đọc. File ghi âm không bao giờ được gửi.
     Server vẫn thấy tài khoản, số cuộc họp, dung lượng và thời điểm thay đổi. Nếu mất mã khôi phục và không còn máy nào đã bật đồng bộ,
@@ -136,7 +136,8 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - Chúng tôi giữ gì, trong bao lâu và cách xoá: [gomnote.app/privacy](https://gomnote.app/privacy).
 - Kết nối mạng khác, không mang theo gì về cuộc họp:
   - lần thiết lập đầu tải model (từ Hugging Face): chỉ tải về;
-  - mỗi ngày một lần app kiểm `https://gomnote.app/latest.json` để báo có bản mới (chỉ gửi tên app + số phiên bản).
+  - mỗi ngày một lần app hỏi server của chúng tôi (`https://notes.gomnote.app/v1/latest.json`) xem có bản mới không (chỉ gửi tên app + số phiên bản,
+    không gửi tài khoản).
     Tắt bằng `"update": { "check": false }` trong `config.json`.
 - Dataset (bản chép audio + transcript từng bước, để đo chất lượng) **tắt mặc định**. Bật bằng
   `"dataset": { "enabled": true }` trong `config.json`; khi bật, nó chỉ nằm trên máy bạn
