@@ -166,6 +166,7 @@ export const ICON = {
   lock: html`<svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.8"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg>`,
   laptop: html`<svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="7.2" rx="1.2"/><path d="M1.5 12.8h13"/></svg>`,
   unsynced: html`<svg viewBox="0 0 16 16"><path d="M4.6 12.2h6.6a2.8 2.8 0 0 0 .5-5.5 3.9 3.9 0 0 0-7.4-.6 3.1 3.1 0 0 0 .3 6.1z"/><path d="M2.5 14L13.5 2.5"/></svg>`,
+  sync: html`<svg viewBox="0 0 16 16"><path d="M13.4 6.6A5.6 5.6 0 0 0 3.3 5M2.6 9.4A5.6 5.6 0 0 0 12.7 11"/><path d="M3.2 2.2V5H6M12.8 13.8V11H10"/></svg>`,
   chip: html`<svg viewBox="0 0 16 16"><rect x="4" y="4" width="8" height="8" rx="1.5"/><path d="M6.5 1.8V4M9.5 1.8V4M6.5 12v2.2M9.5 12v2.2M1.8 6.5H4M1.8 9.5H4M12 6.5h2.2M12 9.5h2.2"/></svg>`,
   user: html`<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><circle cx="8" cy="6.6" r="2"/><path d="M4.3 12.6a4.2 4.2 0 0 1 7.4 0"/></svg>`,
   info: html`<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 7.4v3.6"/><circle cx="8" cy="5.2" r=".5"/></svg>`,

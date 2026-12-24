@@ -38,10 +38,10 @@ import { closeLockDialog, openLockDialog } from "./lock.js";
 import {
   closeSync,
   deleteSynced,
+  loadComputers,
   openSync,
   removeComputer,
   restoreDeleted,
-  showComputers,
   showDeleted,
   showSyncCode,
   syncNote,
@@ -64,6 +64,7 @@ export async function loadMeetings(): Promise<void> {
 export async function loadDetail(): Promise<void> {
   if (S.route.view === "settings") await loadSettings();
   if (S.route.view === "settings" && S.setPane === "terms") await loadTerms();
+  if (S.route.view === "settings" && S.setPane === "sync") void loadComputers();
   if (S.route.view === "contacts") await loadContacts();
   if (S.route.view !== "meeting") {
     S.detail = null;
@@ -372,8 +373,6 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return showSyncCode();
     case "syncChangeCode":
       return syncStep(() => B.syncChangeCode());
-    case "showComputers":
-      return showComputers();
     case "removeComputer":
       return removeComputer(el.dataset.id!);
     case "syncTurnOff":
@@ -731,6 +730,7 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       S.setPane = el.dataset.p as SetPane;
       S.modelsStatus = null;
       if (S.setPane === "terms") await loadTerms();
+      if (S.setPane === "sync") void loadComputers(true);
       return renderMain();
     case "downloadModel":
       S.modelsStatus = null;

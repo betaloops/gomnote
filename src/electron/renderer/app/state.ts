@@ -11,7 +11,7 @@ export type Tab = "summary" | "notes" | "speakers";
 
 export type Theme = "system" | "light" | "dark";
 
-export type SetPane = "prefs" | "models" | "terms" | "templates" | "profile";
+export type SetPane = "prefs" | "models" | "terms" | "templates" | "profile" | "sync";
 
 export type Status = { kind: "ok" | "bad" | "busy"; text: string };
 
@@ -87,7 +87,7 @@ export interface State {
   lockDlg: FeatureId | null;
   /** The dialog that turns sync on or shows its code (sync.ts), null = closed. */
   syncDlg: {
-    step: "intro" | "new-code" | "enter-code" | "start-over" | "show" | "deleted" | "computers";
+    step: "intro" | "new-code" | "enter-code" | "start-over" | "show" | "deleted";
     busy: boolean;
     error: string | null;
     /** Said beside Copy and Save. */
@@ -101,9 +101,10 @@ export interface State {
     typed: string;
     /** Step "deleted": what can be restored. */
     deleted: DeletedMeeting[];
-    /** Step "computers"; null = asking the server. */
-    computers: SyncComputer[] | null;
   } | null;
+  /** Settings → Sync: the computers as the server last said (null = not known yet), why it did not answer, a question about
+   * one of them under way, and the last time the server was asked (`n`: only the newest answer counts). */
+  syncPc: { list: SyncComputer[] | null; error: string | null; busy: boolean; n: number; at: number };
   setPane: SetPane;
   /** Cài đặt → Model AI: pushed by main while downloads run. */
   models: ModelsView | null;
@@ -220,6 +221,7 @@ export const S: State = {
   keyDlg: null,
   lockDlg: null,
   syncDlg: null,
+  syncPc: { list: null, error: null, busy: false, n: 0, at: 0 },
   setPane: "prefs",
   models: null,
   modelsStatus: null,

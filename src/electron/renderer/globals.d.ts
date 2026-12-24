@@ -34,6 +34,7 @@ type MeetingDetectState = import("../ipc/views.js").MeetingDetectState;
 type FeatureId = import("../ipc/views.js").FeatureId;
 type SyncStatus = import("../ipc/views.js").SyncStatus;
 type DeletedMeeting = import("../ipc/views.js").DeletedMeeting;
+type SyncEnded = import("../ipc/views.js").SyncEnded;
 type SyncStep = import("../ipc/views.js").SyncStep;
 type SyncComputer = import("../ipc/views.js").SyncComputer;
 type Folder = import("../ipc/views.js").Folder;

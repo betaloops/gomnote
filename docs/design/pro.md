@@ -4,7 +4,7 @@ Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Dec
 
 **Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides.
 **Not built yet:** billing, the website's upgrade page, any complete Pro feature ([sync](sync.md#building-it) is under way). The server is deployed, but its Google client is not set up, so nobody can sign in. `CLOUD_URL` (`core/app.ts`) is null and
-Settings → Profile shows no account and no lock. Set it to `https://notes.<APP.domain>` only once the server is live **and** every feature in `FEATURES`
+Settings shows no account and no lock (no "Sync" pane). Set it to `https://notes.<APP.domain>` only once the server is live **and** every feature in `FEATURES`
 works, because the lock offers them for sale; update "Privacy" in both READMEs in the same change.
 
 This file covers only what every Pro feature shares. The features themselves, prices and plans are not decided here.
@@ -30,7 +30,7 @@ apps do not update themselves, so a version stays up as long as apps in use call
 | domain | `domain/account/features.ts` | `featureState()`: pure, unit-tested |
 | adapters | `adapters/cloud/client.ts`, `loopback.ts`, `crypto.ts` | HTTP client; the listener that ends a browser sign-in; encryption |
 | app | `app/account.ts`, `app/profile.ts`, `app/sync.ts` ([sync.md](sync.md)) | `AccountService`: sign in/out, saved session, profile sync, entitlements cache. `ProfileService`: the profile in `config.json` |
-| electron | IPC, `renderer/app/account.ts`, `renderer/app/lock.ts` | the account card in Settings → Profile; the lock and its dialog |
+| electron | IPC, `renderer/app/account.ts`, `renderer/app/lock.ts` | the account card in Settings → Profile; the lock and its dialog (shown in the feature's own pane) |
 
 `GOMNOTE_CLOUD_URL` overrides `CLOUD_URL` for development (https, or http on this computer only). The usual layer rules apply
 ([architecture.md](../architecture.md#directory-layout)). Recorder, pipeline and CLI do not know about accounts.
