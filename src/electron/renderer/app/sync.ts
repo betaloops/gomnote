@@ -6,7 +6,7 @@
 import { $, B, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
 import { featureText, lockButton } from "./lock.js";
-import { renderMain } from "./shell.js";
+import { renderFoot, renderMain } from "./shell.js";
 import { ICON, dayLabel, hhmm, toast, tr } from "./ui.js";
 
 // ───────────────────────── Settings → Sync ─────────────────────────
@@ -54,21 +54,85 @@ export function viewSync(): Html {
 }
 
 function offRow(ended: SyncEnded | null, name: string, what: string): Html {
-  if (ended === "restarted" || ended === "removed")
-    return row(
-      name,
-      ended === "removed"
-        ? tr("This computer was removed from the list of your computers. Enter the recovery code to sync here again.")
-        : tr("Sync was started over on another computer. Enter its new recovery code to go on here."),
-      html`<button class="btn" data-action="syncStart">${tr("Enter code")}</button>`,
-    );
-  const text =
-    ended === "off"
-      ? tr("Sync is off on this computer. Everything on it is still here.")
-      : ended === "deleted"
-        ? tr("The synced data was deleted, so sync is off. Everything on this computer is still here.")
-        : what;
+  if (ended && ended !== "off") {
+    const { text, button } = stoppedText(ended);
+    return row(name, text, button);
+  }
+  const text = ended ? tr("Sync is off on this computer. Everything on it is still here.") : what;
   return row(name, text, html`<button class="btn" data-action="openSync">${tr("Turn on")}</button>`);
+}
+
+/** Why sync stopped here by itself, and the way to go on. */
+function stoppedText(why: SyncStopped): { text: string; button: Html } {
+  const enter = html`<button class="btn" data-action="syncStart">${tr("Enter code")}</button>`;
+  switch (why) {
+    case "removed":
+      return {
+        text: tr("This computer was removed from the list of your computers. Enter the recovery code to sync here again."),
+        button: enter,
+      };
+    case "restarted":
+      return { text: tr("Sync was started over on another computer. Enter its new recovery code to go on here."), button: enter };
+    case "deleted":
+      return {
+        text: tr("The synced data was deleted, so sync is off. Everything on this computer is still here."),
+        button: html`<button class="btn" data-action="openSync">${tr("Turn on")}</button>`,
+      };
+    case "expired":
+      return {
+        text: tr("Sync has stopped: your access to it has ended. Everything on this computer is still here."),
+        button: lockButton("sync", tr("Renew")),
+      };
+    case "signed-out":
+      return {
+        text: tr("Sync has stopped: your session has ended. Sign in again to go on."),
+        button:
+          S.st?.account?.state === "signing-in"
+            ? html`<button class="btn" data-action="cancelSignIn">${tr("Cancel")}</button>`
+            : html`<button class="btn" data-action="signIn">${tr("Continue with Google")}</button>`,
+      };
+  }
+}
+
+// ───────────────────────── Home and sidebar ─────────────────────────
+
+/** On Home: sync stopped by itself. Until it goes on again or the notice is closed. */
+export function syncStoppedBar(): Html {
+  const why = S.st?.sync?.stopped;
+  if (!why) return EMPTY;
+  const { text, button } = stoppedText(why);
+  return html`<div class="tpl-note tpl-suggest sync-stopped" role="status">${ICON.unsynced}<span class="grow">${text}</span>${button}<button class="btn icon" data-action="syncDismiss" title="${tr("Close")}" aria-label="${tr("Close")}">${ICON.close}</button></div>`;
+}
+
+/** Most passes are over sooner: the line in the sidebar must not flicker with each. */
+const BUSY_AFTER_MS = 2000;
+/** Of a meeting that stays unsynced although sync works (the mark on it says why). */
+const LEFT_OUT: ReadonlySet<SyncMark | null> = new Set<SyncMark>(["too-large", "newer", "unreadable", "broken", "kept"]);
+
+/** The line above Settings; only while sync is on here. */
+export function renderSideSync(): void {
+  const el = $<HTMLButtonElement>("#sideSync");
+  if (!el) return;
+  const sync = S.st?.sync;
+  const feature = S.st?.features?.sync;
+  el.hidden = sync?.state !== "on" || !feature || feature === "locked";
+  if (el.hidden) return;
+  const s = sync?.status ?? null;
+  const busy = !!s?.progress && Date.now() - S.syncBusyAt >= BUSY_AFTER_MS;
+  const now = healthHere(s && !busy ? { ...s, progress: null } : s);
+  const out = S.meetings.filter((m) => LEFT_OUT.has(m.sync)).length;
+  const text =
+    now.dot === "bad"
+      ? tr("Not everything is synced")
+      : now.dot === "idle"
+        ? tr("Sync is on")
+        : now.dot === "ok" && out
+          ? tr("Synced, except {n} meetings", { n: out })
+          : now.text;
+  const icon = now.dot === "bad" ? ICON.unsynced : now.dot === "busy" ? ICON.sync : ICON.cloud;
+  el.classList.toggle("warn", now.dot === "bad");
+  el.title = now.dot === "bad" || now.dot === "ok" ? now.text : tr("Open Settings → Sync");
+  setHtml(el, html`${icon}<span>${text}</span>`);
 }
 
 function onRows(status: SyncStatus | null): Html[] {
@@ -187,6 +251,11 @@ export async function loadComputers(force = false): Promise<void> {
 /** New state from main. The list belongs to the account that was on: gone with it. */
 export function syncChanged(prev: AppState | null): void {
   const [was, now] = [prev?.sync, S.st?.sync];
+  if (!now?.status?.progress) S.syncBusyAt = 0;
+  else if (!was?.status?.progress) {
+    S.syncBusyAt = Date.now();
+    setTimeout(renderFoot, BUSY_AFTER_MS); // also when no news comes meanwhile
+  }
   if (now?.state !== "on") {
     Object.assign(S.syncPc, { list: null, error: null, n: S.syncPc.n + 1, at: 0 });
     return;

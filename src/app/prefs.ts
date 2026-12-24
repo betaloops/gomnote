@@ -24,6 +24,8 @@ export interface Prefs {
   updateSkipped?: string;
   /** The account that was asked whether to turn sync on (app/sync.ts): asked once. */
   syncAsked?: string;
+  /** The session ended while sync was on, and the user has neither signed in nor closed the notice since (app/sync.ts). */
+  syncLapsed?: boolean;
 }
 
 export const BOUNDS_V = 2;

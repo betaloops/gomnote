@@ -7,7 +7,7 @@ import { keepNotes, notesIncoming, patchSteps, stageNote, tellNotesFocus, topMee
 import { patchPlayer } from "./player.js";
 import { drawWave, patchLive } from "./live.js";
 import { modelsKey } from "./ai-models.js";
-import { syncPaneKey } from "./sync.js";
+import { renderSideSync, syncPaneKey } from "./sync.js";
 import { viewSettings } from "./settings.js";
 import { termsKey } from "./terms.js";
 import { tplKey } from "./tpl-edit.js";
@@ -75,6 +75,7 @@ export function renderSidebar(): void {
 }
 
 export function renderFoot(): void {
+  renderSideSync();
   // Suggested terms waiting for review (Cài đặt → Thuật ngữ): a count on the settings button.
   const pending = S.st?.termsPending ?? 0;
   const badge = $("#footBadge")!;
@@ -133,7 +134,7 @@ function viewKey(): string {
   if (S.route.view === "settings")
     return `settings:${S.setPane}:${JSON.stringify(S.st?.account ?? null)}:${JSON.stringify(S.st?.features ?? null)}:${JSON.stringify(S.st?.sync ?? null)}:${S.theme}:${JSON.stringify(S.profileStatus)}:${S.st?.profileName ?? ""}:${JSON.stringify(S.aboutStatus)}:${S.st?.profileAbout ?? ""}:${JSON.stringify(S.settings)}:${JSON.stringify(S.keyStatus)}:${S.customModel}:${JSON.stringify(S.modelStatus)}:${JSON.stringify(S.st?.meetingDetect ?? null)}:${S.webAsking}:${modelsKey()}:${S.setPane === "terms" ? termsKey() : ""}:${S.setPane === "templates" ? tplKey() : ""}:${S.setPane === "sync" ? syncPaneKey() : ""}:${S.st?.termsPending ?? 0}`;
   if (S.route.view === "home")
-    return `home:${S.st?.update?.version ?? ""}:${S.folderSel}:${JSON.stringify(folders())}:${S.query}:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.recording?.paused ?? ""}:${S.st?.processing?.id ?? ""}:${S.st?.queue.join() ?? ""}:${S.meetings
+    return `home:${S.st?.update?.version ?? ""}:${S.st?.sync?.stopped ? `${S.st.sync.stopped}/${S.st.account?.state}` : ""}:${S.folderSel}:${JSON.stringify(folders())}:${S.query}:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.recording?.paused ?? ""}:${S.st?.processing?.id ?? ""}:${S.st?.queue.join() ?? ""}:${S.meetings
       .map(
         (m) =>
           `${m.id}/${m.status}/${m.title}/${m.hasNote}/${m.todos?.done ?? ""}/${m.todos?.total ?? ""}/${m.folder}/${m.sync}/${m.localOnly}`,

@@ -231,11 +231,16 @@ export type FeatureState = "locked" | "expired" | "available";
  */
 export type SyncEnded = "off" | "removed" | "deleted" | "restarted";
 
+/** Why sync stopped here without being turned off on this computer: Home says so, until the user puts it aside. */
+export type SyncStopped = Exclude<SyncEnded, "off"> | "expired" | "signed-out";
+
 /** Sync between computers, on this one (app/sync.ts). `ask`: offer it once, the account can use it. */
 export interface SyncView {
   state: "off" | "on";
   /** null = on, or never was. */
   ended: SyncEnded | null;
+  /** null = nothing to say, or it was put aside. */
+  stopped: SyncStopped | null;
   /** The server has synced data of this account. False also when it is not known. */
   data: boolean;
   /** Computers that sync. null = not known. */

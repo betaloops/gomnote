@@ -49,6 +49,14 @@ data (biometric) is included, and that we cannot read any of it. "Not now" sends
 **Status.** In that pane, on this computer's line: synced, syncing (12/230), not synced with the reason. Known here, so also offline. A meeting with unsent edits has a small mark. No
 sound and no pop-up.
 
+The sidebar has the same in one line above "Settings", only while sync is on here; a click opens the pane. "Syncing" shows there only when a pass has been
+busy for 2 seconds, so that the line does not flicker. With a problem it says "Not everything is synced", the reason in the tooltip. Meetings that cannot be synced while the rest is
+("too large"…) are counted: "Synced, except 2 meetings". Synced meetings have no mark of their own: a mark on every row would hide the few that matter.
+
+**Stopped by itself.** A notice on Home says why and has the button to go on: the session ended, this computer was removed, everything was deleted or started over on
+another computer, Pro expired (`SyncView.stopped`). Not for what the user did on this computer (turning off, deleting, signing out). Closed, it stays closed for that reason until sync
+has been on, or access renewed, in between. A removed computer is signed out first, so there it says that the session has ended, and after signing in that it was removed.
+
 **Keep only on this computer.** In the ⋯ menu of a meeting, also before and during the recording, so that a sensitive meeting never leaves. The meeting shows a mark and cannot
 be shared. "Sync this meeting" in the same menu undoes it.
 
@@ -302,7 +310,7 @@ one receives all in 2.5 s, a pass with nothing new takes 0.03 s. The main proces
 | | `app/sync-engine.ts` | `SyncEngine`: when, what, order, retries, deletions, keeping a meeting here |
 | | `app/sync-files.ts` | the files of a meeting: find, has it changed, read, write |
 | | `app/sync-library.ts` | the library's files ↔ parts; meetings and notes follow folders and contacts that became one |
-| electron | IPC, `renderer/app/sync.ts` | the pane Settings → Sync: computers and their status, code, recently deleted, turning on and off. Marks and menu of a meeting: `ui.ts` `syncText`, `meeting.ts` `keepItem` |
+| electron | IPC, `renderer/app/sync.ts` | the pane Settings → Sync: computers and their status, code, recently deleted, turning on and off. The line in the sidebar and the notice on Home: `renderSideSync`, `syncStoppedBar`. Marks and menu of a meeting: `ui.ts` `syncText`, `meeting.ts` `keepItem` |
 
 A request goes through `AccountService.call`: it keeps the access token until the server refuses it, then refreshes the session once. Every 10 minutes at
 most, a computer that is set up checks that its keys still hold: a new `epoch` with the same keys is taken over, other keys mean the new code is needed, no
