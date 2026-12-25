@@ -215,7 +215,7 @@ Merging runs in the app, in `domain/sync/`: pure functions, unit-tested. "Later"
 |---|---|
 | `info` | field by field; the same field changed twice: the later one wins |
 | `mine` | line by line against the last synced text: changes in different places are both applied. The same place changed twice: both are kept there, the second under a line with its computer's name and the time |
-| `summary` | ticks and speaker names one by one; the same one changed twice: the later one wins. Lines the user edited: line by line like `mine`, without a label; the same line changed twice: both are kept |
+| `summary` | ticks and speaker names one by one; the same one changed twice: the later one wins. Lines the user edited: line by line like `mine`, without a label; the same line changed twice: both are kept. A line moved on both computers stays once |
 | `transcript` | never changes |
 | versions | both kept. Same model and template: the later one replaces the other, as "Summarize again" does today. One the user edited (`edited`) is never replaced, also when the other computer had already done so |
 | library lists | entry by entry (folder id, term, template id, contact id), then field by field. Changed here and deleted there: kept |

@@ -1,6 +1,6 @@
 /**
  * The user edits the summary one line at a time (docs/design/notes.md "Editing the summary"): change the words of a line,
- * delete it, add one, turn a point into an action item or back. Only list lines ("- …", "- [ ] …"); headings and
+ * delete it, add one, move it, turn a point into an action item or back. Only list lines ("- …", "- [ ] …"); headings and
  * timestamps are not edited. Pure, no I/O.
  */
 import { t as tr } from "../../core/i18n/index.js";
@@ -15,6 +15,8 @@ export type SummaryEdit =
   | { op: "below"; line: number; was: string; text: string }
   /** Action item ↔ plain point. */
   | { op: "convert"; line: number; was: string }
+  /** To another place, next to line `to` and of its kind: a point put among the action items becomes one, and back. */
+  | { op: "move"; line: number; was: string; to: { line: number; was: string; side: "before" | "after" } }
   /** A new action item, last in the list. */
   | { op: "todo"; text: string };
 
@@ -97,9 +99,9 @@ function addTodo(lines: string[], text: string): void {
   lines.splice(endOf(lines, h), 0, `- [ ] ${text}`);
 }
 
-/** Take line `i` out. An action list left empty says so again; another section left empty goes with its heading. */
-function remove(lines: string[], i: number): void {
-  lines.splice(i, 1);
+/** Take line `i` (and those up to `count`) out. An action list left empty says so again; another section left empty goes with its heading. */
+function remove(lines: string[], i: number, count = 1): void {
+  lines.splice(i, count);
   let h = i - 1;
   while (h >= 0 && !HEADING_RE.test(lines[h]!)) h--;
   if (h < 0) return;
@@ -134,14 +136,52 @@ function addPoint(lines: string[], text: string): string {
     at = endOf(lines, h);
   }
   lines.splice(at, 0, `- ${text}`);
-  for (let h = at; h >= 0; h--) {
+  return headingOf(lines, at);
+}
+
+/** The heading line `i` is under; "" = none. */
+function headingOf(lines: string[], i: number): string {
+  for (let h = i; h >= 0; h--) {
     const m = HEADING_RE.exec(lines[h]!);
     if (m) return m[1]!;
   }
   return "";
 }
 
-/** The summary after `e`. `to`: the section a converted line went to. Throws when the line is no longer there. */
+const indent = (l: string) => /^\s*/.exec(l)![0];
+
+/** End of line `i` with the lines indented under it. */
+function blockEnd(lines: string[], i: number): number {
+  let to = i + 1;
+  while (to < lines.length && isItem(lines[to]!) && indent(lines[to]!).length > indent(lines[i]!).length) to++;
+  return to;
+}
+
+/** Line `i` and what is indented under it, next to line `j`. Returns the section it went to when that is another one. */
+function move(lines: string[], i: number, j: number, side: "before" | "after"): string | undefined {
+  const end = blockEnd(lines, i);
+  if (j >= i && j < end) return undefined;
+  const [from, to] = [headingOf(lines, i), headingOf(lines, j)];
+  const target = lines[j]!;
+  const todo = isTodo(target) || target.trim() === NO_TODOS;
+  const moved = lines.slice(i, end).map((l, k) => {
+    const [, bullet, box, rest] = ITEM_RE.exec(l)!;
+    // The line takes the kind of its new place; what is under it only loses its boxes among plain points.
+    const mark = todo ? (box ?? (k ? "" : "[ ] ")) : "";
+    return `${indent(target)}${bullet!.slice(indent(lines[i]!).length)}${mark}${rest}`;
+  });
+  const at = side === "before" ? j : blockEnd(lines, j);
+  lines.splice(at, 0, ...moved);
+  remove(lines, at <= i ? i + moved.length : i, moved.length);
+  if (todo) {
+    const none = lines.findIndex((l) => l.trim() === NO_TODOS);
+    const { from: a, to: b } = section(lines, todoHeading(lines));
+    if (none >= a && none < b) lines.splice(none, 1);
+  }
+  return from === to ? undefined : to;
+}
+
+/** The summary after `e`. `to`: the section a converted or moved line went to. Throws when the line is no longer there. */
 export function editSummary(summary: string, e: SummaryEdit): { summary: string; to?: string } {
   const lines = summary.split("\n").map((l) => l.replace(/\r$/, ""));
   const done = (to?: string) => ({ summary: lines.join("\n"), ...(to === undefined ? {} : { to }) });
@@ -170,5 +210,7 @@ export function editSummary(summary: string, e: SummaryEdit): { summary: string;
       addTodo(lines, rest.trim());
       return done(TODO_HEADING);
     }
+    case "move":
+      return done(move(lines, i, find(lines, e.to), e.to.side));
   }
 }

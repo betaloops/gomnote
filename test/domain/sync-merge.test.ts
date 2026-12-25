@@ -288,6 +288,24 @@ describe("the same meeting changed on two computers", () => {
       expect(text(mergeMeeting(base, x, renamed, "L"))).toEqual(["- [ ] (An) gửi báo giá A", "- [ ] (Người mới 2) đặt phòng"]);
     });
 
+    const lines =
+      (...l: string[]) =>
+      (n: NoteJson) =>
+        updateShown(n, { summary: ["## Việc cần làm", ...l].join("\n"), edited: true });
+    it("a line moved on both computers, to two places: once, with its tick; other lines stay", () => {
+      const base = edit(f, lines("- [ ] A", "- [ ] B", "- [ ] C", "- [ ] D"));
+      const x = edit(f, lines("- [ ] B", "- [x] A", "- [ ] C", "- [ ] D"));
+      const y = edit(f, lines("- [ ] B", "- [ ] C", "- [ ] D", "- [ ] A"));
+      const m = mergeMeeting(base, x, y, "L")["summary/v1"]!.summary!.split("\n").slice(1);
+      expect([...m].sort()).toEqual(["- [ ] B", "- [ ] C", "- [ ] D", "- [x] A"]);
+    });
+
+    it("a line moved on one, another edited on the other: both", () => {
+      const base = edit(f, lines("- [ ] A", "- [ ] B", "- [ ] C"));
+      const m = mergeMeeting(base, edit(f, lines("- [ ] C", "- [ ] A", "- [ ] B")), edit(f, lines("- [ ] A", "- [ ] B2", "- [ ] C")), "L");
+      expect(m["summary/v1"]!.summary!.split("\n").slice(1)).toEqual(["- [ ] C", "- [ ] A", "- [ ] B2"]);
+    });
+
     it("edited on one computer, summarized again on the other: the edited version stays beside the new one", () => {
       const again = edit(f, (n) => {
         n.summaries = [version("v9", "5")];

@@ -89,7 +89,8 @@ function mergeInfo(base: InfoPart | undefined, ours: InfoPart, theirs: InfoPart)
  */
 function mergeLines(base: string | null, ours: string, theirs: string): string {
   const untick = (s: string) => s.replace(/^(\s*[-*•]\s+)\[[xX]\]/gm, "$1[ ]");
-  const text = mergeText(base === null ? null : untick(base), untick(ours), untick(theirs), null);
+  const [B, O, T] = [base === null ? null : untick(base), untick(ours), untick(theirs)];
+  const text = settle(mergeText(B, O, T, null), B, O, T);
   const ticks = (s: string | null) => new Map((s === null ? [] : listTodos(s)).map((x) => [x.text, x.done]));
   const [b, o, t] = [ticks(base), ticks(ours), ticks(theirs)];
   let out = text;
@@ -100,6 +101,27 @@ function mergeLines(base: string | null, ours: string, theirs: string): string {
     if (done) out = setTodo(out, index, true);
   }
   return out;
+}
+
+/**
+ * A moved line is a removal and an addition to the merge, so it can come out twice, or bring back the old words of a neighbour
+ * the other side changed. Each list line stays as often as both sides together left it; the first one stays.
+ */
+function settle(text: string, base: string | null, ours: string, theirs: string): string {
+  const count = (s: string) => {
+    const n = new Map<string, number>();
+    for (const l of s.split("\n")) n.set(l, (n.get(l) ?? 0) + 1);
+    return (l: string) => n.get(l) ?? 0;
+  };
+  const [b, o, t] = [count(base ?? ""), count(ours), count(theirs)];
+  const seen = new Map<string, number>();
+  const kept = text.split("\n").filter((l) => {
+    if (!/^\s*[-*•]\s/.test(l)) return true;
+    const n = (seen.get(l) ?? 0) + 1;
+    seen.set(l, n);
+    return n <= (b(l) ? o(l) + t(l) - b(l) : Math.max(o(l), t(l)));
+  });
+  return kept.join("\n");
 }
 
 /** Ticks and speaker names one by one; lines only when the user edited them. */

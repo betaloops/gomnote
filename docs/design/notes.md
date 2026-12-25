@@ -112,7 +112,17 @@ The list of action items can miss some or have too many, so the user corrects it
   once the button is up (`afterPress`): redrawing between press and release loses that click.
 - Checked in the real window with real mouse and key events (Chrome DevTools protocol). Not tried: typing with a Vietnamese input method.
 
-Not built: dragging by the grip; a "Maybe an action item" group for what the model is unsure about.
+Not built: a "Maybe an action item" group for what the model is unsure about.
+
+### Dragging a line
+
+Dragging the grip moves the line (`renderer/app/line-drag.ts`, edit `move`); a press that moves less than 4 px is still a click for the menu.
+
+- Dropped next to a line, it takes the kind of that place: among the action items it becomes one, among points it becomes a point (its tick goes). Lines indented under it go along.
+- A section left empty goes with its heading; an empty action list says "Không có việc cụ thể." and takes a dropped line. "Undo" shows for 8 s and names the section if it changed.
+- Escape, a release outside the summary, or leaving the window: nothing moves. Near the top or bottom edge the page scrolls.
+- Pointer events, not HTML drag and drop: the same button is also a click, and the page is not redrawn while dragging (`renderMain`), so progress or sync cannot take the line away.
+- Mouse only; there is no keyboard way to reorder yet.
 
 ## AI on one line
 

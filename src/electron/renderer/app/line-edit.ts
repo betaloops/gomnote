@@ -125,7 +125,11 @@ export async function sendEdit(id: string, edit: SummaryEdit, done?: string): Pr
     toast(r.error ?? tr("Could not save."), 5000);
     return false;
   }
+  // Dropped where it was.
+  if (edit.op === "move" && r.summary === S.detail?.summary) return true;
   saved(id, r.summary);
+  if (edit.op === "move")
+    toast(r.to ? tr("Moved to “{section}”", { section: r.to }) : tr("Line moved"), UNDO_MS, { action: "undoSummary", label: tr("Undo") });
   if (done) toast(done, UNDO_MS, { action: "undoSummary", label: tr("Undo") });
   if (edit.op === "delete") toast(tr("Line deleted"), UNDO_MS, { action: "undoSummary", label: tr("Undo") });
   if (edit.op === "convert")

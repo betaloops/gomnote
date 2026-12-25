@@ -147,8 +147,8 @@ export function renderMain(force = false): void {
     patchMain();
     return;
   }
-  // A line of the summary is being typed: what changed by itself waits until it is saved.
-  if (!force && S.lineEdit && $("#lineEditor") && $("#view")!.dataset.route === JSON.stringify(S.route)) {
+  // A line of the summary is being typed or dragged: what changed by itself waits until it is saved.
+  if (!force && ((S.lineEdit && $("#lineEditor")) || S.lineDrag?.on) && $("#view")!.dataset.route === JSON.stringify(S.route)) {
     patchMain();
     return;
   }

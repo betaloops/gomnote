@@ -432,6 +432,16 @@ h1.h1 { margin: 0 0 14px; font-size: 22px; font-weight: 700; letter-spacing: -0.
 .md #lineEditor { display: inline-block; min-width: 60px; max-width: 100%; min-height: 1.7em; padding: 0 4px; margin: 0 -4px; border-radius: 5px; background: var(--accent-soft); outline: 0; white-space: pre-wrap; word-break: break-word; cursor: text; vertical-align: top; }
 .md li.editing #lineEditor { display: block; }
 .md li.todo.done #lineEditor { color: var(--text); text-decoration: none; }
+/* Dragging a line (app/line-drag.ts): it fades, a bar shows where it goes. */
+.md .grip { cursor: grab; }
+.dragging-line { cursor: grabbing; user-select: none; }
+.dragging-line .split { pointer-events: none; } /* no hover, no text cursor: the body's cursor shows */
+.md li.moving { opacity: 0.35; }
+.md li.drop-before::after, .md li.drop-after::after { content: ""; position: absolute; left: 0; right: 0; height: 3px; border-radius: 2px; background: var(--brand); pointer-events: none; }
+.md li.drop-before::after { top: -4px; }
+.md li.drop-after::after { bottom: -4px; }
+.md li.todo.drop-before::after { top: -2px; }
+.md li.todo.drop-after::after { bottom: -2px; }
 /* What the LLM says about a line (app/line-ask.ts), below it. */
 .md li.line-ask { padding: 10px 12px; margin: 2px 0 10px; border: 1px solid var(--card-line); border-radius: 9px; background: var(--card); font-size: 13.5px; line-height: 1.55; }
 .md ul > li.line-ask::before { display: none; }

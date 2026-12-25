@@ -149,6 +149,21 @@ export interface State {
     result: LineProposal | null;
     error: string | null;
   } | null;
+  /**
+   * The grip of a line is pressed (line-drag.ts), null = no. `lines`: the summary when pressed; `on`: it moved, so this is a
+   * drag; `over`: dropped or given up, the release is still to come; `to`: where it would go now.
+   */
+  lineDrag: {
+    id: string;
+    line: number;
+    lines: string[];
+    from: { x: number; y: number };
+    x: number;
+    y: number;
+    on: boolean;
+    over: boolean;
+    to: { line: number; side: "before" | "after" } | null;
+  } | null;
   /** Goes up with every saved line: a meeting read before it has the summary from before. */
   summaryRev: number;
   /** A mouse button is down; `afterPress` waits for its click. */
@@ -271,6 +286,7 @@ export const S: State = {
   todoOwners: [],
   lineEdit: null,
   lineAsk: null,
+  lineDrag: null,
   summaryRev: 0,
   pressing: false,
   afterPress: [],
