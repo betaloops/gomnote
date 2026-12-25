@@ -283,8 +283,7 @@ export function exportMenu(anchor: HTMLElement, d: MeetingDetail): void {
   showMenu(anchor, [
     d.summary || d.segments.length ? html`<button data-action="openPdf">${tr("Export PDF")}…</button>` : "",
     d.notePath ? html`<button data-action="openNote">${tr("Open notes file (.md)")}</button>` : "",
-    // Mixing the two tracks into one .m4a needs macOS (adapters/audio/export.ts); an imported file is only copied.
-    d.audio.length && statusOf(d) !== "recording" && (MAC || d.audio.includes("mixed"))
+    d.audio.length && statusOf(d) !== "recording"
       ? html`<button data-action="exportAudio">${tr("Export recording")}${d.audio.includes("mixed") ? "" : " (.m4a)"}…</button>`
       : recordingAway(d)
         ? html`<button disabled>${tr("Export recording")}…</button><div class="menu-note">${tr("The recording is on {computer}.", { computer: recordingAway(d)! })}</div>`

@@ -2,8 +2,8 @@
  * "Xuất bản ghi âm": a meeting's full recording as one file people can open anywhere.
  *
  * A recorded meeting is two Ogg Opus tracks (me.opus = mic, them.opus = system audio) in
- * meeting time; they are mixed into one mono track and encoded to AAC (.m4a) by macOS
- * `afconvert` (no ffmpeg, see decode.ts); not available on Windows yet. Decoding and mixing stream block by block, so an
+ * meeting time; they are mixed into one mono track and encoded to AAC (.m4a) by the system: macOS
+ * `afconvert`, Media Foundation on Windows (no ffmpeg, see decode.ts). Decoding and mixing stream block by block, so an
  * hour-long meeting never sits in memory as PCM. An imported meeting is exported as its
  * source file, untouched.
  */
@@ -12,13 +12,13 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { promisify } from "node:util";
-import { opusBlocks16k } from "./opus.js";
+import { encodeWithWindows, WINDOWS_AAC_RATE } from "./media-foundation.js";
+import { opusBlocks } from "./opus.js";
 import { t as tr } from "../../core/i18n/index.js";
 import { replaceFile } from "../storage/replace.js";
 
 const run = promisify(execFile);
-const RATE = 16000;
-/** AAC bitrate: plenty for 16 kHz mono speech (~22 MB per hour). */
+/** AAC bitrate on macOS: plenty for 16 kHz mono speech (~22 MB per hour). Windows starts at 96 kbit/s (~43 MB). */
 const AAC_BPS = 48_000;
 
 /** Pulls exactly n samples at a time from a block generator (zeros once it is done). */
@@ -49,7 +49,7 @@ class Reader {
   }
 }
 
-function wavHeader(dataBytes: number): Buffer {
+function wavHeader(dataBytes: number, rate: number): Buffer {
   const h = Buffer.alloc(44);
   h.write("RIFF", 0);
   h.writeUInt32LE(36 + dataBytes, 4);
@@ -58,8 +58,8 @@ function wavHeader(dataBytes: number): Buffer {
   h.writeUInt32LE(16, 16);
   h.writeUInt16LE(1, 20); // PCM
   h.writeUInt16LE(1, 22); // mono
-  h.writeUInt32LE(RATE, 24);
-  h.writeUInt32LE(RATE * 2, 28);
+  h.writeUInt32LE(rate, 24);
+  h.writeUInt32LE(rate * 2, 28);
   h.writeUInt16LE(2, 32);
   h.writeUInt16LE(16, 34);
   h.write("data", 36);
@@ -68,16 +68,16 @@ function wavHeader(dataBytes: number): Buffer {
 }
 
 /**
- * Mix Ogg Opus tracks that start together (one meeting's me/them) into a 16 kHz mono PCM16 WAV.
+ * Mix Ogg Opus tracks that start together (one meeting's me/them) into a mono PCM16 WAV.
  * The result is as long as the longest track; the sum is clipped, not scaled (rarely both loud at once).
  */
-export function mixOpusToWav(files: string[], out: string): { seconds: number } {
-  const readers = files.map((f) => new Reader(opusBlocks16k(fs.readFileSync(f))));
+export function mixOpusToWav(files: string[], out: string, rate: 16000 | 48000 = 16000): { seconds: number } {
+  const readers = files.map((f) => new Reader(opusBlocks(fs.readFileSync(f), rate)));
   const fd = fs.openSync(out, "w");
   let samples = 0;
   try {
-    fs.writeSync(fd, wavHeader(0));
-    const block = new Float32Array(RATE * 10);
+    fs.writeSync(fd, wavHeader(0, rate));
+    const block = new Float32Array(rate * 10);
     const pcm = Buffer.alloc(block.length * 2);
     while (!readers.every((r) => r.done)) {
       block.fill(0);
@@ -89,11 +89,11 @@ export function mixOpusToWav(files: string[], out: string): { seconds: number } 
       if (n) fs.writeSync(fd, pcm, 0, n * 2);
       samples += n;
     }
-    fs.writeSync(fd, wavHeader(samples * 2), 0, 44, 0);
+    fs.writeSync(fd, wavHeader(samples * 2, rate), 0, 44, 0);
   } finally {
     fs.closeSync(fd);
   }
-  return { seconds: samples / RATE };
+  return { seconds: samples / rate };
 }
 
 /**
@@ -110,13 +110,13 @@ export async function exportMeetingAudio(src: { source: string } | { tracks: str
       return { seconds: null };
     }
     if (!src.tracks.length) throw new Error(tr("This meeting has no recording."));
-    // No AAC encoder without macOS afconvert (no ffmpeg: license policy). Windows: not built yet.
-    if (process.platform !== "darwin") throw new Error(tr("Exporting the recording is not available on this system yet."));
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "export-"));
     try {
       const wav = path.join(dir, "mix.wav");
-      const { seconds } = mixOpusToWav(src.tracks, wav);
-      await run("/usr/bin/afconvert", ["-f", "m4af", "-d", "aac", "-b", String(AAC_BPS), wav, tmpOut]);
+      const windows = process.platform === "win32";
+      const { seconds } = mixOpusToWav(src.tracks, wav, windows ? WINDOWS_AAC_RATE : 16000);
+      if (windows) await encodeWithWindows(wav, tmpOut);
+      else await run("/usr/bin/afconvert", ["-f", "m4af", "-d", "aac", "-b", String(AAC_BPS), wav, tmpOut]);
       replaceFile(tmpOut, out);
       return { seconds };
     } finally {

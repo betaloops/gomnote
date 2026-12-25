@@ -333,7 +333,7 @@
   "This is an Anthropic key, not a Soniox key.": "Đây là key Anthropic, không phải key Soniox.",
   "This is an Anthropic key, not an OpenAI key.": "Đây là key Anthropic, không phải key OpenAI.",
   "This meeting has no recording.": "Cuộc họp này không có bản ghi âm.",
-  "Exporting the recording is not available on this system yet.": "Chưa xuất được bản ghi âm trên hệ điều hành này.",
+  "Windows has no audio codecs here (an “N” edition): install the Media Feature Pack in Settings → Optional features.": "Bản Windows này không có sẵn bộ giải mã âm thanh (bản “N”): cài Media Feature Pack trong Cài đặt → Tính năng tùy chọn.",
   "This meeting's recording and notes will be moved to the Trash. You can restore them from there.": "Bản ghi âm và ghi chú của cuộc họp này sẽ được chuyển vào Thùng rác. Có thể khôi phục từ Thùng rác.",
   "This run did not produce a summary. Earlier summaries are still there: pick one in the “Version” row above.": "Lần chạy này không tạo được tóm tắt. Các bản tóm tắt trước vẫn còn: chọn ở hàng “Bản” phía trên.",
   "This version predates per-version transcripts: it has no transcript of its own to compare.": "Bản này tạo trước khi transcript được lưu theo từng bản: không có transcript riêng để so.",

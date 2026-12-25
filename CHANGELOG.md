@@ -24,8 +24,7 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 - Bold and italic in the summary and "My notes": select words, or ⌘B / ⌘I.
 - Ask the AI about one line of the summary: check it against the transcript, or make it shorter. It shows the change and the sentences it rests on; you decide.
 - Claude Code as a choice for proofreading and summaries: uses your own Claude plan, no API key.
-- First step towards Windows (x64): builds and runs from source, meeting detection included. Importing m4a/mp3 and exporting a recording do not work
-  there yet.
+- First step towards Windows (x64): builds and runs from source, meeting detection, m4a/mp3 import and recording export included.
   - The app has its own executable, with Gomnote's name, icon and version in the taskbar, Task Manager, notifications and About.
   - Shortcuts use Ctrl, and texts name Windows' own places (Windows Settings, Recycle Bin, the icon near the clock).
 - Profile button at the bottom of the sidebar, with profile, plan and settings.

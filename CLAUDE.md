@@ -52,7 +52,7 @@ Reasons and consequences are in the ADR in the last column. Changing a decision 
 | Pro | Paid features need our server (private repo `gomnote-cloud`), which checks the rights; the client part is here, MIT, shown with a lock. On-device features stay free | [0014](docs/decisions/0014-pro-server-side.md) |
 
 Confirmed libraries (no GPL/AGPL/LGPL): whisper.cpp `whisper-server` (MIT, child process over HTTP),
-`onnxruntime-node` + Silero VAD (MIT), macOS `afconvert` for decode/resample (no ffmpeg),
+`onnxruntime-node` + Silero VAD (MIT), macOS `afconvert` / Windows Media Foundation (`tools/audio-convert`) for decode/encode (no ffmpeg),
 `opusscript` (MIT, libopus BSD-3 as WASM) + a self-written Ogg demuxer, `@anthropic-ai/sdk` (MIT).
 Opus encoding also uses `opusscript` + a self-written Ogg muxer, not a native module like `@discordjs/opus` (it would need
 rebuilding for Electron's ABI; for 16kHz mono WASM is more than enough). Electron 45 is a devDependency (MIT).
@@ -155,7 +155,7 @@ Write 2 separate Opus files: `me.opus` and `them.opus`.
 
 ### Commands
 ```bash
-npm run app                           # scripts/bootstrap.mjs (npm install + setup:whisper/llama + mic-watch, each only if missing or its tag changed) → build → scripts/run-app.mjs (macOS: run-app.sh via `open`, see below; Windows: vendor/<Name>/<Name>.exe from make-bundle-windows.mjs). Windows: missing git/CMake/VS Build Tools/Vulkan SDK are offered for install with winget (scripts/windows-tools.mjs)
+npm run app                           # scripts/bootstrap.mjs (npm install + setup:whisper/llama + mic-watch, Windows: + audio-convert, each only if missing or its tag changed) → build → scripts/run-app.mjs (macOS: run-app.sh via `open`, see below; Windows: vendor/<Name>/<Name>.exe from make-bundle-windows.mjs). Windows: missing git/CMake/VS Build Tools/Vulkan SDK are offered for install with winget (scripts/windows-tools.mjs)
 npm run setup:whisper                 # scripts/setup-native.mjs: build whisper-server (pinned tag; Metal, Windows: Vulkan or CPU) → vendor/; --if-needed = skip if built from this tag (bin/*.tag)
 npm run setup:llama                   # build llama-server (pinned tag, same backends) → vendor/ (local LLM); --if-needed likewise
 npm run cli -- models pull large-v3 silero-vad campplus qwen3.5-9b
@@ -197,6 +197,7 @@ npm run restore -- [file.zip] [--overwrite]   # extract onto this machine: only 
 ./scripts/with-keys.sh <command>       # run a command with the keys saved in the app (Electron decrypts safeStorage, passes them via env like the app's childEnv; never prints/writes keys)
 ./tools/mic-watch/build.sh            # meeting detection helper (Swift, CoreAudio) → vendor/mic-watch; `vendor/mic-watch --once` prints which app is using the mic
 node tools/mic-watch/build-windows.mjs  # same helper on Windows (C++, WASAPI) → vendor/mic-watch.exe; `--once` likewise, `--tabs chrome.exe` = address of the tab in front (UI Automation)
+node tools/audio-convert/build-windows.mjs  # Windows only: decode m4a/mp3…, encode AAC (C++, Media Foundation) → vendor/audio-convert.exe
 npm test                              # vitest (pure logic: chunker, layer 3, filter, validator, recorder)
 npm run typecheck                     # src (main + renderer) and test (tsconfig.test.json)
 npm run lint                          # Biome lint, warning = FAIL

@@ -7,7 +7,8 @@
  *
  * Windows: git, CMake and Visual Studio Build Tools (C++) are needed, the Vulkan SDK is optional (setup-native.mjs);
  * whatever is missing is offered for install with winget (windows-tools.mjs). Only Node.js must be there first.
- * mic-watch is tools/mic-watch/build.sh (Swift) on macOS and tools/mic-watch/build-windows.mjs (C++) on Windows.
+ * mic-watch is tools/mic-watch/build.sh (Swift) on macOS and tools/mic-watch/build-windows.mjs (C++) on Windows, which also
+ * builds tools/audio-convert (macOS has `afconvert`).
  */
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
@@ -70,11 +71,15 @@ if (MAC) {
   if (r.status !== 0) spawnSync("./scripts/swift-doctor.sh", [log], { stdio: ["inherit", 2, 2] });
   else fs.rmSync(log, { force: true });
 } else if (WIN) {
-  // Same rule; MSBuild prints its errors on stdout, so both streams go to the log, and its last lines to the terminal.
-  const script = path.join("tools", "mic-watch", "build-windows.mjs");
-  if (spawnSync(process.execPath, [script, "--check"]).status !== 0) {
-    console.log("Building mic-watch (meeting detection)…");
-    const log = path.join("vendor", "mic-watch-build.log");
+  // Same rule for both helpers; MSBuild prints its errors on stdout, so both streams go to the log, and its last lines to the terminal.
+  for (const [name, what, without] of [
+    ["mic-watch", "meeting detection", "without meeting detection"],
+    ["audio-convert", "m4a/mp3 import, recording export", "but cannot read m4a/mp3 files or export recordings"],
+  ]) {
+    const script = path.join("tools", name, "build-windows.mjs");
+    if (spawnSync(process.execPath, [script, "--check"]).status === 0) continue;
+    console.log(`Building ${name} (${what})…`);
+    const log = path.join("vendor", `${name}-build.log`);
     fs.mkdirSync("vendor", { recursive: true });
     const fd = fs.openSync(log, "w");
     const r = spawnSync(process.execPath, [script, "--if-needed"], { stdio: ["inherit", fd, fd] });
@@ -82,7 +87,7 @@ if (MAC) {
     if (r.status === 0) fs.rmSync(log, { force: true });
     else {
       const tail = fs.readFileSync(log, "utf8").trim().split(/\r?\n/).slice(-15).join("\n");
-      console.warn(`\n${tail}\n\nmic-watch did not build: the app opens without meeting detection. Full output: ${log}`);
+      console.warn(`\n${tail}\n\n${name} did not build: the app opens ${without}. Full output: ${log}`);
     }
   }
 }
