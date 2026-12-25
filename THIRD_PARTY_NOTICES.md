@@ -62,4 +62,5 @@ inside the Electron distribution. Among them, Chromium's media library
 
 ## System tools (not distributed)
 
-- `afconvert` (part of macOS) — audio decoding and resampling.
+- `afconvert` (part of macOS) — audio decoding, resampling and AAC encoding.
+- Media Foundation (part of Windows) — audio decoding and AAC encoding.

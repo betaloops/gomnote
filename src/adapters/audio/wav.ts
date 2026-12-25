@@ -1,4 +1,5 @@
 /** Minimal WAV read/write (PCM16 / float32). No dependencies. */
+import fs from "node:fs";
 
 export function encodeWavPcm16(samples: Float32Array, sampleRate: number): Buffer {
   const dataBytes = samples.length * 2;
@@ -88,4 +89,21 @@ export function decodeWav(buf: Buffer): { samples: Float32Array; sampleRate: num
     off = body + size + (size & 1);
   }
   throw new Error("WAV has no data chunk");
+}
+
+/** `file` is a WAV decodeWav reads and already 16 kHz: PCM16 or float32, mono. Looks at the header only. */
+export function isWav16kMono(file: string): boolean {
+  const head = Buffer.alloc(64 * 1024);
+  const fd = fs.openSync(file, "r");
+  let n: number;
+  try {
+    n = fs.readSync(fd, head, 0, head.length, 0);
+  } finally {
+    fs.closeSync(fd);
+  }
+  try {
+    return decodeWav(head.subarray(0, n)).sampleRate === 16000;
+  } catch {
+    return false;
+  }
 }

@@ -4,7 +4,7 @@ import type { Player } from "./player.js";
 
 export const B = window.bridge;
 
-/** Off macOS: Ctrl instead of ⌘, no window buttons over the page (app.css), no recording export yet. */
+/** Off macOS: Ctrl instead of ⌘, no window buttons over the page (app.css). */
 export const MAC = navigator.platform.startsWith("Mac");
 
 /** The shortcut key of this system is down: ⌘ on macOS, Ctrl elsewhere (AltGr also reports Ctrl, with Alt). */

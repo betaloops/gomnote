@@ -78,9 +78,13 @@ Run from source on x64. What differs from macOS, and where:
   rename fail for a moment.
 - **Permissions**: the microphone has one switch for all desktop apps and Windows never asks, so anything but "denied" counts as allowed. Loopback needs none; it
   fails without an output device.
-- Not there yet: "Export recording" for recorded meetings (hidden; needs an AAC encoder), importing m4a/mp3, an installer.
-- **Not tried yet on a Windows computer**: everything in this list was written on macOS. The .exe was built there from Electron's real Windows files and its icon
-  and version text read back; the page was checked with the Windows texts and layout switched on.
+- **Audio files**: `tools/audio-convert` (C++, `vendor/audio-convert.exe`, built by `npm run app`) stands in for macOS `afconvert`, with the codecs of Windows
+  (Media Foundation): m4a, mp3, wav, flac… → WAV, and WAV → AAC .m4a. Called by `adapters/audio/media-foundation.ts`. It does not change the sample rate:
+  `adapters/audio/resample.ts` brings decoded files to 16 kHz (measured on M1: 17 minutes at 48 kHz in 2 s, 65 dB from `afconvert`'s result), and an export is
+  mixed at 48 kHz because the encoder takes 44.1 and 48 kHz only, from 96 kbps up. .opus/.ogg never go through it. Windows editions "N" need the Media Feature Pack.
+- Not there yet: an installer.
+- **Not tried yet on a Windows computer**: `audio-convert`. It was compiled on macOS with a cross-compiler, not with Visual Studio, and never run; the code around
+  it is tested with a stand-in script (`test/adapters/media-foundation.test.ts`).
 
 ## UI language
 

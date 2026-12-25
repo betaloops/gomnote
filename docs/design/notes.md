@@ -48,8 +48,8 @@ together, the longest track leads, the other is pulled back when off by > 0.15 s
 and the renderer closes the player; the player bar is locked with the reason.
 
 Exporting a recording: Export menu → save dialog (default Downloads, name = meeting title) → CLI
-`export-audio` in a child process (`adapters/audio/export.ts`): me + them decoded block by block at 16 kHz, summed (clipped, not divided), temp WAV
-→ `afconvert` AAC 48 kbps .m4a (opens in QuickTime; Ogg Opus does not). Imported meetings: the original file is copied as is. Written to a temp
+`export-audio` in a child process (`adapters/audio/export.ts`): me + them decoded block by block at 16 kHz (Windows: 48), summed (clipped, not divided), temp WAV
+→ `afconvert` AAC 48 kbps .m4a (opens in QuickTime; Ogg Opus does not); on Windows `audio-convert`, AAC 96 kbps, its encoder's lowest ([app.md](app.md#windows)). Imported meetings: the original file is copied as is. Written to a temp
 file next to the target, then renamed. Measured: 69-minute meeting → 12 s, 25 MB. A file joined from several parts (`<track>.joined.opus`) is always written via a temp file
 and reused if newer than every part (`sessionAudioFile`, adapters/recorder/join.ts), shared by the pipeline, the player and export.
 
