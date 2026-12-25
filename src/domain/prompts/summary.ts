@@ -5,6 +5,7 @@
  * markedLines reads. Changing the words changes what was measured (docs/design/llm.md): measure again in gomnote-lab.
  */
 import type { SummaryTemplate } from "../../core/data.js";
+import { plainMarks } from "../output/marks.js";
 
 /** Who the speaker labels are, shared by every prompt that reads the transcript. */
 export const SPEAKERS_RULE = `"Tôi" là người ghi âm. Tên riêng ở đầu dòng là người đã được nhận ra qua giọng nói.
@@ -163,9 +164,9 @@ export const USER_NOTES_MAX = 8000;
  */
 export const NOTES_REMINDER = `Đối chiếu từng dòng trong <my_notes> với biên bản: dòng nào transcript không nhắc tới thì vẫn phải có trong biên bản, theo quy tắc ghi chú tay (kèm "(theo ghi chú)").`;
 
-/** The <my_notes> block appended to the note's user message ("" without notes). */
+/** The <my_notes> block appended to the note's user message ("" without notes). Bold and italic are left out: not measured. */
 export function notesBlock(notes: string | undefined): string {
-  const n = (notes ?? "")
+  const n = plainMarks(notes ?? "")
     .replace(/<\/?my_notes>/gi, "")
     .trim()
     .slice(0, USER_NOTES_MAX);

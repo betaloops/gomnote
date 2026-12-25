@@ -5,6 +5,8 @@
  */
 import { S } from "./state.js";
 import { esc, trusted, type Html } from "./html.js";
+import { marksHtml, plain, toRuns } from "./marks.js";
+import { richHtml } from "./rich.js";
 import { ICON, tr } from "./ui.js";
 
 // ───────────────────────── mini markdown (summary) ─────────────────────────
@@ -14,8 +16,7 @@ export const TS_RE = /\[(\d{1,2}:)?(\d{1,2}):(\d{2})\]/g;
 export function inline(s: string): string {
   let h = esc(s);
   h = h.replace(/`([^`]+)`/g, "<code>$1</code>");
-  h = h.replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>");
-  h = h.replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>");
+  h = marksHtml(h);
   // [hh:mm:ss] or [mm:ss] → jump into the transcript
   h = h.replace(TS_RE, (_m, hh: string | undefined, mm: string, ss: string) => {
     const sec = (hh ? parseInt(hh, 10) * 3600 : 0) + parseInt(mm, 10) * 60 + parseInt(ss, 10);
@@ -59,13 +60,15 @@ export function todoOwner(text: string, people: string[], midNames: Set<string> 
   const myName = S.st?.profileName.trim() ?? "";
   const names = [...new Set(["Tôi", ...(myName ? [myName] : []), ...people].filter(Boolean))].sort((a, b) => b.length - a.length);
   // The name may hold one bracket of its own ("(Team kỹ thuật (PM)) …"); the lazy match stops at its own closing one.
-  const brackets = /^\(\s*((?:[^()]|\([^()]*\))+?)\s*\)(?=$|[\s:,–-])/u.exec(text);
+  // The name, or the whole item, may be bold.
+  const lead = /^\*{1,3}(?=\()/.exec(text)?.[0].length ?? 0;
+  const brackets = /^\(\s*((?:[^()]|\([^()]*\))+?)\s*\)(?=$|[\s:,*–-])/u.exec(text.slice(lead));
   if (brackets) {
     const first = brackets[1]!.split(",")[0]!.trim().replace(/\s+/g, " ");
     // "(?)" or "(không rõ)" names nobody, and a whole phrase in brackets is not a name (old notes).
     if (first && first.split(" ").length <= 5 && !/^\?+$/.test(first) && !UNKNOWN_OWNER.test(first)) {
       const me = isMe(first, myName);
-      const at = brackets[0]!.indexOf(first);
+      const at = lead + brackets[0]!.indexOf(first);
       return { key: me ? "@me" : first.toLocaleLowerCase("vi"), label: me ? myName || tr("Me") : first, me, toi: toiAt(first, myName, at) };
     }
   }
@@ -149,7 +152,7 @@ export function markdown(
   // The line being edited may have moved (synced meanwhile). Gone: the editor goes to the end, so what is typed is not lost.
   const editAt = !edit || edit.kind === "todo" ? -1 : lines[edit.line] === edit.was ? edit.line : lines.indexOf(edit.was);
   const editor = () =>
-    `<span class="what" id="lineEditor" contenteditable="plaintext-only" role="textbox" aria-label="${tr("Edit line")}">${esc(edit!.text)}</span>`;
+    `<span class="what" id="lineEditor" contenteditable="true" data-rich role="textbox" aria-label="${tr("Edit line")}">${richHtml(edit!.text)}</span>`;
   const newLine = (todo: boolean, sub = "") =>
     `<li class="${todo ? "todo" : ""}${sub} editing">${todo ? `<span class="box" aria-hidden="true"></span>` : ""}${editor()}</li>`;
   const grip = (n: number) =>
@@ -248,7 +251,7 @@ export function markdown(
         const done = todo[1] !== " ";
         out.push(
           `<li class="todo${sub}${done ? " done" : ""}"${at(i)}>${grip(i)}<span class="box" data-action="todo" data-i="${n}" role="checkbox" aria-checked="${done}" tabindex="0"` +
-            ` aria-label="${esc(words)}" title="${done ? tr("Mark as not done") : tr("Mark as done")}">${ICON.check}</span>` +
+            ` aria-label="${esc(plain(toRuns(words)))}" title="${done ? tr("Mark as not done") : tr("Mark as done")}">${ICON.check}</span>` +
             `${what(i, inline(words))}${inline(stamps.join(" "))}</li>`,
         );
       } else if (i === editAt && edit!.kind === "text")

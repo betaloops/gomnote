@@ -8,6 +8,7 @@ import type { LLMProvider } from "../../core/llm.js";
 import type { MeetingSpeaker, Segment } from "../../core/types.js";
 import { lcsPairs } from "../output/diff.js";
 import { formatTime, whoSaid } from "../output/markdown.js";
+import { plainMarks } from "../output/marks.js";
 import { type SummaryLine, summaryLine } from "../output/summary-edit.js";
 import { type PromptContext, withContext } from "../prompts/context.js";
 import { checkMessage, checkSystem, SHORTEN_SYSTEM, shortenMessage } from "../prompts/line.js";
@@ -214,7 +215,7 @@ export async function shortenLine(llm: LLMProvider, raw: string, context?: Promp
 }
 
 function lineOf(raw: string): SummaryLine {
-  const line = summaryLine(raw);
+  const line = summaryLine(plainMarks(raw));
   if (!line?.text) throw new Error("not a line of the summary");
   return line;
 }

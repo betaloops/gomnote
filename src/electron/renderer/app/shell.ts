@@ -3,7 +3,7 @@ import { $, S } from "./state.js";
 import { html, setHtml, type Html } from "./html.js";
 import { ICON, clock, folderOf, folders, selFolder, statusOf, tr } from "./ui.js";
 import { rowSub, viewHome } from "./home.js";
-import { keepNotes, notesIncoming, patchSteps, stageNote, tellNotesFocus, topMeeting, viewMeeting } from "./meeting.js";
+import { holdNotes, keepNotes, notesIncoming, patchSteps, stageNote, tellNotesFocus, topMeeting, viewMeeting } from "./meeting.js";
 import { focusLine, lineCaret } from "./line-edit.js";
 import { patchPlayer } from "./player.js";
 import { drawWave, patchLive } from "./live.js";
@@ -148,7 +148,12 @@ export function renderMain(force = false): void {
     return;
   }
   // A line of the summary is being typed or dragged: what changed by itself waits until it is saved.
-  if (!force && ((S.lineEdit && $("#lineEditor")) || S.lineDrag?.on) && $("#view")!.dataset.route === JSON.stringify(S.route)) {
+  // So is a page under a word an input method is composing.
+  if (
+    !force &&
+    ((S.lineEdit && $("#lineEditor")) || S.lineDrag?.on || S.composing) &&
+    $("#view")!.dataset.route === JSON.stringify(S.route)
+  ) {
     patchMain();
     return;
   }
@@ -176,7 +181,7 @@ export function renderMain(force = false): void {
   } else if (S.route.view === "meeting") {
     setHtml(top, S.detail ? topMeeting(S.detail) : "");
     if (!(S.detail && same && patchLive(S.detail))) {
-      const keep = $("#notesBox");
+      const keep = holdNotes();
       const caret = lineCaret();
       S.drawing = true;
       setHtml(v, S.detail ? viewMeeting(S.detail) : "");

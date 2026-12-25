@@ -4,6 +4,7 @@
  * ContextOutput. No example topic or term in the rules (small models copy examples).
  */
 import { formatTime } from "../output/markdown.js";
+import { plainMarks } from "../output/marks.js";
 
 export const CONTEXT_SYSTEM = `Bạn đọc vài phút đầu transcript một cuộc họp (tiếng Việt lẫn thuật ngữ tiếng Anh, do máy nhận dạng nên có chữ nghe sai)
 và cho biết cuộc họp nói về gì. Kết quả được đặt vào câu gợi ý cho máy nhận dạng giọng nói, để nó nghe đúng phần còn lại.
@@ -74,7 +75,7 @@ export function contextUser(
     ...(templates?.length
       ? [`<templates>\n${templates.map((t) => `${clean(t.id)} | ${clean(t.name)} | ${clean(t.hint)}`).join("\n")}\n</templates>`]
       : []),
-    ...(more.notes ? [`<notes>\n${more.notes.replace(/[<>]/g, " ").trim()}\n</notes>`] : []),
+    ...(more.notes ? [`<notes>\n${plainMarks(more.notes).replace(/[<>]/g, " ").trim()}\n</notes>`] : []),
     ...(more.previous?.length ? [`<previous>\n${more.previous.map((p) => `${clean(p.topic)} | ${p.score}`).join("\n")}\n</previous>`] : []),
   ].join("\n\n");
 }
