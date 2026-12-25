@@ -204,6 +204,7 @@ npm run lint                          # Biome lint, warning = FAIL
 npm run format                        # Biome format (140 columns, CSS not formatted); CI checks with format:check
                                       # CI (.github/workflows/ci.yml, by hand only): typecheck + lint + format:check + test + licenses
 npm run release                       # release/*.dmg, Developer ID + notarized (needs an Apple Developer account); -- --adhoc to only try the packaging. docs/design/release.md
+                                      # Windows: release/*-x64-setup.exe (NSIS), needs a code signing certificate; -- --unsigned without one
 npm run licenses                      # generate LICENSES.txt, FAIL if a license is outside the whitelist
 ```
 
@@ -236,7 +237,7 @@ and record new decisions/measurements **in that file**, not here. Docs describe 
 | Meeting detection | [docs/design/meeting-detect.md](docs/design/meeting-detect.md) |
 | Model registry, RAM gate, CoreML | [docs/design/models-ram.md](docs/design/models-ram.md) |
 | App layer, Electron, IPC, renderer, i18n, onboarding, folders | [docs/design/app.md](docs/design/app.md) |
-| Release build (.dmg), signing, permissions across updates | [docs/design/release.md](docs/design/release.md) |
+| Release build (.dmg, Windows installer), signing, permissions across updates | [docs/design/release.md](docs/design/release.md) |
 | Pro features: account, entitlements, lock | [docs/design/pro.md](docs/design/pro.md) |
 | Gomnote AI: our own LLM for Pro, through our server | [docs/design/cloud-llm.md](docs/design/cloud-llm.md) |
 | Sync between a user's computers (built, in use on two computers; load test on Cloudflare before release) | [docs/design/sync.md](docs/design/sync.md) |

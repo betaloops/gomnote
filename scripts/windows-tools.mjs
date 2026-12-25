@@ -24,7 +24,7 @@ const TOOLS = [
     id: "Microsoft.VisualStudio.BuildTools",
     override: VS_OVERRIDE,
     note: "about 5 GB, 10–20 minutes",
-    found: hasVcTools,
+    found: () => !!visualStudio(),
   },
   {
     name: "Vulkan SDK",
@@ -40,25 +40,25 @@ function runs(cmd) {
   return !r.error && r.status === 0;
 }
 
-/** vswhere ships with every Visual Studio installer; asks for an install that has the x64 C++ compiler. */
-function hasVcTools() {
+/** Folder of the Visual Studio (or Build Tools) with the x64 C++ compiler, or null. vswhere ships with every Visual Studio installer. */
+export function visualStudio() {
   const vswhere = path.join(
     process.env["ProgramFiles(x86)"] ?? "C:\\Program Files (x86)",
     "Microsoft Visual Studio",
     "Installer",
     "vswhere.exe",
   );
-  if (!fs.existsSync(vswhere)) return false;
+  if (!fs.existsSync(vswhere)) return null;
   const r = spawnSync(
     vswhere,
     ["-latest", "-products", "*", "-requires", "Microsoft.VisualStudio.Component.VC.Tools.x86.x64", "-property", "installationPath"],
     { encoding: "utf8" },
   );
-  return r.status === 0 && r.stdout.trim() !== "";
+  return (r.status === 0 && r.stdout.trim().split(/\r?\n/)[0]) || null;
 }
 
-/** A Vulkan driver is present (the GPU driver installs vulkan-1.dll). Without it a Vulkan build cannot even start. */
-export function hasVulkanDriver() {
+/** A Vulkan driver is present (the GPU driver installs vulkan-1.dll). Without it the Vulkan part is not used: no point in its SDK. */
+function hasVulkanDriver() {
   return fs.existsSync(path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "vulkan-1.dll"));
 }
 

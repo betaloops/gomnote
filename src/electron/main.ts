@@ -40,7 +40,7 @@ import {
   systemPreferences,
   Tray,
 } from "electron";
-import { APP, APP_USER_MODEL_ID, appSupportDir, CLOUD_URL, env, UPDATE_URL } from "../core/app.js";
+import { APP, appSupportDir, CLOUD_URL, env, UPDATE_URL } from "../core/app.js";
 import { cloudOrigin, HttpCloudClient } from "../adapters/cloud/client.js";
 import { listenForLlm } from "../adapters/cloud/llm-relay.js";
 import { listenForCallback } from "../adapters/cloud/loopback.js";
@@ -74,6 +74,7 @@ import { recurringSuggestion, templateForRun, TemplateService } from "../app/tem
 import { TermService } from "../app/terms.js";
 import { LiveTermSuggester, livePrompt, livePromptSent } from "../app/live-terms.js";
 import { LiveContextGuesser, liveLlm } from "../app/live-context.js";
+import { appUserModelId } from "./main/installed.js";
 import { installIpc } from "./main/ipc-handlers.js";
 import { forMeetingLanguage } from "../domain/lang/meeting-language.js";
 import { LineAssistant } from "../app/line-ask.js";
@@ -883,8 +884,8 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.setName(APP.name);
-  // Windows: notifications are shown under this id, once it is registered (scripts/make-bundle-windows.mjs).
-  if (process.platform === "win32") app.setAppUserModelId(APP_USER_MODEL_ID);
+  // Windows: notifications are shown under this id, once it is registered (scripts/make-bundle-windows.mjs, installer.nsi).
+  if (process.platform === "win32") app.setAppUserModelId(appUserModelId());
   // Unset, About shows what the executable says: Electron's version when run from source. `version` "" = no build number (macOS).
   app.setAboutPanelOptions({
     applicationName: APP.name,

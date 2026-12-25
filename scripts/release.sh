@@ -89,46 +89,9 @@ app="$work/dmg/$name.app"
 mkdir -p "$work/dmg"
 ditto "$(./scripts/make-bundle.sh)" "$app"
 
-say "compiling"
+# Code, packages, native programs, data, licenses: the same on every system.
 code="$app/Contents/Resources/app"
-mkdir -p "$code"
-npx tsc -p tsconfig.json --outDir "$code/dist" --sourceMap false
-npx tsc -p tsconfig.renderer.json --outDir "$code/dist/electron" --sourceMap false
-cp src/electron/renderer/*.html src/electron/renderer/*.css "$code/dist/electron/renderer/"
-
-say "production packages"
-cp package.json package-lock.json "$code/"
-(cd "$code" && npm ci --omit=dev --ignore-scripts --prefer-offline --no-audit --no-fund >&2)
-rm -rf "$code/package-lock.json" "$code"/node_modules/onnxruntime-node/bin/napi-v*/{linux,win32}
-node -e '
-  const fs = require("node:fs");
-  const p = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-  const keep = ["name", "version", "description", "license", "author", "homepage", "type", "main"];
-  fs.writeFileSync(process.argv[1], JSON.stringify(Object.fromEntries(keep.map((k) => [k, p[k]])), null, 2) + "\n");
-' "$code/package.json"
-
-# Same relative paths as in the repo: core/config.ts finds them the same way. Named one by one: data/private never ships.
-for f in "$whisper" "$llama" "$micwatch" data/glossary.starter.json; do
-  mkdir -p "$code/$(dirname "$f")"
-  cp "$f" "$code/$f"
-done
-ditto data/lexicon "$code/data/lexicon"
-mkdir -p "$code/assets"
-cp assets/trayTemplate*.png "$code/assets/"
-
-# Licenses that must travel with the app (THIRD_PARTY_NOTICES.md).
-legal="$app/Contents/Resources/licenses"
-mkdir -p "$legal"
-cp LICENSE LICENSES.txt THIRD_PARTY_NOTICES.md "$legal/"
-ditto third_party "$legal/third_party"
-cp node_modules/electron/dist/LICENSE "$legal/LICENSE.electron.txt"
-cp node_modules/electron/dist/LICENSES.chromium.html "$legal/"
-cp vendor/whisper.cpp/LICENSE "$legal/LICENSE.whisper.cpp.txt"
-cp vendor/llama.cpp/LICENSE "$legal/LICENSE.llama.cpp.txt"
-cp vendor/llama.cpp/licenses/* "$legal/"
-# Code llama.cpp embeds (cpp-httplib, hash functions…): LICENSE.<folder>.txt
-while IFS= read -r f; do cp "$f" "$legal/LICENSE.$(basename "$(dirname "$f")").txt"; done \
-  < <(find vendor/llama.cpp/vendor -type f -name 'LICENSE*')
+node scripts/stage-app.mjs "$app/Contents/Resources" "$whisper" "$llama" "$micwatch"
 
 rm -f "$app/Contents/Resources/default_app.asar"
 plist="$app/Contents/Info.plist"

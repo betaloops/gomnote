@@ -60,6 +60,15 @@ inside the Electron distribution. Among them, Chromium's media library
 (`scripts/release.sh`) the dylib stays a separate, replaceable file and
 `LICENSES.chromium.html` ships in `Contents/Resources/licenses/`, with the other texts named here.
 
+## Windows installer
+
+| Component | License | Notes |
+|---|---|---|
+| [NSIS](https://nsis.sourceforge.io) 3 | zlib/libpng; its LZMA module CPL-1.0, with an exception for programs linked with it unmodified | Makes the setup .exe and the uninstaller, whose own code comes from it |
+| Microsoft Visual C++ runtime (`msvcp140.dll`, `vcruntime140.dll`…) | Microsoft, redistributable under the Visual Studio license terms | Needed by ONNX Runtime, whisper-server and llama-server. Shipped unmodified, beside them |
+
+On Windows, Chromium's media library is `ffmpeg.dll`, also a separate, replaceable file.
+
 ## System tools (not distributed)
 
 - `afconvert` (part of macOS) — audio decoding, resampling and AAC encoding.

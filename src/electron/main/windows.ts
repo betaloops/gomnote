@@ -6,11 +6,12 @@
  */
 import path from "node:path";
 import { app, BrowserWindow, nativeTheme as theme, screen, systemPreferences } from "electron";
-import { APP, APP_USER_MODEL_ID } from "../../core/app.js";
+import { APP } from "../../core/app.js";
 import { promptView, type Prompt } from "../../domain/meeting-detect/prompt.js";
 import type { IpcEvent, IpcEvents } from "../ipc/contract.js";
 import type { PromptUi } from "../../app/meeting-detect.js";
 import { BOUNDS_V, windowBounds, type PrefsFile } from "../../app/prefs.js";
+import { appUserModelId, isInstalled } from "./installed.js";
 
 /** Push an event of the IPC contract (ipc/contract.ts IpcEvents) to the app window. */
 export type Send = <E extends IpcEvent>(channel: E, ...payload: IpcEvents[E] extends undefined ? [] : [IpcEvents[E]]) => void;
@@ -92,9 +93,9 @@ export class AppWindow {
     // Pinned to the taskbar: opens this app again, not Electron without one (run from source, the app is an argument).
     if (WIN)
       w.setAppDetails({
-        appId: APP_USER_MODEL_ID,
+        appId: appUserModelId(),
         appIconPath: windowsIcon(this.o.dir),
-        relaunchCommand: `"${process.execPath}" "${app.getAppPath()}"`,
+        relaunchCommand: isInstalled() ? `"${process.execPath}"` : `"${process.execPath}" "${app.getAppPath()}"`,
         relaunchDisplayName: APP.name,
       });
     // Remember size/position (normal bounds: leaving fullscreen restores them).

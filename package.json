@@ -41,7 +41,7 @@
     "licenses": "node scripts/licenses.mjs",
     "prebuild": "npm run licenses",
     "setup:llama": "node scripts/setup-native.mjs llama",
-    "release": "./scripts/release.sh",
+    "release": "node scripts/release.mjs",
     "backup": "./scripts/backup.sh",
     "restore": "./scripts/restore.sh"
   },
