@@ -71,6 +71,57 @@ describe("editSummary", () => {
   });
 });
 
+describe("move", () => {
+  const to = (line: number, side: "before" | "after", s = L) => ({ line, was: s[line]!, side });
+
+  it("within its list, both ways; a tick stays", () => {
+    expect(run({ op: "move", ...at(1), to: to(2, "after") }).slice(1, 3)).toEqual([L[2], L[1]]);
+    expect(run({ op: "move", ...at(2), to: to(1, "before") }).slice(1, 3)).toEqual([L[2], L[1]]);
+  });
+
+  it("onto itself or where it already is: nothing changes", () => {
+    for (const t of [to(1, "before"), to(1, "after"), to(2, "before")]) expect(run({ op: "move", ...at(1), to: t })).toEqual(L);
+  });
+
+  it("to another section: takes the kind of its place, and says which section", () => {
+    const p = editSummary(S, { op: "move", ...at(2), to: to(5, "after") });
+    expect(p.summary.split("\n").slice(4, 7)).toEqual([
+      "- Chốt 50 triệu [00:01:30]",
+      "- (Tôi) Đặt phòng [00:09:00]",
+      "- Còn thiếu báo giá",
+    ]);
+    expect(p.to).toBe("Ngân sách");
+    const q = editSummary(S, { op: "move", ...at(5), to: to(1, "before") });
+    expect(q.summary.split("\n")[1]).toBe("- [ ] Chốt 50 triệu [00:01:30]");
+    expect(q.to).toBe("Việc cần làm");
+  });
+
+  it("the last line of a section takes its heading along; an emptied action list says so, and stops saying so", () => {
+    const s = run({ op: "move", ...at(9), to: to(5, "before") });
+    expect(s).not.toContain("## Lịch");
+    expect(s).toContain("- Demo thứ 6 [00:08:40]");
+    const one = ["## Việc cần làm", "- [ ] A", "", "## X", "- B"];
+    const none = run({ op: "move", line: 1, was: one[1]!, to: to(4, "after", one) }, one.join("\n"));
+    expect(none).toEqual(["## Việc cần làm", "- Không có việc cụ thể.", "", "## X", "- B", "- A"]);
+    const back = run({ op: "move", line: 5, was: "- A", to: to(1, "after", none) }, none.join("\n"));
+    expect(back).toEqual(one);
+  });
+
+  it("lines indented under it go along, and it takes the depth of its new place", () => {
+    const s = ["## X", "- A", "  - a1", "  - a2", "- B", "- C", "  - c1"];
+    const go = (i: number, t: number, side: "before" | "after") =>
+      run({ op: "move", line: i, was: s[i]!, to: to(t, side, s) }, s.join("\n"));
+    expect(go(1, 4, "after")).toEqual(["## X", "- B", "- A", "  - a1", "  - a2", "- C", "  - c1"]);
+    expect(go(4, 1, "after")).toEqual(["## X", "- A", "  - a1", "  - a2", "- B", "- C", "  - c1"]);
+    expect(go(1, 6, "before")).toEqual(["## X", "- B", "- C", "  - A", "    - a1", "    - a2", "  - c1"]);
+    expect(go(1, 2, "after")).toEqual(s); // under itself
+  });
+
+  it("a target that is gone: an error, nothing moved", () => {
+    expect(() => editSummary(S, { op: "move", ...at(1), to: { line: 2, was: "- khác", side: "after" } })).toThrow();
+  });
+});
+
 describe("setTodo with the item's words", () => {
   it("ticks the item meant after lines moved", () => {
     const s = editSummary(S, { op: "delete", ...at(1) }).summary;

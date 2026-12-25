@@ -48,6 +48,12 @@ export const IPC_ARGS = {
       z.object({ op: z.literal("delete"), line: index, was: str }),
       z.object({ op: z.literal("below"), line: index, was: str, text: str }),
       z.object({ op: z.literal("convert"), line: index, was: str }),
+      z.object({
+        op: z.literal("move"),
+        line: index,
+        was: str,
+        to: z.object({ line: index, was: str, side: z.enum(["before", "after"]) }),
+      }),
       z.object({ op: z.literal("todo"), text: str }),
     ]),
   ]),

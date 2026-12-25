@@ -18,8 +18,8 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 - Gomnote AI (Pro): Claude and GPT models for proofreading and summaries without an API key, chosen in Settings → AI models. The text goes through our server to
   Anthropic or OpenAI; the server keeps none of it, only how much was used. Recordings are never sent.
 - Export a meeting as a PDF: summary, transcript, "My notes".
-- Edit the summary line by line: click the words to change them; the grip before a line deletes it, adds one below, or turns a point into an action item and back. "Undo" after
-  deleting. A summary you edited is kept when you summarize again.
+- Edit the summary line by line: click the words to change them; the grip before a line deletes it, adds one below, or turns a point into an action item and back. Drag the grip to
+  move a line, also between sections. "Undo" after deleting or moving. A summary you edited is kept when you summarize again.
 - Ask the AI about one line of the summary: check it against the transcript, or make it shorter. It shows the change and the sentences it rests on; you decide.
 - Claude Code as a choice for proofreading and summaries: uses your own Claude plan, no API key.
 - First step towards Windows (x64): builds and runs from source, meeting detection included. Not tried on a Windows computer yet; importing m4a/mp3 and

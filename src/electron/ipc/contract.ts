@@ -96,7 +96,7 @@ export interface IpcMethods {
   nameSpeaker: M<[id: string, speakerId: string, name: string], Result>;
   /** `text`: the item as shown, in case lines moved meanwhile. */
   setTodo: M<[id: string, index: number, done: boolean, text: string], Result>;
-  /** One line of the summary; returns the summary as saved, `to` = the section a converted line went to. */
+  /** One line of the summary; returns the summary as saved, `to` = the section a converted or moved line went to. */
   editSummary: M<[id: string, edit: SummaryEdit], Result & { summary?: string; to?: string }>;
   /** Takes back the last editSummary. */
   undoSummary: M<[id: string], Result & { summary?: string }>;

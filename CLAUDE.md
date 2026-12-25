@@ -71,7 +71,7 @@ rebuilding for Electron's ABI; for 16kHz mono WASM is more than enough). Electro
 - GPU fallback, RTF measurement, automatic model downgrade.
 - Fancy UI. App = tray icon + window (sidebar with the meeting list + details on the right). No account, no sync, no
   notes editor, no editing of the transcript. Only the "My notes" box (a plain-text textarea, auto-saved) and editing the summary
-  **line by line** (words, delete, add, point ↔ action item; no formatting): [ADR 0010](docs/decisions/0010-output-markdown.md).
+  **line by line** (words, delete, add, move, point ↔ action item; no formatting): [ADR 0010](docs/decisions/0010-output-markdown.md).
 
 ## Language layer architecture (the core, 4 layers) — [ADR 0007](docs/decisions/0007-language-layers.md)
 

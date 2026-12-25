@@ -154,8 +154,10 @@ export function markdown(
     `<li class="${todo ? "todo" : ""}${sub} editing">${todo ? `<span class="box" aria-hidden="true"></span>` : ""}${editor()}</li>`;
   const grip = (n: number) =>
     o.lines
-      ? `<button class="grip" data-action="lineMenu" data-line="${n}" title="${tr("Click for options")}" aria-label="${tr("Line options")}" aria-haspopup="menu">${ICON.grip}</button>`
+      ? `<button class="grip" data-action="lineMenu" data-line="${n}" title="${tr("Drag to move, click for options")}" aria-label="${tr("Line options")}" aria-haspopup="menu">${ICON.grip}</button>`
       : "";
+  /** Rows a line can be dropped at (line-drag.ts). */
+  const at = (n: number) => (o.lines ? ` data-line="${n}"` : "");
   const what = (n: number, inner: string) =>
     n === editAt && edit!.kind === "text"
       ? editor()
@@ -245,14 +247,14 @@ export function markdown(
           .trim();
         const done = todo[1] !== " ";
         out.push(
-          `<li class="todo${sub}${done ? " done" : ""}">${grip(i)}<span class="box" data-action="todo" data-i="${n}" role="checkbox" aria-checked="${done}" tabindex="0"` +
+          `<li class="todo${sub}${done ? " done" : ""}"${at(i)}>${grip(i)}<span class="box" data-action="todo" data-i="${n}" role="checkbox" aria-checked="${done}" tabindex="0"` +
             ` aria-label="${esc(words)}" title="${done ? tr("Mark as not done") : tr("Mark as done")}">${ICON.check}</span>` +
             `${what(i, inline(words))}${inline(stamps.join(" "))}</li>`,
         );
       } else if (i === editAt && edit!.kind === "text")
-        out.push(`<li class="${sub.trim()}">${editor()} ${inline((m[2]!.match(TS_RE) ?? []).join(" "))}</li>`);
-      else if (inTodos && NO_TODOS.test(m[2]!.trim())) out.push(edit?.kind === "todo" ? "" : `<li>${inline(m[2]!)}</li>`);
-      else out.push(`<li class="${sub.trim()}">${grip(i)}${what(i, inline(m[2]!))}</li>`);
+        out.push(`<li class="${sub.trim()}"${at(i)}>${grip(i)}${editor()} ${inline((m[2]!.match(TS_RE) ?? []).join(" "))}</li>`);
+      else if (inTodos && NO_TODOS.test(m[2]!.trim())) out.push(edit?.kind === "todo" ? "" : `<li${at(i)}>${inline(m[2]!)}</li>`);
+      else out.push(`<li class="${sub.trim()}"${at(i)}>${grip(i)}${what(i, inline(m[2]!))}</li>`);
       if (i === o.ask?.line) out.push(`<li class="line-ask${sub}" id="lineAsk">${o.ask.card}</li>`);
       if (i === editAt && edit!.kind === "below") out.push(newLine(!!todo, sub));
     } else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {

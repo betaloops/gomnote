@@ -1513,7 +1513,12 @@ describe("anything in any order", () => {
           const line = 1 + rnd(all.length - 1);
           const [at, word] = [{ line, was: all[line]! }, `<${c.name}/${i}>`];
           const own = [...lines].filter((w) => at.was.includes(w));
-          if (own.length && rnd(3) === 0) {
+          const others = all.flatMap((l, k) => (k !== line && l.startsWith("- ") ? [k] : []));
+          if (others.length && rnd(3) === 0) {
+            const k = others[rnd(others.length)]!;
+            c.edit({ op: "move", ...at, to: { line: k, was: all[k]!, side: rnd(2) ? "before" : "after" } });
+            say(`moves line ${line} to ${k}`);
+          } else if (own.length && rnd(3) === 0) {
             c.edit({ op: "delete", ...at });
             for (const w of own) lines.delete(w);
             say(`deletes the line of ${own.join()}`);

@@ -118,6 +118,7 @@ export type SummaryEdit =
   | { op: "delete"; line: number; was: string }
   | { op: "below"; line: number; was: string; text: string }
   | { op: "convert"; line: number; was: string }
+  | { op: "move"; line: number; was: string; to: { line: number; was: string; side: "before" | "after" } }
   | { op: "todo"; text: string };
 
 /** Same shape as src/domain/summarize/line.ts: what the LLM says about one line of the summary. */
