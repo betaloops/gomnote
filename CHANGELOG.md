@@ -11,6 +11,7 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 - Sync between your computers (Pro, free during the beta: [gomnote.app/pro](https://gomnote.app/pro)): transcripts, summaries, "My notes", folders, terms,
   templates and contacts. Off until you turn it on in Settings → Sync.
   - Encrypted on the device before it is sent; the server has no key. A recovery code opens the data on another computer. Recordings are never sent.
+  - Settings → Sync lists what syncs. "My notes", terms, templates and contacts (with voice data) can each be turned off, per computer.
   - Works offline. Edits made on two computers are merged; two edits of the same place in "My notes" are both kept.
   - "Keep only on this computer" leaves a meeting out. Deleted meetings can be restored for 30 days (notes, not the recording).
   - Settings → Sync lists your computers and when each last synced. From there: remove a computer, make a new recovery code, turn sync off, delete the synced data.

@@ -98,6 +98,22 @@ export type Contents = {
 };
 export type PartName = keyof Contents & string;
 
+/** What the user can leave out on a computer (config `sync`). Everything else goes with the meetings. */
+export const SYNC_KINDS = ["mine", "terms", "templates", "contacts"] as const;
+export type SyncKind = (typeof SYNC_KINDS)[number];
+
+const KIND_OF: Record<string, SyncKind> = {
+  mine: "mine",
+  terms: "terms",
+  fixes: "terms",
+  templates: "templates",
+  voices: "contacts",
+  // The voices in a meeting are as biometric as the contacts they belong to.
+  voice: "contacts",
+};
+/** The choice that decides about part `name`; null = always synced. */
+export const syncKindOf = (name: string): SyncKind | null => KIND_OF[name.split("/")[0]!] ?? null;
+
 const SCHEMAS: Record<string, z.ZodType> = { info, mine, voice, summary, transcript, ...LIBRARY_SCHEMAS };
 
 /** Written by a newer app in a way this one cannot read: left alone, never sent back. */
@@ -164,6 +180,8 @@ export const syncStateSchema = z.object({
   excluded: z.array(z.string()).default([]),
   /** Sync was ended here (not: signed out). What is deleted meanwhile is deleted only here. */
   off: z.boolean().default(false),
+  /** Kinds (SYNC_KINDS) left out in the last pass: once one is synced again, every meeting is compared. */
+  leftOut: z.array(z.string()).default([]),
 });
 export type SyncState = z.infer<typeof syncStateSchema>;
 

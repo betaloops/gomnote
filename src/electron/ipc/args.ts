@@ -4,6 +4,7 @@
  */
 import { z } from "zod";
 import { FEATURES } from "../../core/cloud.js";
+import { SYNC_KINDS } from "../../core/schema/sync.js";
 import type { IpcMethod, IpcMethods } from "./contract.js";
 
 const str = z.string().max(1_000_000);
@@ -119,6 +120,7 @@ export const IPC_ARGS = {
   openUpgrade: z.tuple([z.enum(FEATURES)]),
   syncAsked: none,
   syncDismiss: none,
+  setSyncKind: z.tuple([z.enum(SYNC_KINDS), z.boolean()]),
   syncStart: none,
   syncConfirm: none,
   syncEnter: z.tuple([z.string().max(200)]),

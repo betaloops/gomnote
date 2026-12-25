@@ -14,6 +14,7 @@ import { TemplateRepo } from "../../src/adapters/storage/templates.js";
 import { VoiceRepo } from "../../src/adapters/storage/voices.js";
 import { emptyStats, type NoteJson, type SessionMeta, type SummaryVersion } from "../../src/core/data.js";
 import type { FeatureState } from "../../src/core/cloud.js";
+import { SYNC_KINDS, type SyncKind } from "../../src/core/schema/sync.js";
 import { enroll } from "../../src/domain/speaker/voices.js";
 import { selectSummaryVersion } from "../../src/domain/output/markdown.js";
 import { encodePart } from "../../src/adapters/cloud/parts.js";
@@ -124,6 +125,8 @@ function computer(name: string, o: { feature?: FeatureState } = {}) {
     } as SyncKeys | null,
     features: { sync: o.feature ?? ("available" as FeatureState), llm: "locked" as FeatureState },
     busy: new Set<string>(),
+    /** What the user turned off in Settings → Sync. */
+    leftOut: new Set<SyncKind>(),
     editing: null as string | null,
     notices: [] as string[],
     logs: [] as string[],
@@ -143,6 +146,7 @@ function computer(name: string, o: { feature?: FeatureState } = {}) {
         root: () => root,
         notesDir: () => notesDir,
         library: lib,
+        syncs: (k) => !c.leftOut.has(k),
         libraryChanged: () => void c.libraryChanges++,
         computerName: name,
         appVersion: "1.0.0",
@@ -1246,6 +1250,129 @@ describe("folders, terms, fixes, templates, contacts", () => {
   });
 });
 
+describe("choosing what syncs", () => {
+  /** Names of the parts on the server, without versions. */
+  const sent = () => new Set([...server.parts.values()].flatMap((m) => [...m.keys()].map((p) => p.split("/")[0])));
+  const fill = (c: ReturnType<typeof computer>) => {
+    c.lib.glossary.addTerm("Skytalk");
+    c.lib.lexicon.addVariant("Skytalk", "sờ cai tóc");
+    c.lib.templates.save([{ id: "daily", name: "Mẫu", hint: "", sections: [], rules: "luật" }]);
+    c.contact("Lan", 30);
+    c.record();
+    c.mine("ghi chú riêng");
+  };
+
+  it("left out from the start: never sent, not even the voices in a meeting; the rest is", async () => {
+    const parts: Record<SyncKind, string[]> = {
+      mine: ["mine"],
+      terms: ["terms", "fixes"],
+      templates: ["templates"],
+      contacts: ["voices", "voice"],
+    };
+    const all = Object.values(parts).flat();
+    for (const kind of SYNC_KINDS) {
+      server = new SyncServer();
+      const a = computer(`A-${kind}`);
+      a.leftOut.add(kind);
+      fill(a);
+      await settle(a);
+      expect(sent()).toEqual(new Set(["info", "summary", "transcript", ...all.filter((p) => !parts[kind].includes(p))]));
+      expect(a.mark()).toBeNull();
+    }
+  });
+
+  it("everything left out: the meetings still arrive, without it", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    for (const k of SYNC_KINDS) b.leftOut.add(k);
+    fill(a);
+    await settle(a, b);
+    expect(b.get().summary).toBe(a.get().summary);
+    expect(b.get().myNotes).toBe("");
+    expect(b.library()).toMatchObject({ contacts: [], templates: [] });
+    expect(b.lib.glossary.terms()).not.toContain("Skytalk");
+    // Turned on: all of it comes.
+    b.leftOut.clear();
+    await settle(b, a);
+    expect(shown(b)).toEqual(shown(a));
+    expect(a.get().myNotes).toBe("ghi chú riêng");
+    expect(b.library()).toEqual(a.library());
+    expect(b.note().summaries![0]!.speakers![0]!.centroid).toEqual([0.6, 0.8]);
+  });
+
+  it("turned off for a while, edited on both: neither sees the other's, then they meet", async () => {
+    const { a, b } = await pair();
+    a.mine("chung");
+    await settle(a, b);
+    a.leftOut.add("mine").add("contacts");
+    a.mine("chung\ntừ A");
+    a.contact("Lan", 30);
+    b.mine("từ B\nchung");
+    b.contact("Minh", 30);
+    a.tick(0);
+    await settle(a, b);
+    expect([a.get().myNotes, b.get().myNotes]).toEqual(["chung\ntừ A", "từ B\nchung"]);
+    expect(b.done()).toEqual([true, false]);
+    a.restart();
+    await settle(a, b);
+    a.leftOut.clear();
+    await settle(a, b);
+    for (const c of [a, b]) {
+      expect(c.get().myNotes).toBe("từ B\nchung\ntừ A");
+      expect(
+        c
+          .library()
+          .contacts.map((v) => v.name)
+          .sort(),
+      ).toEqual(["Lan", "Minh"]);
+    }
+  });
+
+  it("turned off in the middle of a pass, or while an answer was lost: not sent from then on", async () => {
+    for (const lost of [false, true]) {
+      server = new SyncServer();
+      const a = computer(`A-${lost}`);
+      fill(a);
+      server.fault = (call, done) => {
+        if (lost && call.includes("mine") && !done) offline();
+        if (!lost && call.includes("summary") && done) a.leftOut.add("mine");
+      };
+      await a.sync();
+      a.leftOut.add("mine");
+      server.fault = null;
+      await settle(a);
+      expect(sent().has("mine")).toBe(false);
+      expect(sent().has("info")).toBe(true);
+      a.leftOut.clear();
+      await settle(a);
+      expect(sent().has("mine")).toBe(true);
+    }
+  });
+
+  it("deleted on another computer: in the Trash here too, with the notes that were not synced", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    b.leftOut.add("mine");
+    a.record();
+    await settle(a, b);
+    b.mine("chỉ ở B");
+    a.remove();
+    await settle(a, b);
+    expect(b.ids()).toEqual([]);
+    expect(b.trashed().length).toBeGreaterThan(0);
+  });
+
+  it("edited elsewhere in a part left out here: deleting here still deletes", async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    b.leftOut.add("mine");
+    a.record();
+    await settle(a, b);
+    a.mine("sửa ở A");
+    await settle(a, b);
+    b.remove();
+    await settle(b, a);
+    expect([a.ids(), b.ids(), b.notices]).toEqual([[], [], []]);
+  });
+});
+
 describe("another account on the same computer", () => {
   it("its meetings are not sent before the user says so; new ones are", async () => {
     const { a } = await pair();
@@ -1342,6 +1469,11 @@ describe("anything in any order", () => {
         const c = cs[rnd(3)]!;
         const here = c.ids().length > 0;
         if (rnd(3) === 0) editLibrary(c, i);
+        if (rnd(6) === 0) {
+          const kind = SYNC_KINDS[rnd(SYNC_KINDS.length)]!;
+          if (!c.leftOut.delete(kind)) c.leftOut.add(kind);
+          history.push(`${c.name}: ${c.leftOut.has(kind) ? "leaves out" : "syncs"} ${kind}`);
+        }
         const op = here ? rnd(14) : 9 + rnd(5);
         const say = (s: string) => history.push(`${c.name}: ${s}`);
         if (op < 2) {
@@ -1407,6 +1539,7 @@ describe("anything in any order", () => {
         }
       }
       for (const turnOn of on.values()) turnOn();
+      for (const c of cs) c.leftOut.clear();
       const why = () => `run ${run}\n${history.join("\n")}\n${cs.map((c) => c.logs.join("\n")).join("\n--\n")}`;
       // "Keep only…" is undone everywhere: then nothing keeps them from agreeing.
       for (let k = 0; k < 3; k++) {

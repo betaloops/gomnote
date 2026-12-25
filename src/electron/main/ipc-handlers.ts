@@ -29,7 +29,7 @@ import { REC_CHANNEL, type IpcMethod } from "../ipc/contract.js";
 import { handleIpc, installContractChannel, type Handler } from "../ipc/main.js";
 import { isMeetingId, meetingDir } from "../../app/meetings.js";
 import type { MeetingService } from "../../app/meeting-service.js";
-import { writeMeetingDetect, writeUiLanguage } from "../../app/settings.js";
+import { writeMeetingDetect, writeSyncKind, writeUiLanguage } from "../../app/settings.js";
 import { CLAUDE_CODE_SETUP_URL } from "../../adapters/llm/claude-code/claude-code.js";
 import type { AccountService } from "../../app/account.js";
 import type { SyncService } from "../../app/sync.js";
@@ -250,6 +250,13 @@ export function installIpc(c: IpcContext): void {
   };
   handle("syncAsked", () => c.sync?.asked());
   handle("syncDismiss", () => c.sync?.dismiss());
+  handle("setSyncKind", (kind, on) => {
+    writeSyncKind(c.configFile, kind, on);
+    cfg.sync[kind] = on;
+    if (state.sync) state.sync = { ...state.sync, kinds: { ...cfg.sync } };
+    store.changed();
+    c.syncEngine?.choiceChanged();
+  });
   handle("syncStart", () => sync().start());
   handle("syncConfirm", () => sync().confirm());
   handle("syncEnter", (code) => sync().enter(code));

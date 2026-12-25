@@ -341,6 +341,19 @@ export interface Config {
     /** Cài đặt → Ngôn ngữ giao diện (src/core/i18n/): "en" (default), "vi" or "system" (follow macOS). UI only. */
     language: "vi" | "en" | "system";
   };
+  /**
+   * What this computer syncs besides the meetings (Cài đặt → Đồng bộ; docs/design/sync.md "Choosing what syncs"). Off = neither
+   * sent nor received here. Recordings are not in it: they are never sent.
+   */
+  sync: {
+    /** "My notes" of each meeting. */
+    mine: boolean;
+    /** Term library and transcription fixes. */
+    terms: boolean;
+    templates: boolean;
+    /** Contacts, and the voice data of the speakers in each meeting. */
+    contacts: boolean;
+  };
   profile: {
     /** The user's own name: shown instead of "Tôi" in the app (action items, their filter). "" = not set. */
     name: string;
@@ -531,6 +544,7 @@ export function defaultConfig(): Config {
       ],
     },
     ui: { language: "en" },
+    sync: { mine: true, terms: true, templates: true, contacts: true },
     profile: { name: "", about: "" },
     update: { check: true },
     dataset: { enabled: false, copyAudio: true },

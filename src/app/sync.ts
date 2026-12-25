@@ -69,7 +69,7 @@ export interface SyncDeps {
 }
 
 /** The keys' part of what the window shows. */
-export type KeysView = Omit<SyncView, "status">;
+export type KeysView = Omit<SyncView, "status" | "kinds">;
 
 const accountLabel = (userId: string) => ["account-key", userId] as const;
 const workspaceLabel = (ws: string, version: number) => ["workspace-key", ws, version] as const;

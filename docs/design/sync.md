@@ -30,10 +30,32 @@ Three rules decide everything below:
 - A meeting marked "Keep only on this computer" is never sent.
 - `sources` in note.json holds local paths, which can contain the user's name: never sent.
 
+### Choosing what syncs
+
+Settings → Sync → "What syncs" lists it all, with a switch where there is a choice. The dialog that turns sync on has the same list, so the choice can be made before
+anything is sent.
+
+| Row | Parts ([Objects](#objects)) | |
+|---|---|---|
+| Meetings | `info`, `summary`, `transcript`, `folders` | always; one meeting stays here with "Keep only on this computer" |
+| My notes | `mine` | switch |
+| Terms | `terms`, `fixes` | switch |
+| Summary templates | `templates` | switch |
+| Contacts and voices | `voices/<model>`, and `voice` of every meeting: just as biometric | switch |
+| Recordings | none: sync has no part for audio | a disabled switch, "Never synced" |
+
+- The choice is per computer (config `sync`, all on by default), like turning sync off. Off = neither sent nor fetched here. Other computers go on.
+- What was sent before stays on the server, and the pane says so: only "Synced data" → "Delete…" removes it.
+- Speaker names are part of the summary, so they sync with contacts off too; only the voice stays here.
+- Checked again right before each part is sent, so a switch turned off during a pass, or before a lost answer is retried, holds from the next part on.
+- A part left out keeps its revision and its merge base. Turned on again, it is fetched and merged as after a long time offline, and every meeting is compared
+  once, because edits made meanwhile are in no signature (`leftOut` in `state.json` tells that this is needed).
+- A meeting deleted on another computer goes to the Trash here too, with "My notes" that were left out. Edits elsewhere to a part left out here do not stop a deletion here.
+
 ## What the user sees
 
-**Turning it on.** After sign-in, if the account has the feature, the app asks once (not while recording). The dialog says what is sent, that recordings stay, that voice
-data (biometric) is included, and that we cannot read any of it. "Not now" sends nothing; it can be turned on later in Settings → Sync.
+**Turning it on.** After sign-in, if the account has the feature, the app asks once (not while recording). The dialog lists what is sent, with
+the switches of ["Choosing what syncs"](#choosing-what-syncs), that recordings stay, that voice data (biometric) is included, and that we cannot read any of it. "Not now" sends nothing; it can be turned on later in Settings → Sync.
 
 - **First computer:** the app makes a recovery code. The user copies it or saves it to a file and confirms before anything is sent. The dialog says that
   without the code and without a computer that is already set up, nobody can recover what is on the server. If the answer to the confirmation is
@@ -182,7 +204,7 @@ more from the start; contents it has are not fetched again.
 **Finding local changes.** At each sync the app compares files with what it last synced (time and size, then hash). Events in the app only make it
 start sooner. Changes made by the CLI are therefore found too.
 
-**Local state.** `sync/` in the app home, one folder per account: `state.json` (`seq`, `epoch`, meetings left out, sync turned off here), and per meeting the revision of each part, unsent
+**Local state.** `sync/` in the app home, one folder per account: `state.json` (`seq`, `epoch`, meetings left out, kinds left out, sync turned off here), and per meeting the revision of each part, unsent
 deletions and a copy of the last synced `info`, `mine`, `summary` and `voice` (the base for merging). `library.json` and `library.base.json`: the same for the library. If it is lost or unreadable, the next sync compares everything again. That never deletes anything.
 
 ## Two computers changed the same part
@@ -366,6 +388,6 @@ Not the port your own app uses: a server with another database ends its session.
 7. Load test: done on a development machine, on Cloudflare not yet. Then release.
 
 Tests: merging as pure functions, every pair of edits; computers in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders
-(`test/app/sync-engine.test.ts`), also with random histories on three computers that turn sync off and on: `SYNC_RUNS=300 SYNC_FROM=1000` runs more and other ones than the 40 of `npm test`. Run some after every change of
+(`test/app/sync-engine.test.ts`), also with random histories on three computers that turn sync, and what syncs, off and on: `SYNC_RUNS=300 SYNC_FROM=1000` runs more and other ones than the 40 of `npm test`. Run some after every change of
 the engine or of merging. Speaker
 names and ticks unchanged after a round trip; a meeting kept on one computer never reaches the server; server tests that one workspace cannot reach another; the cases in [pro.md](pro.md#adding-a-pro-feature).

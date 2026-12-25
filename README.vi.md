@@ -132,7 +132,7 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - tài khoản (không bắt buộc, đăng nhập bằng Google): server của chúng tôi lưu email, mã tài khoản Google, tên và phần "Về bạn và công việc".
     Không đăng nhập thì app chỉ hỏi server này xem có bản mới không.
   - đồng bộ giữa các máy của bạn (Pro, chỉ chạy khi bạn bật): transcript, tóm tắt, "Ghi chú của tôi", thư mục, thuật ngữ, mẫu tóm tắt và danh bạ,
-    kể cả đặc trưng giọng nói. Tất cả được **mã hoá trên máy bạn trước khi gửi**, chúng tôi không có khoá để đọc. File ghi âm không bao giờ được gửi.
+    kể cả đặc trưng giọng nói. "Ghi chú của tôi", thuật ngữ, mẫu tóm tắt và danh bạ có thể tắt riêng trong Cài đặt → Đồng bộ. Tất cả được **mã hoá trên máy bạn trước khi gửi**, chúng tôi không có khoá để đọc. File ghi âm không bao giờ được gửi.
     Server vẫn thấy tài khoản, số cuộc họp, dung lượng và thời điểm thay đổi. Nếu mất mã khôi phục và không còn máy nào đã bật đồng bộ,
     không ai mở lại được dữ liệu trên server.
   - Chúng tôi giữ gì, trong bao lâu và cách xoá: [gomnote.app/privacy](https://gomnote.app/privacy).
