@@ -96,8 +96,8 @@ builds, with the Vulkan SDK, and names the command for whatever is missing.
 
 Tried on macOS with Wine and Electron's real Windows files (the servers were stand-ins): install, update over an older version, refusal while the app is open, `/D=`
 on another folder, uninstall with the data kept; the packaged CLI and ONNX Runtime start. 123 MB for a 433 MB folder without the servers.
-**Not tried yet**: on Windows at all: the server build with .dll backends, the setup pages, taskbar and notifications of the installed app, a PC without developer
-tools, one without a Vulkan driver, a signed build.
+Tried on Windows: an unsigned build, made and installed on the development PC.
+**Not tried yet**: a PC without developer tools, one without a Vulkan driver, a signed build.
 
 ## Publishing a version
 
