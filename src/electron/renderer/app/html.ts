@@ -58,6 +58,11 @@ export function setHtml(el: Element, markup: Html | ""): void {
   el.innerHTML = markup.toString();
 }
 
+/** At the cursor of the field being typed in, as if typed: the browser can undo it. */
+export function typeHtml(markup: Html): void {
+  document.execCommand("insertHTML", false, markup.toString());
+}
+
 /** Replace the element itself (outerHTML). */
 export function replaceHtml(el: Element, markup: Html): void {
   el.outerHTML = markup.toString();

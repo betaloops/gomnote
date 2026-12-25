@@ -140,6 +140,15 @@ describe("pdfHtml", () => {
   });
 });
 
+describe("bold and italic", () => {
+  it("are printed in the summary and My notes; a bold owner is still the user", () => {
+    const m = meeting({ summary: "## Việc cần làm\n- [ ] **(Tôi) Gửi *plan***", myNotes: "Gọi **khách**\n2*3*4 <b>" });
+    const h = page({ summary: true, transcript: false, notes: true }, "Vũ", m);
+    expect(h).toContain("<strong>(Vũ) Gửi <em>plan</em></strong>");
+    expect(h).toContain("Gọi <strong>khách</strong>\n2*3*4 &lt;b&gt;");
+  });
+});
+
 describe("pdfLine", () => {
   const d = { title: "A <b> {page}", date: "7/12" };
   const tpl = defaultPdfTemplate();

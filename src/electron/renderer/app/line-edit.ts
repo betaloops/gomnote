@@ -12,6 +12,7 @@ import { closeMenu, loadMeetings, showMenu } from "./actions.js";
 import { summaryPeople } from "./meeting.js";
 import { renderMain } from "./shell.js";
 import { TS_RE, summaryLine, todoOwner } from "./markdown.js";
+import { format, type Mark, placeOf, richText, select } from "./rich.js";
 
 const UNDO_MS = 8000;
 
@@ -57,14 +58,11 @@ export function focusLine(at: { x: number; y: number } | number | null): void {
   el.focus({ preventScroll: at !== null });
   const sel = window.getSelection();
   if (!sel) return;
-  let r: Range | null = null;
   if (typeof at === "number") {
-    const node = el.firstChild;
-    if (node) {
-      r = document.createRange();
-      r.setStart(node, Math.min(at, node.textContent?.length ?? 0));
-    }
-  } else if (at) r = document.caretRangeFromPoint(at.x, at.y);
+    select(el, { line: 0, col: at });
+    return;
+  }
+  let r = at && document.caretRangeFromPoint(at.x, at.y);
   if (!r || !el.contains(r.startContainer)) {
     r = document.createRange();
     r.selectNodeContents(el);
@@ -78,7 +76,21 @@ export function focusLine(at: { x: number; y: number } | number | null): void {
 export function lineCaret(): number | null {
   const el = $("#lineEditor");
   const sel = window.getSelection();
-  return el && document.activeElement === el && sel?.focusNode && el.contains(sel.focusNode) ? sel.focusOffset : null;
+  return el && document.activeElement === el && sel?.focusNode && el.contains(sel.focusNode)
+    ? placeOf(el, sel.focusNode, sel.focusOffset).col
+    : null;
+}
+
+/** Bold or italic on words selected in line `n` without its editor open: it opens, with the same words selected. */
+export async function formatLine(n: number, from: number, to: number, m: Mark): Promise<void> {
+  const id = S.detail?.id;
+  const line = await settled(n);
+  if (line === null || S.detail?.id !== id) return;
+  startLine("text", line);
+  const el = $("#lineEditor");
+  if (!el) return;
+  select(el, { line: 0, col: from }, { line: 0, col: to });
+  format(m);
 }
 
 function cancelLine(): void {
@@ -96,7 +108,11 @@ export function commitLine(): Promise<void> {
 
 async function save(e: NonNullable<typeof S.lineEdit>): Promise<void> {
   const typed = oneLine(e.text);
-  const text = e.me && typed.startsWith(e.me.shown) ? e.me.raw + typed.slice(e.me.shown.length) : typed;
+  // The name may have become bold.
+  const marks = /^\*{0,3}/.exec(typed)![0];
+  const bare = (s: string) => s.replace(/^\*{0,3}/, "");
+  const mine = e.me && bare(typed).startsWith(bare(e.me.shown));
+  const text = mine ? marks + bare(e.me!.raw) + bare(typed).slice(bare(e.me!.shown).length) : typed;
   const at = { line: e.line, was: e.was };
   const edit: SummaryEdit | null =
     typed === e.from || (!typed && e.kind !== "text")
@@ -222,12 +238,12 @@ export async function lineAction(action: string, el: HTMLElement): Promise<void>
 export function installLineEdit(): void {
   document.addEventListener("input", (e) => {
     const t = e.target as HTMLElement;
-    if (t.id === "lineEditor" && S.lineEdit) S.lineEdit.text = t.textContent ?? "";
+    if (t.id === "lineEditor" && S.lineEdit) S.lineEdit.text = richText(t);
   });
   document.addEventListener("keydown", (e) => {
     const t = e.target as HTMLElement;
     // While an input method composes, Enter and Escape are its own.
-    if (t.id !== "lineEditor" || e.isComposing) return;
+    if (t.id !== "lineEditor" || e.isComposing || S.composing) return;
     if (e.key === "Enter") {
       e.preventDefault();
       void commitLine();

@@ -1,4 +1,5 @@
 /** Shared state of the app window (one object, `S`), the bridge, small DOM helpers, theme. */
+import type { Place } from "./marks.js";
 import type { Player } from "./player.js";
 
 export const B = window.bridge;
@@ -151,9 +152,11 @@ export interface State {
   } | null;
   /**
    * The grip of a line is pressed (line-drag.ts), null = no. `lines`: the summary when pressed; `on`: it moved, so this is a
-   * drag; `over`: dropped or given up, the release is still to come; `to`: where it would go now.
+   * drag; `over`: dropped or given up, the release is still to come; `to`: where it would go now. `what`: a line of the summary or of
+   * "My notes" (its lines are numbered from 0).
    */
   lineDrag: {
+    what: "summary" | "notes";
     id: string;
     line: number;
     lines: string[];
@@ -171,6 +174,8 @@ export interface State {
   afterPress: (() => void)[];
   /** renderMain is replacing the page: a field that loses the cursor was not left. */
   drawing: boolean;
+  /** An input method (Vietnamese typing) is putting a word together: the page is not redrawn under it. */
+  composing: boolean;
   /** Transcript compared with another version of the note (index `with`); diff null while loading. */
   txCmp: { with: number; diff: TranscriptDiff | null; error?: string; at: number } | null;
   /** Mục "Thuật ngữ": loaded when opened, replaced by each edit's result. */
@@ -216,6 +221,11 @@ export interface State {
   /** What main was told about the cursor in "My notes" (undefined = nothing yet). */
   notesFocus: string | null | undefined;
   notesTimer: number;
+  /**
+   * "My notes" step by step, for undo: `list[at]` is the step shown; `shown`: the text it was last known to have (a word being
+   * composed is no step yet); `typing`: when the last step began to be typed, so that more of it joins in.
+   */
+  notesUndo: { id: string; list: { text: string; at: Place }[]; at: number; shown: string; typing: number } | null;
   player: Player | null;
   /** Segment ids highlighted as being heard. */
   heard: Set<string>;
@@ -291,6 +301,7 @@ export const S: State = {
   pressing: false,
   afterPress: [],
   drawing: false,
+  composing: false,
   txCmp: null,
   terms: null,
   termsIgnoredOpen: false,
@@ -311,6 +322,7 @@ export const S: State = {
   notesRev: 0,
   notesFocus: undefined,
   notesTimer: 0,
+  notesUndo: null,
   player: null,
   heard: new Set<string>(),
   userScrollAt: 0,

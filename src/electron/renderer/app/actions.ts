@@ -10,7 +10,6 @@ import {
   flushNotes,
   keepItem,
   loadCompare,
-  notesTyped,
   recordingAway,
   requestStop,
   stepDiff,
@@ -33,6 +32,7 @@ import {
 import { flipTodo, renderTx, todoIndex, todoText, transcriptText } from "./transcript.js";
 import { askAction } from "./line-ask.js";
 import { lineAction, settleLine } from "./line-edit.js";
+import { noteAction } from "./notes-edit.js";
 import { liveTermAct, pickAbout, setLiveFolder } from "./live.js";
 import { loadSettings } from "./settings.js";
 import { closeKeyDialog, connectKey, keyOf, openKeyDialog, ownerName, removeKeyText } from "./key-dialog.js";
@@ -619,6 +619,11 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
     case "lineTodo":
     case "undoSummary":
       return lineAction(action, el);
+    case "noteMenu":
+    case "noteTodo":
+    case "noteDelete":
+    case "undoNotes":
+      return noteAction(action, el);
     case "lineCheck":
     case "lineShorten":
     case "askRetry":
@@ -928,6 +933,7 @@ export function installActions(): void {
         "folderTemplateMenu",
         "todoWhoMenu",
         "lineMenu",
+        "noteMenu",
         "tplMenu",
         "tplNew",
         "profileMenu",
@@ -985,7 +991,6 @@ export function installActions(): void {
       S.txQuery = t.value;
       renderTx();
     }
-    if (t.id === "myNotes") notesTyped(t.value);
     if (t.id === "termSearch") filterTerms(t.value);
     if (t.dataset.tpl) tplTyped();
     if (t.id === "contactSearch") filterContacts(t.value);
@@ -1077,7 +1082,7 @@ export function installActions(): void {
     "blur",
     (e) => {
       const t = e.target;
-      if (t instanceof HTMLTextAreaElement && t.id === "myNotes") {
+      if (t instanceof HTMLElement && t.id === "myNotes") {
         void flushNotes();
         setTimeout(tellNotesFocus, 0); // once the focus has moved
         return;

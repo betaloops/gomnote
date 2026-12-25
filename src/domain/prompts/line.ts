@@ -2,6 +2,7 @@
  * What is sent to the LLM about ONE line of the summary (domain/summarize/line.ts): check it against the transcript, or
  * make it shorter. Contract (test/domain/prompts.test.ts): the prompts name only fields of their schema.
  */
+import { plainMarks } from "../output/marks.js";
 import { SPEAKERS_RULE, USER_NOTES_MAX } from "./summary.js";
 
 const CHECK_HEAD = `Bạn kiểm tra MỘT dòng trong biên bản của một cuộc họp nói tiếng Việt, có thể chèn thuật ngữ tiếng Anh.
@@ -66,7 +67,7 @@ export function lineBlock(x: { todo: boolean; owner: string; text: string }): st
 
 /** The line last: what is asked about is read right before the answer. */
 export function checkMessage(x: { todo: boolean; owner: string; text: string }, transcript: string, notes = ""): string {
-  const mine = plain(notes).slice(0, USER_NOTES_MAX);
+  const mine = plain(plainMarks(notes)).slice(0, USER_NOTES_MAX);
   return [
     `Transcript cuộc họp:\n\n<transcript>\n${plain(transcript)}\n</transcript>`,
     ...(mine ? [`<my_notes>\n${mine}\n</my_notes>`] : []),

@@ -302,6 +302,7 @@ describe("summarize with the user's notes (Ghi chú của tôi)", () => {
   it("no notes: the prompt is exactly the old one", () => {
     expect(summarySystem(false)).toBe(SUMMARY_SYSTEM);
     expect(notesBlock("  \n")).toBe("");
+    expect(notesBlock("Gọi **khách**\n* 2*3*4")).toBe(notesBlock("Gọi khách\n* 2*3*4"));
   });
   it("one pass: the rule in the system prompt, the notes after the transcript", async () => {
     const { p, calls } = provider(100_000);

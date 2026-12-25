@@ -8,6 +8,7 @@ import { APP } from "../../core/app.js";
 import { lang, t } from "../../core/i18n/index.js";
 import type { MeetingSpeaker, Segment } from "../../core/types.js";
 import { formatTime } from "./markdown.js";
+import { marksHtml } from "./marks.js";
 
 /** What the user chose to export. */
 export interface PdfParts {
@@ -127,11 +128,14 @@ const TODO = /^(\s*[-*•]\s+\[[ xX]\]\s+)(.*)$/;
  */
 function nameMe(summary: string, me: string): string {
   if (!me) return summary;
-  const item = (s: string) => {
+  const item = (whole: string) => {
+    // Marks before the brackets: the name, or the whole item, is bold.
+    const marks = /^\*{1,3}(?=\()/.exec(whole)?.[0] ?? "";
+    const s = whole.slice(marks.length);
     const brackets = OWNER.exec(s);
     if (!brackets) return s.replace(/^(\*\*)?Tôi(?=(?:\*\*)?(?:[\s:,–-]|$))/u, (_m, bold = "") => `${bold}${me}`);
     const owners = brackets[1]!.split(",").map((o) => (/^tôi$/iu.test(o.trim()) ? me : o.trim()));
-    return `(${owners.join(", ")})${s.slice(brackets[0].length)}`;
+    return `${marks}(${owners.join(", ")})${s.slice(brackets[0].length)}`;
   };
   return summary
     .split("\n")
@@ -154,14 +158,11 @@ const STAMP_EVERY = 60;
 
 /** Timestamps link to the transcript when it is in the file (`at` = its segment), and are left out when it is not. */
 function inline(s: string, at: ((sec: number) => number) | null): string {
-  return esc(at ? s : s.replace(TS, ""))
-    .replace(/`([^`]+)`/g, "<code>$1</code>")
-    .replace(/\*\*([^*]+)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^*])\*([^*\s][^*]*)\*/g, "$1<em>$2</em>")
-    .replace(TS, (_m, h: string | undefined, m: string, sec: string) => {
-      const n = Number(h ?? 0) * 3600 + Number(m) * 60 + Number(sec);
-      return ` <a class="ts" href="#s${at?.(n)}">${formatTime(n)}</a>`;
-    });
+  const words = esc(at ? s : s.replace(TS, "")).replace(/`([^`]+)`/g, "<code>$1</code>");
+  return marksHtml(words).replace(TS, (_m, h: string | undefined, m: string, sec: string) => {
+    const n = Number(h ?? 0) * 3600 + Number(m) * 60 + Number(sec);
+    return ` <a class="ts" href="#s${at?.(n)}">${formatTime(n)}</a>`;
+  });
 }
 
 function summaryHtml(md: string, at: ((sec: number) => number) | null): string {
@@ -233,7 +234,12 @@ export function pdfHtml(d: PdfDoc, tpl: PdfTemplate): string {
   const meta = [d.date, d.duration].map(esc).join(" · ");
   const parts = [
     d.summary ? summaryHtml(d.summary, at) : "",
-    d.notes ? `<h2>${esc(t("My notes"))}</h2>\n<div class="notes">${esc(d.notes)}</div>` : "",
+    d.notes
+      ? `<h2>${esc(t("My notes"))}</h2>\n<div class="notes">${d.notes
+          .split("\n")
+          .map((l) => marksHtml(esc(l)))
+          .join("\n")}</div>`
+      : "",
     d.transcript
       ? `<h2${d.summary || d.notes ? ' class="new-page"' : ""}>${esc(t("Transcript"))}</h2>\n${transcriptHtml(d.transcript)}`
       : "",

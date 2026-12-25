@@ -9,7 +9,7 @@ Design notes: how this part works, why, and the measurements so far.
 
 **My notes**: `notes.md` in the session folder (not in session.json: that file belongs to the recorder while recording), written atomically,
 empty = delete the file, at most 200k characters (`writeMyNotes`, IPC `meetings:saveNotes`, does not emit `meetings` so the box being typed in is not redrawn). A save names the text the edit started from: if the file has another one by now (from
-another computer, [sync.md](sync.md)), both edits are kept and the box shows the result.
+another computer, [sync.md](sync.md)), both edits are kept and the box shows the result. The text is markdown with bold and italic only.
 The renderer saves after 700ms without typing, and when leaving the box/changing page/closing the window. The box is not rebuilt when the recording state changes (`patchLive` only
 replaces `#liveTop` + the transcript card; when the whole view is rebuilt, `keepNotes` puts back the same old element) so the cursor/Vietnamese input method is not lost.
 After the meeting: a "My notes" tab next to "AI summary"; while processing, the box sits under the progress card.
@@ -63,7 +63,7 @@ warnings, doubtful-word marks, terms and the folder. Made on the computer with E
   participants **who have a name** (unnamed voices appear only in the transcript). The version being viewed is exported, ticks included.
 - **"Tôi" → the profile's name** as speaker and as owner of an action item (the reader does not know who "Tôi" is), never inside a sentence. No name in
   the profile: "Tôi" stays and the dialog says so.
-- **Timestamps** in the summary link to the segment in the transcript; without the transcript in the file they are left out. My notes are printed as typed.
+- **Timestamps** in the summary link to the segment in the transcript; without the transcript in the file they are left out. My notes are printed as typed, with their bold and italic.
 - **Transcript**: one running paragraph per turn, a time again after 60 s. Not one paragraph per segment: that adds pages and breaks sentences up.
 - **Content and look are separate** (`domain/output/pdf.ts`): `pdfDoc` = what is in it, `PdfTemplate` = paper, margins, font size, accent, logo, header,
   footer, as plain data. There is one template, `defaultPdfTemplate`, with no logo and "Created with <website>" + page number in the footer. The title and the headings are in capitals (CSS only, the text itself is unchanged).
@@ -99,6 +99,7 @@ The list of action items can miss some or have too many, so the user corrects it
 - **Click the words** to edit in place: Enter or leaving the field saves, Escape does not. Emptied = deleted. Selecting text to copy does not open the editor.
   Only the box ticks an item. **Grip before the line** → menu: Edit, Add a line below, Turn into an action item / a plain point, Delete. "Add an action item" ends the list
   (hidden while filtering by person: the new item has no owner yet).
+- Bold and italic: [below](#bold-and-italic).
 - Timestamps are not edited and stay at the end of the line. "Tôi" is shown and edited as the profile's name, saved as "Tôi".
 - Turned into a plain point: goes below the point nearest in time, else to the last group. Turned into an action item: last in the list.
 - Delete and turning a line show "Undo" for 8 s: main keeps the summary from before the last edit and puts it back only if nothing changed since.
@@ -110,7 +111,8 @@ The list of action items can miss some or have too many, so the user corrects it
 - Notes from before note.json (only a .md): not editable (`canEdit`).
 - Window: what is typed is in `S.lineEdit`, and the page is not redrawn by itself while the editor is open. After leaving the editor by a click, the page is redrawn only
   once the button is up (`afterPress`): redrawing between press and release loses that click.
-- Checked in the real window with real mouse and key events (Chrome DevTools protocol). Not tried: typing with a Vietnamese input method.
+- Checked in the real window with real mouse and key events (Chrome DevTools protocol). Vietnamese typing was tried as the
+  two kinds of input method send it: composed text, and letters taken away with Backspace and typed again. Not tried: a real input method.
 
 Not built: a "Maybe an action item" group for what the model is unsure about.
 
@@ -123,6 +125,32 @@ Dragging the grip moves the line (`renderer/app/line-drag.ts`, edit `move`); a p
 - Escape, a release outside the summary, or leaving the window: nothing moves. Near the top or bottom edge the page scrolls.
 - Pointer events, not HTML drag and drop: the same button is also a click, and the page is not redrawn while dragging (`renderMain`), so progress or sync cannot take the line away.
 - Mouse only; there is no keyboard way to reorder yet.
+- Lines of "My notes" are dragged the same way (`S.lineDrag.what`), one line at a time.
+
+## Bold and italic
+
+In a line of the summary and in "My notes": select words, then the small bar above them or ⌘B / ⌘I (Ctrl on Windows). In the summary this also works
+without opening the line first. No underline: markdown has none, and `<u>` shows as text in many programs.
+
+- Stored as `**bold**`, `*italic*`, `***both***`. The same pattern reads them in the window (`renderer/app/marks.ts`) and in `src/` (`domain/output/marks.ts`:
+  PDF, prompts); a test compares the two.
+- **Text from before**: a single `*` counts only around whole words, so "2*3*4" and "* point" stay as typed. `**word**` typed by hand is bold when the text is shown again.
+- Markdown cannot make half a word italic: the whole word becomes italic when saved.
+- **The marks are left out of every prompt** (`plainMarks`: notes, live context, terms, the line asked about): what was measured had none, and a small model may copy them.
+  Taking an answer of "AI on one line" gives the line without marks.
+- The editor (`renderer/app/rich.ts`) is a `contenteditable` element; the browser does the typing, bold and italic. Nothing changes the page while an input method composes a
+  word (`S.composing` also holds back redraws). Pasted text comes in as plain words, except what was copied from an editor here.
+
+## My notes, line by line
+
+One field, each Enter a line, not one field per line as in the summary: during a meeting the user types fast, pastes and selects several lines (`renderer/app/notes-edit.ts`).
+
+- The grip shows before the line under the mouse (not on an empty line): drag to move, click for "Add to the action items" (when there is a summary) and "Delete".
+  Adding keeps the line in the notes: a new summary is made from them.
+- No headings, bullets or "/" menu; "- " stays as typed. A new line starts plain, also after a bold one.
+- Paste, move, delete and undo make a new text and draw the lines again; the browser cannot undo that, so undo is ours (`S.notesUndo`): 200 steps, what is typed
+  within 2 s is one step.
+- Measured (M1): 2000 lines, 22 ms per letter.
 
 ## AI on one line
 

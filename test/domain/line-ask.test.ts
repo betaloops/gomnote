@@ -141,6 +141,13 @@ describe("shortenLine", () => {
     expect(llm.asked[0]!.user).not.toContain("00:01:00");
   });
 
+  it("bold and italic are not sent, nor counted as words changed", async () => {
+    const llm = model({ text: "Gửi báo giá" });
+    const p = await shortenLine(llm, "- [ ] **(Lan) Gửi báo giá** cho *khách* [00:01:00]");
+    expect([p.text, p.diff.map((x) => `${x.k}:${x.s}`)]).toEqual(["(Lan) Gửi báo giá", ["same:(Lan) Gửi báo giá", "del:cho khách"]]);
+    expect(llm.asked[0]!.user).not.toContain("*");
+  });
+
   it("not shorter = nothing to change", async () => {
     expect((await shortenLine(model({ text: "Gửi báo giá cho khách hàng" }), TODO)).verdict).toBe("same");
     expect((await shortenLine(model({ text: "" }), TODO)).verdict).toBe("same");

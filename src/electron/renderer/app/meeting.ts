@@ -20,6 +20,9 @@ import {
 } from "./ui.js";
 import { featureText } from "./lock.js";
 import { lineAsk } from "./line-ask.js";
+import { tidy } from "./marks.js";
+import { setNotes, showsNotes } from "./notes-edit.js";
+import { richLines, selected } from "./rich.js";
 import { markdown } from "./markdown.js";
 import { renderMain } from "./shell.js";
 import { txCard } from "./transcript.js";
@@ -172,34 +175,44 @@ export function notesBox(d: MeetingDetail, live = false): Html {
             )
           : tr("Fed into the summary and the .md file when the notes are created.")
     }</div>
-    <textarea id="myNotes" class="notes-area" spellcheck="false" aria-label="${tr("My notes")}" placeholder="${
+    <div class="notes-wrap"><button id="notesGrip" class="grip" data-action="noteMenu" title="${tr("Drag to move, click for options")}" aria-label="${tr("Line options")}" aria-haspopup="menu" tabindex="-1" hidden>${ICON.grip}</button><div id="myNotes" class="notes-area${n.text ? "" : " empty"}" contenteditable="true" data-rich data-lines role="textbox" aria-multiline="true" spellcheck="false" aria-label="${tr("My notes")}" data-ph="${
       live
         ? tr("Jot down key points, decisions, action items… during the meeting. Saved automatically.")
         : tr("Your own notes for this meeting. Saved automatically.")
-    }">${n.text}</textarea>
+    }">${richLines(n.text)}</div></div>
   </section>`;
+}
+
+/** The notes on the page and the cursor in them, before the view is rebuilt. */
+export function holdNotes(): { prev: HTMLElement | null; had: { a: [Node, number]; b: [Node, number] } | null } {
+  const sel = window.getSelection();
+  const typing = document.activeElement?.id === "myNotes" && sel?.anchorNode && sel.focusNode;
+  return {
+    prev: $("#notesBox"),
+    had: typing ? { a: [sel.anchorNode!, sel.anchorOffset], b: [sel.focusNode!, sel.focusOffset] } : null,
+  };
 }
 
 /**
  * After a rebuild of the view: put the previous editor element back in place of the new one (same
  * meeting), so the caret, undo history and a Vietnamese IME composition survive.
  */
-export function keepNotes(prev: HTMLElement | null): void {
+export function keepNotes(held: ReturnType<typeof holdNotes>): void {
+  const { prev, had } = held;
   const slot = $("#notesBox");
   if (!prev || !slot || prev === slot || prev.dataset.id !== slot.dataset.id) return;
-  const area = prev.querySelector<HTMLTextAreaElement>("#myNotes");
-  const had = area && document.activeElement === area ? { a: area.selectionStart, b: area.selectionEnd } : null;
+  const area = prev.querySelector<HTMLElement>("#myNotes");
   prev.className = slot.className;
-  const ph = slot.querySelector<HTMLTextAreaElement>("#myNotes")?.placeholder;
-  if (area && ph) area.placeholder = ph;
-  if (area && S.notes && !S.notes.dirty && area.value !== S.notes.text && !had) area.value = S.notes.text;
+  const ph = slot.querySelector<HTMLElement>("#myNotes")?.dataset.ph;
+  if (area && ph) area.dataset.ph = ph;
+  if (area && S.notes && !S.notes.dirty && !had && !showsNotes(area, S.notes.text)) setNotes(area, S.notes.text);
   const hint = prev.querySelector(".notes-hint");
   const newHint = slot.querySelector(".notes-hint");
   if (hint && newHint) hint.textContent = newHint.textContent; // live → after the meeting
   slot.replaceWith(prev);
   if (area && had) {
     area.focus({ preventScroll: true });
-    area.setSelectionRange(had.a, had.b);
+    window.getSelection()?.setBaseAndExtent(...had.a, ...had.b);
   }
 }
 
@@ -246,13 +259,13 @@ async function saveNotes(n: NonNullable<typeof S.notes>): Promise<void> {
 function showNotes(n: NonNullable<typeof S.notes>, text: string): void {
   const before = n.text;
   n.text = text;
-  const area = $<HTMLTextAreaElement>("#myNotes");
-  if (!area || S.notes !== n || area.value !== before) return;
-  const [at, end] = [area.selectionStart, before.length - area.selectionEnd];
-  area.value = text;
-  // Added above: count from the end; added below: from the start.
-  const pos = text.startsWith(before.slice(0, at)) ? at : Math.max(0, text.length - end);
-  if (document.activeElement === area) area.setSelectionRange(pos, pos);
+  const area = $("#myNotes");
+  if (!area || S.notes !== n || !showsNotes(area, before)) return;
+  const at = selected(area)?.to;
+  const [was, now] = [tidy(before).split("\n"), tidy(text).split("\n")];
+  // Lines added above: count from the end; below: from the start.
+  const above = !!at && was.slice(0, at.line + 1).some((l, i) => l !== now[i]);
+  setNotes(area, text, at && { ...at, line: above ? Math.max(0, at.line + now.length - was.length) : at.line });
 }
 
 export function notesTyped(text: string): void {

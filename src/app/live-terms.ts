@@ -22,6 +22,7 @@ import { readSession, readUserNotes, updateSession } from "../adapters/storage/s
 import { orderTerms } from "../domain/lang/glossary.js";
 import { type LiveTermHint, liveTermHints, usable } from "../domain/lang/live-terms.js";
 import { mergeTermHints, termKey } from "../domain/lang/term-hints.js";
+import { plainMarks } from "../domain/output/marks.js";
 import { sessionPrompt } from "../pipeline/stages/prompt.js";
 import type { LiveTermView } from "../electron/ipc/views.js";
 import { SIMILAR_MIN } from "../domain/lang/meeting-context.js";
@@ -126,7 +127,7 @@ export class LiveTermSuggester {
         const hints = () =>
           liveTermHints({
             segments: this.segs,
-            notes: readUserNotes(rec.dir),
+            notes: plainMarks(readUserNotes(rec.dir)),
             library: repo.terms(),
             lexicon: this.lexicon!,
             meetingTerms: rec.terms,
