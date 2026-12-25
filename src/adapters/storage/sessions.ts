@@ -22,6 +22,7 @@ import { emptyStats, type SessionMeta } from "../../core/data.js";
 import type { RecorderTrack } from "../../core/recorder.js";
 import { parseWith, readJsonFile } from "../../core/schema/data-file.js";
 import { parseSession, SessionSchema } from "../../core/schema/session.js";
+import { replaceFile } from "./replace.js";
 
 export function partFile(dir: string, track: RecorderTrack, n: number): string {
   return path.join(dir, n === 0 ? `${track}.opus` : `${track}.${n}.opus`);
@@ -45,7 +46,7 @@ export function writeSession(dir: string, meta: SessionMeta): void {
   parseWith(SessionSchema, meta, file);
   const stored = meta.note ? { ...meta, note: path.relative(dir, meta.note) } : meta;
   fs.writeFileSync(`${file}.tmp`, JSON.stringify(stored, null, 2));
-  fs.renameSync(`${file}.tmp`, file);
+  replaceFile(`${file}.tmp`, file);
 }
 
 /** "Ghi chú của tôi": the user's notes, own file in the session folder (session.json belongs to the recorder). */
@@ -66,7 +67,7 @@ export function writeUserNotes(dir: string, text: string): void {
   if (!text.trim()) fs.rmSync(file, { force: true });
   else {
     fs.writeFileSync(`${file}.tmp`, text);
-    fs.renameSync(`${file}.tmp`, file);
+    replaceFile(`${file}.tmp`, file);
   }
 }
 

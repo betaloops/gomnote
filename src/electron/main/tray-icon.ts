@@ -32,13 +32,19 @@ function withDot(bmp: Buffer, size: number): Buffer {
   return out;
 }
 
-/** Icons at 16 px (100%) and 32 px (200%) from assets/icon.png; null when it is missing. */
+/** The macOS icon has a margin of 100 of its 1024 px; Windows icons fill their square. */
+const MARGIN = 100 / 1024;
+
+/** Icons for the usual display scales, from assets/icon.png; null when it is missing. */
 export function trayIcons(assetsDir: string): TrayIcons | null {
-  const src = nativeImage.createFromPath(path.join(assetsDir, "icon.png"));
-  if (src.isEmpty()) return null;
+  const whole = nativeImage.createFromPath(path.join(assetsDir, "icon.png"));
+  if (whole.isEmpty()) return null;
+  const { width } = whole.getSize();
+  const at = Math.round(width * MARGIN);
+  const src = whole.crop({ x: at, y: at, width: width - 2 * at, height: width - 2 * at });
   const idle = nativeImage.createEmpty();
   const recording = nativeImage.createEmpty();
-  for (const scaleFactor of [1, 2]) {
+  for (const scaleFactor of [1, 1.25, 1.5, 2]) {
     const size = 16 * scaleFactor;
     const img = src.resize({ width: size, height: size, quality: "best" });
     idle.addRepresentation({ scaleFactor, buffer: img.toPNG() });

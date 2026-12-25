@@ -2,7 +2,7 @@
  * Settings → AI models. Two blocks, one per task, each the same way: the best suited models side by side, then
  * the other models in a list that opens below.
  *   1. Speech recognition: the meeting's language first (it decides which models are compared, main's model-picks.ts).
- *   2. Notes: what proofreads and summarizes, on this Mac or through an API.
+ *   2. Notes: what proofreads and summarizes, on this computer or through an API.
  * Then the API keys of the cloud services (always shown: who has one, who does not), what every recording needs, and
  * the disk space. Choosing a cloud model without a key asks for it (key-dialog.ts).
  * A choice is the same string everywhere (data-v, actions.ts chooseAi): `whisper:<ref>`, `soniox`, `local:<ref>`,
@@ -107,7 +107,7 @@ function keyState(s: AiSettings, k: KeyOwner): Html {
     : html`<span class="no-key">${tr("No key yet")}</span>`;
 }
 
-/** The chosen cloud model has no key (config.json, a key from the shell that is gone): add one, or go back to this Mac. */
+/** The chosen cloud model has no key (config.json, a key from the shell that is gone): add one, or go back to this computer. */
 const keylessNote = (k: KeyOwner, local: string, localName: string) =>
   html`<div class="key-missing">${ICON.info}<span>${tr("{name} is chosen but has no API key, so it cannot run.", { name: ownerName(k) })}</span>
     <button class="btn" data-action="chooseAi" data-v="${local}">${tr("Use {model}", { model: localName })}</button>
@@ -116,7 +116,7 @@ const keylessNote = (k: KeyOwner, local: string, localName: string) =>
 /** Downloading or waiting in the download line (app/models.ts). */
 const inLine = (i: ModelItem) => i.state === "downloading" || i.state === "queued";
 
-/** Buttons and state of a model that runs on this Mac. `on`: it is what runs now (not only the local choice). */
+/** Buttons and state of a model that runs on this computer. `on`: it is what runs now (not only the local choice). */
 function localAction(i: ModelItem, on: boolean): Html {
   const btn = (action: string, label: string, primary = false) =>
     html`<button class="btn${primary ? " primary" : ""}" data-action="${action}" data-id="${i.id}" data-name="${i.name}" data-size="${gb(i.bytes)}">${label}</button>`;
@@ -137,7 +137,7 @@ function localAction(i: ModelItem, on: boolean): Html {
   if (i.required) return html`<span class="value ok">${ICON.check}${tr("Installed")}</span>`;
   if (on) return inUse();
   const choice = `${i.kind === "whisper" ? "whisper" : "local"}:${i.id}`;
-  // The local choice cannot be deleted even while a cloud model runs (main refuses): it is what "this Mac" goes back to.
+  // The local choice cannot be deleted even while a cloud model runs (main refuses): it is what "this computer" goes back to.
   return html`${useButton(choice)}${i.selected ? "" : btn("deleteModel", tr("Delete"))}`;
 }
 
@@ -170,7 +170,7 @@ function localRow(i: ModelItem, on: boolean): Html {
 /** A local model set by hand in config.json (a path): shown while it is in use. */
 const customRow = (name: string) => row(name, [], [tr("Your own model, set in config.json.")], inUse());
 
-/** The chosen local model is not on this Mac: on its way, or to download. Null when it is there. */
+/** The chosen local model is not on this computer: on its way, or to download. Null when it is there. */
 function missingNote(i: ModelItem | undefined): Html | null {
   if (!i || i.state === "installed") return null;
   return inLine(i)
@@ -297,7 +297,7 @@ function notesSec(s: AiSettings, m: ModelsView): Html {
       name: main.name,
       badge: tr("On-device"),
       recommended: false,
-      blurb: tr("Private: nothing leaves this Mac. Slower, and weaker on long meetings with many topics."),
+      blurb: tr("Private: nothing leaves this computer. Slower, and weaker on long meetings with many topics."),
       on: local && main.selected,
       cells: [tr("On-device"), tr("Nothing"), gb(main.ramBytes), tr("Free"), tr("Not needed")],
       action: html`${localAction(main, local && main.selected)}${errorLine(main)}`,
@@ -429,7 +429,7 @@ function notesStatus(s: AiSettings, m: ModelsView): Html {
     );
   if (eff.kind === "none") {
     if (chosen && inLine(chosen))
-      return note(tr("The next notes wait until {model} is downloaded, then are summarized on this Mac.", { model: chosen.name }));
+      return note(tr("The next notes wait until {model} is downloaded, then are summarized on this computer.", { model: chosen.name }));
     return missingNote(chosen) ?? note(tr("The next notes will have no summary: {reason}.", { reason: eff.label }), "bad");
   }
   return note(tr("For meetings that already have notes, click “Summarize again” to use another model; the earlier version is kept."));

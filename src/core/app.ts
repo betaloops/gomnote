@@ -50,6 +50,12 @@ export function appSupportDir(): string {
   return path.join(os.homedir(), "Library", "Application Support", APP.id);
 }
 
+/**
+ * Windows: the id the taskbar, notifications and the app's registry entry go by (scripts/make-bundle-windows.mjs).
+ * Same as the bundle id of the macOS app run from source.
+ */
+export const APP_USER_MODEL_ID = `local.${APP.id}`;
+
 /** File name of an executable we build (whisper-server, llama-server, mic-watch): `.exe` on Windows. */
 export function exe(name: string): string {
   return process.platform === "win32" ? `${name}.exe` : name;

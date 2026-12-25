@@ -47,12 +47,19 @@ export interface ClaudeCodeOptions {
  */
 const DROP_ENV = [RELAY_ENV, "ANTHROPIC_AUTH_TOKEN", "CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT", "CLAUDE_CODE_SSE_PORT"];
 
+/**
+ * The name PATH has in `env`: Windows calls it "Path", and a copy of process.env (`{ ...process.env }`) is a plain object, no
+ * longer blind to case. A second one named PATH would win over it.
+ */
+const pathName = (env: NodeJS.ProcessEnv): string => Object.keys(env).find((k) => k.toUpperCase() === "PATH") ?? "PATH";
+
 export function childEnv(base: NodeJS.ProcessEnv, command: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(base)) if (!k.endsWith("_API_KEY") && !DROP_ENV.includes(k)) env[k] = v;
   // An app opened from Finder has a bare PATH; an npm install of Claude Code may need `node` from the same folder.
   const dir = path.dirname(command);
-  env.PATH = env.PATH ? `${dir}${path.delimiter}${env.PATH}` : dir;
+  const name = pathName(env);
+  env[name] = env[name] ? `${dir}${path.delimiter}${env[name]}` : dir;
   return env;
 }
 
@@ -168,6 +175,7 @@ export class ClaudeCodeProvider implements LLMProvider {
         cwd,
         env: childEnv(this.o.env ?? process.env, this.o.command),
         stdio: ["pipe", "pipe", "pipe"],
+        windowsHide: true,
       });
       const out: Buffer[] = [];
       const err: Buffer[] = [];
@@ -196,7 +204,7 @@ export class ClaudeCodeProvider implements LLMProvider {
 function candidates(env: NodeJS.ProcessEnv): string[] {
   const home = env.HOME ?? env.USERPROFILE ?? os.homedir();
   const exe = process.platform === "win32" ? "claude.exe" : "claude";
-  const onPath = (env.PATH ?? "")
+  const onPath = (env[pathName(env)] ?? "")
     .split(path.delimiter)
     .filter(Boolean)
     .map((d) => path.join(d, exe));

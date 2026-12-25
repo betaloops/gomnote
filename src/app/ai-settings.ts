@@ -123,7 +123,7 @@ export class AiSettingsService {
     }
   }
 
-  /** The next note's LLM is (or would be, once downloaded) the local one: its model must be on this Mac. */
+  /** The next note's LLM is (or would be, once downloaded) the local one: its model must be on this computer. */
   usesLocalLlm(): boolean {
     const p = this.cfg.llm.provider;
     if (p === "local") return true;

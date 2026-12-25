@@ -60,7 +60,7 @@ export function viewContacts(): Html {
         ? tr(
             "Only voice features (numbers) are stored, never audio: on this computer and, encrypted, on the others you sync. Let the people whose voices you save know.",
           )
-        : tr("Only voice features (numbers) are stored, never audio, and only on this Mac. Let the people whose voices you save know.")
+        : tr("Only voice features (numbers) are stored, never audio, and only on this computer. Let the people whose voices you save know.")
     }</span></div></div>`;
 }
 

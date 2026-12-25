@@ -180,7 +180,7 @@ function obStepHtml(step: number): Html {
       </ul>
       <div class="group-card">
         <div class="grow-row"><span class="label">${tr("Interface language")}</span>
-          <select class="select" id="obLang" aria-label="${tr("Interface language")}">${langOpt("system", tr("Same as macOS"))}${langOpt("vi", "Tiếng Việt")}${langOpt("en", "English")}</select></div>
+          <select class="select" id="obLang" aria-label="${tr("Interface language")}">${langOpt("system", tr("Same as the system"))}${langOpt("vi", "Tiếng Việt")}${langOpt("en", "English")}</select></div>
       </div>`;
   }
   if (step === 1) {

@@ -8,6 +8,9 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import en from "../../src/core/i18n/en.json" with { type: "json" };
 import vi from "../../src/core/i18n/vi.json" with { type: "json" };
+import enWindows from "../../src/core/i18n/en.windows.json" with { type: "json" };
+import viWindows from "../../src/core/i18n/vi.windows.json" with { type: "json" };
+import { dictsFor } from "../../src/core/i18n/index.js";
 import { resolveLang, translate, type Dict } from "../../src/core/i18n/translate.js";
 
 const root = path.resolve(import.meta.dirname, "../..");
@@ -96,12 +99,44 @@ describe("i18n", () => {
     expect(translate(viDict, "{n} unnamed voices", { n: 3 })).toBe("3 giọng chưa có tên");
   });
 
-  it("follows macOS only when asked", () => {
+  it("follows the system only when asked", () => {
     expect(resolveLang("vi", ["en-US"])).toBe("vi");
     expect(resolveLang("en", ["vi-VN"])).toBe("en");
     expect(resolveLang("system", ["vi-VN", "en-US"])).toBe("vi");
     expect(resolveLang("system", ["en-GB", "vi"])).toBe("en");
     expect(resolveLang("system", [])).toBe("en");
+  });
+});
+
+describe("Windows wording", () => {
+  /** Shown on macOS only: the browsers' Automation permission (webPermission). */
+  const MAC_ONLY = [
+    "Asking for permission to read tabs: macOS may show a dialog for each open browser; choose “Allow”.",
+    "Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the tab addresses to tell whether it is a meeting (nothing is sent anywhere; macOS asks once per browser). Works with Chrome, Edge, Brave, Arc and Safari; not Firefox.",
+    "No browser open. macOS will ask later.",
+    "Not allowed for {browsers}. Turn it on in System Settings → Automation.",
+    "Not allowed to read {browser} tabs: open System Settings → Privacy & Security → Automation and turn on {browser} for {app}.",
+  ];
+  /** Words of macOS. "Trash" is not one here: some texts speak of the user's other computers. */
+  const MAC = /[⌘⌥⇧]|\bmac ?OS\b|\bMac(?:Book)?\b|\bFinder\b|\bDock\b|menu bar|thanh menu|System Settings|Cài đặt hệ thống/i;
+
+  it("leaves no text about macOS on Windows", () => {
+    const { en: e, vi: v } = dictsFor("win32");
+    for (const k of MAC_ONLY) expect(used, k).toContain(k);
+    const shown = [...used].filter((k) => !MAC_ONLY.includes(k)).flatMap((k) => [translate(e, k), translate(v, k)]);
+    expect(shown.filter((s) => MAC.test(s))).toEqual([]);
+  });
+
+  it("covers only texts in use, with no new placeholder", () => {
+    for (const [k, s] of [...Object.entries(enWindows), ...Object.entries(viWindows)]) {
+      expect(used, k).toContain(k);
+      for (const p of placeholders(s)) expect(placeholders(k), k).toContain(p);
+    }
+  });
+
+  it("is not used on macOS", () => {
+    expect(translate(dictsFor("darwin").en, "Search (⌘F)")).toBe("Search (⌘F)");
+    expect(translate(dictsFor("darwin").vi, "Search (⌘F)")).toBe("Tìm (⌘F)");
   });
 });
 

@@ -38,7 +38,7 @@ export function tplTools(): Html {
     return html`<button class="btn primary" data-action="tplNew" aria-haspopup="menu">${ICON.plus}${tr("New template")}</button>`;
   if (S.tplLeaving)
     return html`<span class="tpl-ask" role="alert">${tr("Discard your changes?")}</span><button class="btn" data-action="tplStay">${tr("Keep editing")}</button><button class="btn danger" data-action="tplDiscard">${tr("Discard")}</button>`;
-  return html`<button class="btn" data-action="tplCancel">${tr("Cancel")}</button><button class="btn primary" data-action="tplSave" title="⌘S">${tr("Save")}</button>`;
+  return html`<button class="btn" data-action="tplCancel">${tr("Cancel")}</button><button class="btn primary" data-action="tplSave" title="${tr("Save (⌘S)")}">${tr("Save")}</button>`;
 }
 
 // ───────────────────────── list ─────────────────────────

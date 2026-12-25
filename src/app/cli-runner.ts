@@ -46,6 +46,7 @@ export class CliRunner {
       const child = spawn(this.o.execPath, [this.o.cliEntry, ...args], {
         env: { ...this.o.plainEnv(), ELECTRON_RUN_AS_NODE: "1" },
         stdio: ["ignore", "pipe", "pipe"],
+        windowsHide: true,
       });
       let tail = "";
       const onData = (d: Buffer) => {
@@ -92,6 +93,7 @@ export class CliRunner {
         env: { ...this.o.childEnv(), ELECTRON_RUN_AS_NODE: "1", [`${APP.envPrefix}_${EVENTS_FD_VAR}`]: "3" },
         // fd 3: progress events as JSON lines (pipeline-events.ts); stdout/stderr: the human log.
         stdio: ["ignore", "pipe", "pipe", "pipe"],
+        windowsHide: true,
       });
       const onData = (d: Buffer) => logFile.write(d);
       if (o.onEvent) child.stdio[3]?.on("data", eventLineReader(o.onEvent));
@@ -119,6 +121,7 @@ export class CliRunner {
     const child = spawn(this.o.execPath, args, {
       env: { ...this.o.childEnv(), ELECTRON_RUN_AS_NODE: "1" },
       stdio: ["pipe", "pipe", "pipe"],
+      windowsHide: true,
     });
     this.o.log(`live: started (pid ${child.pid})`);
     let buf = "";

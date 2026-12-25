@@ -17,11 +17,12 @@ import type { NoteJson, SummaryVersion } from "../../core/data.js";
 import { readNoteJsonFile } from "../../core/schema/note.js";
 import { DataFileError } from "../../core/errors.js";
 import { renderNoteFromJson } from "../../domain/output/markdown.js";
+import { replaceFile } from "./replace.js";
 
 /** Never half a file: written beside it, then moved over it. */
 function replace(file: string, text: string): void {
   fs.writeFileSync(`${file}.tmp`, text);
-  fs.renameSync(`${file}.tmp`, file);
+  replaceFile(`${file}.tmp`, file);
 }
 
 export class NoteRepo {

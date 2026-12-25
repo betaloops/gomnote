@@ -13,6 +13,7 @@ import type { SyncKind } from "../core/schema/sync.js";
 import { apiModelPath, type ApiProviderId } from "../adapters/llm/apis.js";
 import { t } from "../core/i18n/index.js";
 import { ABOUT_MAX } from "../domain/prompts/context.js";
+import { replaceFile } from "../adapters/storage/replace.js";
 
 export type Provider = Config["llm"]["provider"];
 /**
@@ -33,7 +34,7 @@ export function isProvider(v: unknown): v is Provider {
 function writeAtomic(file: string, text: string, mode?: number): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(`${file}.tmp`, text, mode === undefined ? undefined : { mode });
-  fs.renameSync(`${file}.tmp`, file);
+  replaceFile(`${file}.tmp`, file);
 }
 
 function readJson(file: string): Record<string, unknown> {

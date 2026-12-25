@@ -4,6 +4,12 @@ import type { Player } from "./player.js";
 
 export const B = window.bridge;
 
+/** Off macOS: Ctrl instead of ⌘, no window buttons over the page (app.css), no recording export yet. */
+export const MAC = navigator.platform.startsWith("Mac");
+
+/** The shortcut key of this system is down: ⌘ on macOS, Ctrl elsewhere (AltGr also reports Ctrl, with Alt). */
+export const cmdKey = (e: KeyboardEvent): boolean => (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey && !e.altKey);
+
 export const $ = <T extends HTMLElement = HTMLElement>(sel: string, root: ParentNode = document) => root.querySelector(sel) as T | null;
 
 export type Route = { view: "home" } | { view: "contacts" } | { view: "settings" } | { view: "meeting"; id: string };
@@ -42,6 +48,7 @@ export const pref = {
 export function applyTheme(): void {
   if (S.theme === "system") delete document.documentElement.dataset.theme;
   else document.documentElement.dataset.theme = S.theme;
+  void B.setTheme(S.theme); // the title bar, where the system draws one
 }
 
 /** Everything the views share and change. One object, so every module reads and writes the same values. */
@@ -340,5 +347,6 @@ export const S: State = {
 
 /** DOM listeners and setup of this module; app.ts calls it once, in order. */
 export function installState(): void {
+  if (!MAC) document.documentElement.dataset.titlebar = "system";
   applyTheme();
 }

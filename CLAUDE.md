@@ -155,7 +155,7 @@ Write 2 separate Opus files: `me.opus` and `them.opus`.
 
 ### Commands
 ```bash
-npm run app                           # scripts/bootstrap.mjs (npm install + setup:whisper/llama + mic-watch, each only if missing or its tag changed) → build → scripts/run-app.mjs (macOS: run-app.sh via `open`, see below; Windows: electron directly). Windows: missing git/CMake/VS Build Tools/Vulkan SDK are offered for install with winget (scripts/windows-tools.mjs)
+npm run app                           # scripts/bootstrap.mjs (npm install + setup:whisper/llama + mic-watch, each only if missing or its tag changed) → build → scripts/run-app.mjs (macOS: run-app.sh via `open`, see below; Windows: vendor/<Name>/<Name>.exe from make-bundle-windows.mjs). Windows: missing git/CMake/VS Build Tools/Vulkan SDK are offered for install with winget (scripts/windows-tools.mjs)
 npm run setup:whisper                 # scripts/setup-native.mjs: build whisper-server (pinned tag; Metal, Windows: Vulkan or CPU) → vendor/; --if-needed = skip if built from this tag (bin/*.tag)
 npm run setup:llama                   # build llama-server (pinned tag, same backends) → vendor/ (local LLM); --if-needed likewise
 npm run cli -- models pull large-v3 silero-vad campplus qwen3.5-9b

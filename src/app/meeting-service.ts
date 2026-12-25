@@ -86,7 +86,7 @@ export interface VoiceInfo {
 /** What "Tóm tắt lại" / "Tạo lại ghi chú" will do, for the question asked first (null: no note yet, nothing to ask). */
 export interface ReprocessPlan {
   title: string;
-  /** LLM label (`local:<model>` for this Mac), or null when no model is available (then `reason`). */
+  /** LLM label (`local:<model>` for this computer), or null when no model is available (then `reason`). */
   model: string | null;
   reason: string;
   /** A summary by the same model and template exists and will be replaced. */

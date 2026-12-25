@@ -72,7 +72,7 @@ export class MicWatch {
       this.h.onError(tr("The helper {bin} is missing: run {cmd}", { bin: this.bin, cmd }));
       return;
     }
-    const child = spawn(this.bin, ["--interval", String(POLL_MS)], { stdio: ["pipe", "pipe", "pipe"] });
+    const child = spawn(this.bin, ["--interval", String(POLL_MS)], { stdio: ["pipe", "pipe", "pipe"], windowsHide: true });
     this.child = child;
     let lastErr = "";
     readline.createInterface({ input: child.stdout! }).on("line", (line) => {

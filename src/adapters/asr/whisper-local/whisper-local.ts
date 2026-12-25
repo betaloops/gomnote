@@ -129,7 +129,7 @@ export class WhisperLocalEngine implements AsrEngine {
       "--port",
       String(this.port),
     ];
-    this.proc = spawn(this.bin, args, { stdio: ["ignore", "ignore", "pipe"] });
+    this.proc = spawn(this.bin, args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     this.proc.stderr?.setEncoding("utf8");
     this.proc.stderr?.on("data", (d: string) => {
       this.stderrTail.push(...d.split("\n"));
