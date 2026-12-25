@@ -657,20 +657,22 @@ ul.ctx-opts { list-style: none; padding: 0; margin-bottom: 0; }
 .lt-x { border: 0; background: none; color: var(--muted); font-size: 15px; line-height: 1; padding: 2px 6px; border-radius: 999px; cursor: pointer; }
 .lt-x:hover { color: var(--fg); background: var(--card-line); }
 .about-prompt q { color: var(--fg-2); }
-.notes { margin-bottom: 18px; }
-.notes-head { display: flex; align-items: baseline; gap: 10px; margin-bottom: 8px; }
-.notes-status { margin-left: auto; font-size: 11.5px; color: var(--muted); }
-.notes-hint { margin: -2px 0 8px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
-.notes-area {
-  display: block; width: 100%; min-height: 220px; border: 1px solid var(--card-line); border-radius: 10px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text;
-  padding: 12px 14px 12px 28px; background: var(--bg); color: var(--text); font: inherit; font-size: 14.5px; line-height: 1.65; outline: 0;
-}
-.notes.live .notes-area { min-height: 300px; }
-.notes-area:focus { border-color: var(--muted); box-shadow: 0 0 0 3px var(--accent-soft); }
+/* "My notes": a soft surface without a border, enough to see where to write. */
+.notes { margin-bottom: 22px; }
+.notes > .sec { margin-bottom: 8px; }
+.notes.tab > .sec { display: none; }
 .notes-wrap { position: relative; }
-.notes-area > div { position: relative; }
-.notes-area.empty::before { content: attr(data-ph); position: absolute; left: 29px; right: 14px; color: var(--faint); pointer-events: none; }
-#notesGrip { left: 5px; margin-top: 2px; z-index: 1; }
+.notes-area {
+  display: block; min-height: 200px; padding: 12px 18px 16px 28px; border-radius: 12px; background: var(--card); white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; cursor: text;
+  color: var(--text); font-size: 14.5px; line-height: 1.7; outline: 0;
+}
+.notes.live .notes-area { min-height: 260px; }
+.notes-area > div { position: relative; padding: 2px 0; }
+.notes-area.empty::before { content: attr(data-ph); position: absolute; left: 28px; right: 18px; padding: 2px 0; color: var(--muted); pointer-events: none; }
+#notesGrip { left: 5px; margin-top: 3px; z-index: 1; }
+.notes-foot { display: flex; align-items: baseline; gap: 24px; margin-top: 10px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }
+.notes-hint { flex: 1; min-width: 0; }
+.notes-status { flex: none; }
 /* Bold and italic (app/rich.ts). */
 [data-rich] b, .md strong { font-weight: 650; color: var(--fg); }
 .fmt-bar { position: fixed; z-index: 11; display: flex; gap: 2px; padding: 3px; border-radius: 8px; background: var(--menu); border: 1px solid var(--menu-line); box-shadow: var(--shadow); }

@@ -159,12 +159,14 @@ function notesStatus(): string {
   return S.notes.savedAt ? tr("Saved at {time}", { time: hhmm(new Date(S.notes.savedAt).toISOString()) }) : tr("Saved automatically");
 }
 
-/** The editor. `live`: the placeholder speaks to note-taking during the meeting. */
-export function notesBox(d: MeetingDetail, live = false): Html {
+/** The editor. `live`: during the meeting. `tab`: the tab above already names it, no heading (by class: keepNotes). */
+export function notesBox(d: MeetingDetail, where: "live" | "tab" | "page" = "page"): Html {
   const n = notesOf(d);
-  return html`<section class="notes${live ? " live" : ""}" id="notesBox" data-id="${d.id}">
-    <div class="notes-head"><span class="sec">${tr("My notes")}</span><span class="notes-status" id="notesStatus" aria-live="polite">${notesStatus()}</span></div>
-    <div class="notes-hint">${
+  const live = where === "live";
+  return html`<section class="notes ${where}" id="notesBox" data-id="${d.id}">
+    <div class="sec">${tr("My notes")}</div>
+    <div class="notes-wrap"><button id="notesGrip" class="grip" data-action="noteMenu" title="${tr("Drag to move, click for options")}" aria-label="${tr("Line options")}" aria-haspopup="menu" tabindex="-1" hidden>${ICON.grip}</button><div id="myNotes" class="notes-area${n.text ? "" : " empty"}" contenteditable="true" data-rich data-lines role="textbox" aria-multiline="true" spellcheck="false" aria-label="${tr("My notes")}" data-ph="${tr("Write here: key points, decisions, action items…")}">${richLines(n.text)}</div></div>
+    <div class="notes-foot"><div class="notes-hint">${
       live
         ? tr(
             "Fed into the summary when you stop: your points end up in the minutes, and names and numbers you type are used to fix misrecognized words.",
@@ -174,12 +176,7 @@ export function notesBox(d: MeetingDetail, live = false): Html {
               "Included in the .md file (updated as you edit) and fed into the summary. To have the summary use your edits, click “Summarize again” (⋯ menu).",
             )
           : tr("Fed into the summary and the .md file when the notes are created.")
-    }</div>
-    <div class="notes-wrap"><button id="notesGrip" class="grip" data-action="noteMenu" title="${tr("Drag to move, click for options")}" aria-label="${tr("Line options")}" aria-haspopup="menu" tabindex="-1" hidden>${ICON.grip}</button><div id="myNotes" class="notes-area${n.text ? "" : " empty"}" contenteditable="true" data-rich data-lines role="textbox" aria-multiline="true" spellcheck="false" aria-label="${tr("My notes")}" data-ph="${
-      live
-        ? tr("Jot down key points, decisions, action items… during the meeting. Saved automatically.")
-        : tr("Your own notes for this meeting. Saved automatically.")
-    }">${richLines(n.text)}</div></div>
+    }</div><span class="notes-status" id="notesStatus" aria-live="polite">${notesStatus()}</span></div>
   </section>`;
 }
 
@@ -203,8 +200,6 @@ export function keepNotes(held: ReturnType<typeof holdNotes>): void {
   if (!prev || !slot || prev === slot || prev.dataset.id !== slot.dataset.id) return;
   const area = prev.querySelector<HTMLElement>("#myNotes");
   prev.className = slot.className;
-  const ph = slot.querySelector<HTMLElement>("#myNotes")?.dataset.ph;
-  if (area && ph) area.dataset.ph = ph;
   if (area && S.notes && !S.notes.dirty && !had && !showsNotes(area, S.notes.text)) setNotes(area, S.notes.text);
   const hint = prev.querySelector(".notes-hint");
   const newHint = slot.querySelector(".notes-hint");
@@ -340,7 +335,7 @@ function noteBody(d: MeetingDetail): Html {
   const foot = d.noteWarnings.some((w) => HEADPHONE.test(w))
     ? html`<div class="doc-foot">${tr("Without headphones, the “Me” track may also contain other people's voices.")}</div>`
     : "";
-  return html`${runPanel(d)}${versionsBar(d)}${warns.map(banner)}${tabs}${S.tab === "summary" ? html`${summaryBody(d)}` : S.tab === "notes" ? notesBox(d) : speakersBody(d)}${foot}`;
+  return html`${runPanel(d)}${versionsBar(d)}${warns.map(banner)}${tabs}${S.tab === "summary" ? html`${summaryBody(d)}` : S.tab === "notes" ? notesBox(d, "tab") : speakersBody(d)}${foot}`;
 }
 
 function summaryBody(d: MeetingDetail): Html {

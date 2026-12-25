@@ -145,6 +145,10 @@ without opening the line first. No underline: markdown has none, and `<u>` shows
 
 One field, each Enter a line, not one field per line as in the summary: during a meeting the user types fast, pastes and selects several lines (`renderer/app/notes-edit.ts`).
 
+- A soft surface without a border: a bordered field looked boxed in, no surface at all did not show where to write. It stays the same while
+  writing: darker, it looked disabled in the light theme. Empty, it says "Write here: …", and opening its tab puts the cursor in it. What the notes are for and whether
+  they are saved is one quiet row below.
+  The tab names the field, so there the heading is hidden.
 - The grip shows before the line under the mouse (not on an empty line): drag to move, click for "Add to the action items" (when there is a summary) and "Delete".
   Adding keeps the line in the notes: a new summary is made from them.
 - No headings, bullets or "/" menu; "- " stays as typed. A new line starts plain, also after a bold one.

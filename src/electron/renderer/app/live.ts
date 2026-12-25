@@ -31,7 +31,7 @@ import { liveRows, txHead } from "./transcript.js";
 export function viewLive(d: MeetingDetail): Html {
   return html`<div class="split" data-live="${d.id}"><div class="doc"><div class="doc-inner">
     <div id="liveTop">${liveTop(d)}</div>
-    ${notesBox(d, true)}
+    ${notesBox(d, "live")}
     <ul class="live-foot">
       <li>${tr("Wear headphones so the “Me” track does not pick up the speakers.")}</li>
       <li>${tr("Turn off music and notification sounds: everything your computer plays is recorded.")}</li>
