@@ -51,10 +51,12 @@ export function appSupportDir(): string {
 }
 
 /**
- * Windows: the id the taskbar, notifications and the app's registry entry go by (scripts/make-bundle-windows.mjs).
- * Same as the bundle id of the macOS app run from source.
+ * Windows: the id the taskbar, notifications and the app's registry entry go by; run from source (scripts/make-bundle-windows.mjs)
+ * and installed (scripts/installer.nsi, which also puts it on the shortcuts). Same as the bundle ids on macOS. Never change the
+ * installed one after the first release: shortcuts pinned to the taskbar carry it.
  */
 export const APP_USER_MODEL_ID = `local.${APP.id}`;
+export const INSTALLED_APP_ID = APP.domain.split(".").reverse().join(".");
 
 /** File name of an executable we build (whisper-server, llama-server, mic-watch): `.exe` on Windows. */
 export function exe(name: string): string {

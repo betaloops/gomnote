@@ -64,11 +64,11 @@ model in use, Suggested terms when some wait, Sign in / Sign out.
 
 ## Windows
 
-Run from source on x64. What differs from macOS, and where:
+x64, installed ([release.md](release.md#windows-installer)) or run from source. What differs from macOS, and where:
 - **Executable**: `scripts/make-bundle-windows.mjs` (called by `run-app.mjs`) makes `vendor/<Name>/<Name>.exe`: Electron's files as hard links, the .exe with
   our icon and version text (resedit). The taskbar, Task Manager, the volume mixer and Windows' microphone list read the name and icon from there. If it
   fails, plain Electron opens with a warning. It also registers `APP_USER_MODEL_ID` under HKCU: without that Windows drops the notifications of a
-  program that is not installed. The icon is `assets/icon.ico`, made from `icon.png` by `scripts/make-ico.mjs` (run it when the icon changes).
+  program that is not installed (the installer registers its own id). The icon is `assets/icon.ico`, made from `icon.png` by `scripts/make-ico.mjs` (run it when the icon changes).
 - **About**: `app.setAboutPanelOptions` on every system; unset, it shows Electron's version when run from source.
 - **Window**: the system's title bar. `data-titlebar="system"` on the page takes away the room for the macOS window buttons (`app.css`); the theme chosen in
   Settings goes to `nativeTheme` (`setTheme`), so that the title bar follows it. `setAppDetails`: pinned to the taskbar, it opens this app.
@@ -83,7 +83,6 @@ Run from source on x64. What differs from macOS, and where:
   `adapters/audio/resample.ts` brings decoded files to 16 kHz (measured on M1: 17 minutes at 48 kHz in 2 s, 65 dB from `afconvert`'s result), and an export is
   mixed at 48 kHz because the encoder takes 44.1 and 48 kHz only, from 96 kbps up. .opus/.ogg never go through it. Windows editions "N" need the Media Feature Pack.
   On macOS the code around it is tested with a stand-in script (`test/adapters/media-foundation.test.ts`).
-- Not there yet: an installer.
 
 ## UI language
 

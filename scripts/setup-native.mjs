@@ -6,9 +6,11 @@
  *
  * Backend:
  *   macOS    Metal only: Core ML was measured and dropped (CLAUDE.md, additional architecture decision #4).
- *   Windows  Vulkan when the Vulkan SDK is installed (VULKAN_SDK set) and a Vulkan driver is there (vulkan-1.dll: a
- *            Vulkan build does not even start without it), else CPU. GOMNOTE_GGML_BACKEND=cpu|vulkan
+ *   Windows  Vulkan when the Vulkan SDK is installed (VULKAN_SDK set), else CPU only. GOMNOTE_GGML_BACKEND=cpu|vulkan
  *            forces one (to compare them). CUDA is not offered: its runtime's license is outside the whitelist.
+ *            ggml's backends are separate .dll files beside the .exe, picked when it starts: a PC without a Vulkan driver
+ *            runs on the CPU (linked in, the program would not start there), with the code for its own CPU, not for the
+ *            one of the machine that built it. What runs from source is so what the installer ships.
  *
  * --if-needed: do nothing when the binary exists and was built from this tag and backend (bin/<name>.tag); used by `npm run app`.
  * --check: only tell, by the exit code, whether it is (0) or not (1); used by release.sh.
@@ -18,7 +20,6 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { hasVulkanDriver } from "./windows-tools.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const WIN = process.platform === "win32";
@@ -33,7 +34,6 @@ const TARGETS = {
     repo: "https://github.com/ggml-org/whisper.cpp",
     dir: "whisper.cpp",
     bin: "whisper-server",
-    // Static libs so the binary is self-contained.
     flags: ["-DWHISPER_BUILD_EXAMPLES=ON", "-DWHISPER_BUILD_TESTS=OFF", "-DWHISPER_SDL2=OFF", "-DWHISPER_FFMPEG=OFF"],
   },
   llama: {
@@ -60,13 +60,15 @@ function backend() {
     if (forced !== "cpu" && forced !== "vulkan") die(`GOMNOTE_GGML_BACKEND must be cpu or vulkan (got ${forced})`);
     return forced;
   }
-  return process.env.VULKAN_SDK && hasVulkanDriver() ? "vulkan" : "cpu";
+  return process.env.VULKAN_SDK ? "vulkan" : "cpu";
 }
 
 function backendFlags(b) {
-  if (b === "metal") return [`-DCMAKE_OSX_DEPLOYMENT_TARGET=${MIN_MACOS}`, "-DGGML_METAL=ON", "-DGGML_METAL_EMBED_LIBRARY=ON"];
-  if (b === "vulkan") return ["-DGGML_VULKAN=ON"];
-  return [];
+  if (b === "metal")
+    return [`-DCMAKE_OSX_DEPLOYMENT_TARGET=${MIN_MACOS}`, "-DBUILD_SHARED_LIBS=OFF", "-DGGML_METAL=ON", "-DGGML_METAL_EMBED_LIBRARY=ON"];
+  // No OpenMP: ggml's own threads, as on macOS, and one library less to ship.
+  const flags = ["-DBUILD_SHARED_LIBS=ON", "-DGGML_BACKEND_DL=ON", "-DGGML_CPU_ALL_VARIANTS=ON", "-DGGML_NATIVE=OFF", "-DGGML_OPENMP=OFF"];
+  return b === "vulkan" ? [...flags, "-DGGML_VULKAN=ON"] : flags;
 }
 
 function run(cmd, args, opts = {}) {
@@ -92,7 +94,7 @@ const bin = path.join(binDir, exe);
 const stamp = path.join(binDir, `${t.bin}.tag`);
 const b = backend();
 // macOS keeps the bare tag (release.sh and existing builds read it); elsewhere the backend is part of it.
-const want = MAC ? t.tag : `${t.tag} ${b}`;
+const want = MAC ? t.tag : `${t.tag} ${b} dll`;
 
 const upToDate = () => fs.existsSync(bin) && (fs.existsSync(stamp) ? fs.readFileSync(stamp, "utf8").trim() : "") === want;
 if (flag === "--check") process.exit(upToDate() ? 0 : 1);
@@ -118,18 +120,21 @@ if (!fs.existsSync(path.join(dest, ".git"))) {
 fs.mkdirSync(build, { recursive: true });
 for (const e of fs.readdirSync(build)) if (e !== "bin") fs.rmSync(path.join(build, e), { recursive: true, force: true });
 
-run("cmake", ["-S", dest, "-B", build, "-DCMAKE_BUILD_TYPE=Release", "-DBUILD_SHARED_LIBS=OFF", ...backendFlags(b), ...t.flags]);
+run("cmake", ["-S", dest, "-B", build, "-DCMAKE_BUILD_TYPE=Release", ...backendFlags(b), ...t.flags]);
 run("cmake", ["--build", build, "--config", "Release", "-j", "8", "--target", t.bin]);
 
-// Visual Studio (multi-config) puts it in bin/Release/: bring it to bin/, where the app looks.
+// Visual Studio (multi-config) puts it in bin/Release/, with its libraries: bring them to bin/, where the app looks, in place of the old ones.
 if (WIN) {
-  const built = path.join(binDir, "Release", exe);
-  if (fs.existsSync(built)) {
+  const built = path.join(binDir, "Release");
+  if (fs.existsSync(path.join(built, exe))) {
     try {
-      fs.copyFileSync(built, bin);
+      const library = (f) => f.toLowerCase().endsWith(".dll");
+      for (const f of fs.readdirSync(binDir).filter(library)) fs.rmSync(path.join(binDir, f));
+      for (const f of [exe, ...fs.readdirSync(built).filter(library)]) fs.copyFileSync(path.join(built, f), path.join(binDir, f));
     } catch (e) {
       die(`Cannot replace ${bin} (${e.code}): is ${exe} running? Quit the app and run this again.`);
     }
+    fs.rmSync(built, { recursive: true, force: true });
   }
 }
 if (!fs.existsSync(bin)) die(`Build finished but ${bin} is missing.`);

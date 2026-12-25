@@ -1,6 +1,7 @@
 # Release build
 
-The `.dmg` people install: packaging, signature, notarization, and what keeps the macOS permissions across updates.
+What people install: the `.dmg` (packaging, signature, notarization, and what keeps the macOS permissions across updates) and the
+[Windows installer](#windows-installer).
 
 Design notes: how this part works, why, and the measurements so far.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
@@ -11,7 +12,7 @@ Design notes: how this part works, why, and the measurements so far.
 npm run release                 # release/<Name>-<version>-arm64.dmg, signed + notarized
 npm run release -- --adhoc      # …-adhoc.dmg: no Apple account, to try the packaging. Not to hand out
 ```
-`scripts/release.sh`. The version is the one in `package.json`. Without a certificate it stops; it never falls back to ad-hoc on its own.
+On macOS: `scripts/release.sh` (on Windows the same command makes the [Windows installer](#windows-installer)). The version is the one in `package.json`. Without a certificate it stops; it never falls back to ad-hoc on its own.
 
 ## One-time setup (Apple Developer Program)
 
@@ -33,6 +34,8 @@ So **never change after the first release**: the bundle id (`app.gomnote`, `APP.
 (`make-bundle.sh`): another app for macOS, with its own permissions, but the same data in `~/Library/Application Support/gomnote`.
 
 ## What is in the bundle
+
+Everything below `Contents/Resources` is made by `scripts/stage-app.mjs`, the same for the Windows installer: a file that must ship is added there once.
 
 - `vendor/<Name>.app` from `make-bundle.sh` (name, icon, permission texts), copied, with the release bundle id and version.
 - `Contents/Resources/app/`: compiled code, production packages (`npm ci --omit=dev`; ONNX Runtime for macOS only), `whisper-server`, `llama-server`,
@@ -68,10 +71,38 @@ The app is notarized and stapled first, then the dmg: the app opens offline afte
 - **Not tried yet**: Developer ID signature and notarization (no account), real mic + system audio from the release bundle, permissions kept after a real
   update, a Mac without dev tools, macOS 14/15.
 
+## Windows installer
+
+```bash
+npm run release                 # release/<Name>-<version>-x64-setup.exe, signed. Run on Windows x64
+npm run release -- --unsigned   # …-unsigned.exe: no certificate; Windows warns before it runs (SmartScreen: More info → Run anyway)
+```
+`scripts/release-windows.mjs` (checks, program folder, signature) + `scripts/installer.nsi` (NSIS 3, `winget install NSIS.NSIS`). It needs what `npm run app`
+builds, with the Vulkan SDK, and names the command for whatever is missing.
+
+- **Where**: `%LOCALAPPDATA%\Programs\<Name>`, for the current user, no administrator. The folder is fixed (`/D=` is ignored): updating and uninstalling delete
+  it whole. User data is in `%LOCALAPPDATA%\<id>`; neither the installer nor the uninstaller touches it (the uninstaller says so).
+- **App open**: the installer asks the user to quit and waits; it never closes the app, which may be recording. Silent (`/S`): exit code 2.
+- **Identity**: `INSTALLED_APP_ID` (`app.gomnote`), set on the windows, the shortcuts and the notification entry; from source `local.gomnote`. **Never change it after
+  the first release**: shortcuts pinned to the taskbar carry it. `isInstalled()` (`electron/main/installed.ts`) decides, not `app.isPackaged`, which only looks at the
+  name of the .exe.
+- **Native servers**: ggml's backends are .dll files chosen at start (`scripts/setup-native.mjs`), for two reasons: a program linked to Vulkan does not start on a PC
+  without a Vulkan driver, and one built for the CPU of the build machine crashes on an older CPU. Same build when run from source.
+- **Visual C++ runtime**: ONNX Runtime and the servers need `msvcp140.dll`…, which a new PC does not have. Copied from Visual Studio's Redist folder, beside the app
+  and beside each server. `checkLibraries` stops the release when a program needs a library that neither ships nor is part of Windows.
+- **Not shipped**: `DirectML.dll`, `dxcompiler.dll` of ONNX Runtime (35 MB; only loaded for its GPU mode, not used here).
+- **Signature**: `<PREFIX>_SIGN_IDENTITY` = SHA-1 thumbprint of a code signing certificate in the user's store; signs our files, Electron's, the uninstaller and the
+  setup, with a timestamp. Files Microsoft signed stay as they are.
+
+Tried on macOS with Wine and Electron's real Windows files (the servers were stand-ins): install, update over an older version, refusal while the app is open, `/D=`
+on another folder, uninstall with the data kept; the packaged CLI and ONNX Runtime start. 123 MB for a 433 MB folder without the servers.
+**Not tried yet**: on Windows at all: the server build with .dll backends, the setup pages, taskbar and notifications of the installed app, a PC without developer
+tools, one without a Vulkan driver, a signed build.
+
 ## Publishing a version
 
 1. Bump `version` in `package.json`, move "Unreleased" in CHANGELOG.md.
-2. `npm run release`.
+2. `npm run release`, on macOS and on Windows.
 3. Install it on a second Mac and record a short call.
-4. Upload the dmg.
+4. Upload both files.
 5. Only then change `src/release.ts` in `gomnote-cloud` and deploy it (format: "Update notice" in [app.md](app.md)): it is what tells users.
