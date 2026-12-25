@@ -112,8 +112,28 @@ The list of action items can miss some or have too many, so the user corrects it
   once the button is up (`afterPress`): redrawing between press and release loses that click.
 - Checked in the real window with real mouse and key events (Chrome DevTools protocol). Not tried: typing with a Vietnamese input method.
 
-Next, not built: AI on one line ("check against the transcript", "make it shorter"; shows old and new, the user picks), then dragging by the grip.
-Also not built: a "Maybe an action item" group for what the model is unsure about.
+Not built: dragging by the grip; a "Maybe an action item" group for what the model is unsure about.
+
+## AI on one line
+
+Two more items in the grip's menu: **Check against the transcript** and **Make it shorter** (`domain/summarize/line.ts`, prompts in `domain/prompts/line.ts`,
+`app/line-ask.ts`; window: `renderer/app/line-ask.ts`; IPC `meetings:askLine`, `meetings:cancelAskLine`). The LLM is the one chosen in Settings.
+
+- **It only proposes.** The answer is a card below the line, old and new words in one row. "Use this" sends an ordinary edit (above), with "Undo"; nothing changes before that.
+- Answers of a check: matches; a correction; "may not be a task" (→ plain point); "not found in the transcript" (→ delete); no clear answer.
+- **A correction, or "not a task", needs a sentence of the transcript.** The model gives times, code looks them up in what it was given to read and shows the sentence as the
+  transcript has it. No such sentence = "no clear answer", the proposal is not shown. For "not a task" the sentences at the line's own time will do.
+- The reason of "matches" is not shown: Qwen3.5-9B argued against its own verdict there.
+- An owner the model leaves out (or a pronoun) keeps the line's. A line without a time gets that of its sentence. A shorter version that lost a number says which.
+- **What is sent**: the line, "My notes" and the transcript, up to 24,000 characters (~25 minutes). A longer meeting: the sentences around the line's times, then those that share
+  its rarest words anywhere in the meeting, because a date agreed early may be changed late. The card then says that only parts were read. "Make it shorter" sends the line alone.
+- One question at a time; a new one ends the one before. A tick, or a line moved, does not lose the card; other changes to the line take it away.
+- **Local model**: runs under the app, loaded for each question and unloaded after it, through the RAM gate. Not while notes are being made, nor while whisper transcribes a
+  recording; the processing queue waits for it. A recording that starts stops it first (the near-live worker would otherwise find the RAM taken and pause for 10 minutes).
+- Measured on M1 with Qwen3.5-9B, a made-up 7-minute meeting: loading 4–25 s, then 5–11 s a check, 1–3 s to shorten. 6 of 7 checks as expected (deadline changed later, wrong
+  owner, amount changed, never said, a spelling the transcript has wrong left alone); the miss was a report taken for a task. The "not a task" rule was reworded for it:
+  4 of 6 as expected on a second set, that case included. The other two: a right task got a needless correction, and a "not a task" came without a sentence, which is why the
+  line's own time now counts (not run again with the model). **Too few cases to call it a score**; long real meetings and the API models are not measured.
 
 ## Note versions and comparison
 

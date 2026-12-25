@@ -120,6 +120,18 @@ export type SummaryEdit =
   | { op: "convert"; line: number; was: string }
   | { op: "todo"; text: string };
 
+/** Same shape as src/domain/summarize/line.ts: what the LLM says about one line of the summary. */
+export interface LineProposal {
+  ask: "check" | "shorten";
+  verdict: "same" | "change" | "not-said" | "not-task" | "unsure";
+  text: string;
+  diff: { k: "same" | "del" | "add"; s: string }[];
+  reason: string;
+  evidence: { t: number; who: string; text: string }[];
+  partial: boolean;
+  lost: string[];
+}
+
 export interface MeetingDetail extends MeetingItem {
   notePath: string | null;
   summary: string | null;

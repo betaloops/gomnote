@@ -52,6 +52,8 @@ export const IPC_ARGS = {
     ]),
   ]),
   undoSummary: z.tuple([id]),
+  askLine: z.tuple([id, z.object({ line: index, was: str }), z.enum(["check", "shorten"])]),
+  cancelAskLine: none,
   selectSummary: z.tuple([id, index]),
   compare: z.tuple([id, index]),
   speakerClip: z.tuple([id, id]),

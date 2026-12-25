@@ -76,6 +76,7 @@ import { LiveTermSuggester, livePrompt, livePromptSent } from "../app/live-terms
 import { LiveContextGuesser, liveLlm } from "../app/live-context.js";
 import { installIpc } from "./main/ipc-handlers.js";
 import { forMeetingLanguage } from "../domain/lang/meeting-language.js";
+import { LineAssistant } from "../app/line-ask.js";
 import { LiveWorker } from "../app/live.js";
 import { appMenuTemplate, trayMenuTemplate, trayTitle, type MenuActions } from "./main/menus.js";
 import { trayIcons, type TrayIcons } from "./main/tray-icon.js";
@@ -444,7 +445,7 @@ const queue = new ProcessingQueue({
     }),
   saveRun: (id, run) => saveMeetingRun(root(), id, run),
   // While recording, whisper belongs to the near-live worker (one model at a time, #6).
-  mayRun: () => !(state.recording && cfg.live.enabled),
+  mayRun: () => !(state.recording && cfg.live.enabled) && !lines.holdsModel,
   waitFor: queueWait,
   done: (id, ok) => {
     const title = getMeeting(root(), id)?.title ?? id;
@@ -505,7 +506,10 @@ const recording = new RecordingController({
   },
   levels: (me, them) => send("levels", { me, them }),
   meetingsChanged,
-  started: () => detect.recordingStarted(),
+  started: () => {
+    void lines.release(); // before the near-live worker loads whisper
+    detect.recordingStarted();
+  },
   stopped: () => detect.recordingStopped(),
   enqueue: (id) => queue.enqueue(id),
   log,
@@ -568,6 +572,8 @@ const meetings = new MeetingService({
     syncAgain: (uid) => cloud.engine.syncAgain(uid),
   },
 });
+
+const lines = new LineAssistant({ root, store, config: () => cfg, env: () => ai.childEnv(), log });
 
 // ───────────────────────── tray, menus ─────────────────────────
 
@@ -911,6 +917,7 @@ if (!app.requestSingleInstanceLock()) {
       return;
     }
     quitting = true;
+    void lines.cancel();
     detect.stop();
     cloud?.engine.stop();
   });
@@ -945,6 +952,7 @@ if (!app.requestSingleInstanceLock()) {
       liveTerms,
       liveContext,
       meetings,
+      lines,
       prefs,
       update,
       cloudLlm,

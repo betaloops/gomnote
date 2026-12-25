@@ -31,6 +31,7 @@ import {
   wordTimeAt,
 } from "./player.js";
 import { flipTodo, renderTx, todoIndex, todoText, transcriptText } from "./transcript.js";
+import { askAction } from "./line-ask.js";
 import { lineAction, settleLine } from "./line-edit.js";
 import { liveTermAct, pickAbout, setLiveFolder } from "./live.js";
 import { loadSettings } from "./settings.js";
@@ -179,10 +180,14 @@ export function showMenu(anchor: HTMLElement, items: HtmlValue[], o: { above?: b
     m.style.left = `${r.left}px`;
     return;
   }
-  m.style.bottom = "auto";
-  m.style.top = `${r.bottom + 6}px`;
-  // A long menu (the templates) scrolls instead of running past the bottom of the window.
-  m.style.maxHeight = `${Math.max(160, window.innerHeight - r.bottom - 14)}px`;
+  // Near the bottom of the window (the last lines of a summary) it opens upwards. A long menu (the templates) scrolls
+  // instead of running past the edge.
+  m.style.maxHeight = "none";
+  const below = window.innerHeight - r.bottom - 14;
+  const up = m.offsetHeight > below && r.top - 14 > below;
+  m.style.top = up ? "auto" : `${r.bottom + 6}px`;
+  m.style.bottom = up ? `${window.innerHeight - r.top + 6}px` : "auto";
+  m.style.maxHeight = `${Math.max(160, up ? r.top - 14 : below)}px`;
   m.style.left = `${Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, o.left ? r.left : r.right - m.offsetWidth))}px`;
 }
 
@@ -614,6 +619,12 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
     case "lineTodo":
     case "undoSummary":
       return lineAction(action, el);
+    case "lineCheck":
+    case "lineShorten":
+    case "askRetry":
+    case "askClose":
+    case "askTake":
+      return askAction(action, el);
     case "todo": {
       if (!S.detail?.summary || !id) return;
       const text = todoText(S.detail.summary, Number(el.dataset.i!));

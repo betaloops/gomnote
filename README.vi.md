@@ -124,7 +124,7 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - model đã tải: `~/Library/Application Support/gomnote/models/`;
   - API key (nếu có nhập): mã hoá bằng keychain của hệ thống.
 - Dữ liệu chỉ rời máy **khi chính bạn chọn dịch vụ đám mây hoặc đăng nhập**:
-  - LLM đám mây (Anthropic hoặc OpenAI bằng API key của bạn, hoặc Claude Code của bạn): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính và tóm tắt;
+  - LLM đám mây (Anthropic hoặc OpenAI bằng API key của bạn, hoặc Claude Code của bạn): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính, tóm tắt, và khi bạn nhờ AI kiểm hay viết gọn một dòng tóm tắt;
   - Gomnote AI (Pro, chỉ khi bạn chọn): cũng phần chữ đó được gửi tới server của chúng tôi rồi chuyển tiếp cho Anthropic hoặc OpenAI. Phần này không mã hoá đầu cuối nên
     server đọc được, nhưng không lưu lại: chỉ giữ thời điểm, model, lượng chữ và chi phí của mỗi lần gọi, trong 400 ngày. Không gửi file ghi âm;
   - engine nhận dạng đám mây (Soniox trong Cài đặt, hoặc `asr.engine: "openai-compatible"`): audio **được gửi** tới dịch vụ đó.

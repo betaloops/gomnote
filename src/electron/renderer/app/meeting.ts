@@ -19,6 +19,7 @@ import {
   tr,
 } from "./ui.js";
 import { featureText } from "./lock.js";
+import { lineAsk } from "./line-ask.js";
 import { markdown } from "./markdown.js";
 import { renderMain } from "./shell.js";
 import { txCard } from "./transcript.js";
@@ -343,6 +344,7 @@ function summaryBody(d: MeetingDetail): Html {
   return html`<div class="md${d.canEdit ? " editable" : ""}">${markdown(d.summary, summaryPeople(d), {
     lines: d.canEdit,
     edit: S.lineEdit?.id === d.id ? S.lineEdit : null,
+    ask: lineAsk(d),
   })}</div>`;
 }
 

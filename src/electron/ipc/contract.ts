@@ -19,6 +19,7 @@ import type {
   FeatureId,
   Folder,
   LangPref,
+  LineProposal,
   LivePartial,
   MeetingDetail,
   MeetingDetectState,
@@ -99,6 +100,12 @@ export interface IpcMethods {
   editSummary: M<[id: string, edit: SummaryEdit], Result & { summary?: string; to?: string }>;
   /** Takes back the last editSummary. */
   undoSummary: M<[id: string], Result & { summary?: string }>;
+  /** Asks the LLM about one line of the summary; changes nothing. A new question ends the one before it (`canceled`). */
+  askLine: M<
+    [id: string, at: { line: number; was: string }, ask: "check" | "shorten"],
+    { ok: true; proposal: LineProposal } | { ok: false; error: string; canceled?: boolean }
+  >;
+  cancelAskLine: M<[], void>;
   selectSummary: M<[id: string, index: number], Result>;
   compare: M<[id: string, other: number], Result & { diff?: TranscriptDiff }>;
   speakerClip: M<[id: string, speakerId: string], Uint8Array<ArrayBuffer> | null>;
@@ -253,6 +260,8 @@ export const IPC_CHANNELS = {
   setTodo: "meetings:setTodo",
   editSummary: "meetings:editSummary",
   undoSummary: "meetings:undoSummary",
+  askLine: "meetings:askLine",
+  cancelAskLine: "meetings:cancelAskLine",
   selectSummary: "meetings:selectSummary",
   compare: "meetings:compare",
   speakerClip: "meetings:speakerClip",

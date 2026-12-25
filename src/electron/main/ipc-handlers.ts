@@ -28,6 +28,7 @@ import { createFolder, isFolderId, renameFolder } from "../../domain/folders/fol
 import { REC_CHANNEL, type IpcMethod } from "../ipc/contract.js";
 import { handleIpc, installContractChannel, type Handler } from "../ipc/main.js";
 import { isMeetingId, meetingDir } from "../../app/meetings.js";
+import type { LineAssistant } from "../../app/line-ask.js";
 import type { MeetingService } from "../../app/meeting-service.js";
 import { writeMeetingDetect, writeSyncKind, writeUiLanguage } from "../../app/settings.js";
 import { CLAUDE_CODE_SETUP_URL } from "../../adapters/llm/claude-code/claude-code.js";
@@ -72,6 +73,7 @@ export interface IpcContext {
   liveTerms: LiveTermSuggester;
   liveContext: Pick<LiveContextGuesser, "choose">;
   meetings: MeetingService;
+  lines: LineAssistant;
   prefs: PrefsFile;
   update: UpdateService;
   account: AccountService | null;
@@ -472,6 +474,8 @@ export function installIpc(c: IpcContext): void {
   handle("setTodo", (id, index, done, text) => ms.setTodo(meeting(id), Number(index), done === true, text));
   handle("editSummary", (id, edit) => ms.editSummary(meeting(id), edit));
   handle("undoSummary", (id) => ms.undoSummary(meeting(id)));
+  handle("askLine", (id, at, ask) => c.lines.ask(meeting(id), at, ask));
+  handle("cancelAskLine", () => c.lines.cancel());
   handle("selectSummary", (id, index) => ms.selectSummary(meeting(id), Number(index)));
   handle("compare", (id, other) => ms.compare(meeting(id), Number(other)));
   handle("speakerClip", (id, speakerId) => ms.speakerClip(meeting(id), String(speakerId)));

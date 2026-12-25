@@ -17,6 +17,8 @@ import {
   contextUser,
 } from "../../src/domain/prompts/meeting.js";
 import { ContextOutput, ContextTemplateOutput } from "../../src/domain/lang/meeting-context.js";
+import { checkMessage, checkSystem, SHORTEN_SYSTEM, shortenMessage } from "../../src/domain/prompts/line.js";
+import { CheckPointOutput, CheckTodoOutput, ShortenOutput } from "../../src/domain/summarize/line.js";
 import { SummaryOutput, TopicOutput } from "../../src/domain/summarize/note.js";
 import { RefineOutput } from "../../src/domain/lang/refine.js";
 import { TermsOutput } from "../../src/domain/lang/term-hints.js";
@@ -75,6 +77,17 @@ const CASES: { name: string; text: string; schema: z.ZodType; unnamed?: string[]
   { name: "tầng 4", text: `${REFINE_SYSTEM}\n${refineMessage(["x"], [])}`, schema: RefineOutput },
   // The list and its item are "THUẬT NGỮ" in the prompt: it never spells the keys terms/term, and has not needed to.
   { name: "terms", text: `${termsSystem(10)}\n${termsUser([])}`, schema: TermsOutput, unnamed: ["terms", "term"] },
+  {
+    name: "check one line, action item",
+    text: `${checkSystem(true)}\n${checkMessage({ todo: true, owner: "", text: "x" }, "y", "z")}`,
+    schema: CheckTodoOutput,
+  },
+  {
+    name: "check one line, point",
+    text: `${checkSystem(false, true)}\n${checkMessage({ todo: false, owner: "", text: "x" }, "y")}`,
+    schema: CheckPointOutput,
+  },
+  { name: "one line shorter", text: `${SHORTEN_SYSTEM}\n${shortenMessage("x")}`, schema: ShortenOutput },
   { name: "meeting context", text: `${CONTEXT_SYSTEM}\n${contextUser([], [], "")}`, schema: ContextOutput },
   {
     name: "meeting context with notes and earlier options",

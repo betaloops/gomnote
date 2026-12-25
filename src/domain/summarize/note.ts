@@ -95,7 +95,7 @@ function cleanOwner(raw: string): string {
 const upperFirst = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** Words of an item, for comparison: no case, marks or punctuation. */
-const itemKey = (s: string) =>
+export const itemKey = (s: string) =>
   s
     .replace(/[^\p{L}\p{N}]+/gu, " ")
     .trim()
