@@ -126,7 +126,7 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - downloaded models: `~/Library/Application Support/gomnote/models/`;
   - API keys (if you add any): encrypted with the system keychain.
 - Data leaves your computer **only when you choose a cloud service or sign in yourself**:
-  - a cloud LLM (Anthropic or OpenAI with your API key, or your own Claude Code): the transcript and "My notes" (not audio) are sent for proofreading and summarizing;
+  - a cloud LLM (Anthropic or OpenAI with your API key, or your own Claude Code): the transcript and "My notes" (not audio) are sent for proofreading and summarizing, and when you ask the AI about a line of the summary;
   - Gomnote AI (Pro, only when you choose it): the same text goes to our server, which passes it on to Anthropic or OpenAI. It is not end-to-end encrypted, so our server
     could read it, but keeps none of it: only the time, model, amount of text and cost of each request, for 400 days. Recordings are never sent;
   - a cloud recognition engine (Soniox in Settings, or `asr.engine: "openai-compatible"`): audio **is sent** to that service.

@@ -40,6 +40,26 @@ const untick = (l: string) => l.replace(/^(\s*[-*•]\s+)\[[xX]\]/, "$1[ ]").tri
 const isItem = (l: string) => ITEM_RE.test(l);
 const isTodo = (l: string) => !!ITEM_RE.exec(l)?.[2];
 
+/** A list line taken apart: its words without the timestamps, and those in seconds. */
+export interface SummaryLine {
+  todo: boolean;
+  text: string;
+  times: number[];
+}
+
+/** Null = not a list line. */
+export function summaryLine(raw: string): SummaryLine | null {
+  const m = ITEM_RE.exec(raw);
+  if (!m) return null;
+  return { todo: !!m[2], text: m[3]!.replace(TS_RE, "").replace(/\s+/g, " ").trim(), times: seconds(m[3]!) };
+}
+
+/** The line meant by an edit or a question about it, as it is now. Throws when it is no longer there. */
+export function lineIn(summary: string, e: { line: number; was: string }): string {
+  const lines = summary.split("\n").map((l) => l.replace(/\r$/, ""));
+  return lines[find(lines, e)]!;
+}
+
 /** The line meant: where it was, or the only one like it when lines moved. A tick changed meanwhile does not matter. */
 function find(lines: string[], e: { line: number; was: string }): number {
   const same = (l: string | undefined) => l !== undefined && isItem(l) && untick(l) === untick(e.was);

@@ -49,7 +49,7 @@ src/
                GlossaryRepo + LexiconRepo, FolderRepo, TemplateRepo)
   pipeline/    runner.ts (stage order), stage.ts (RunContext, PipelineDeps), stages/, transcribe.ts (ASR loop, shared
                with near-live), summary-trace.ts, live/ (near-live worker; soniox-rt.ts coordinates Soniox real-time)
-  app/         app use cases, no Electron: recording, queue (creating notes), live, live-terms + live-context (suggestions while recording),
+  app/         app use cases, no Electron: recording, queue (creating notes), live, live-terms + live-context (suggestions while recording), line-ask (the LLM on one line of a summary),
                meeting-service + meetings (editing meetings), folders, templates, terms + term-queue, models (model downloads),
                model-picks (models compared per language), model-prices (cost estimate), ai-settings + settings, meeting-detect, account (optional sign-in, profile sync, Pro features), cloud-llm (our own LLM: models, relay), sync, sync-engine, sync-files, sync-library (sync between computers: keys; sending, receiving, merging; the files of a meeting; folders, terms, templates, contacts), profile, startup, store (AppState), prefs, stage (progress), cli-runner, onboarding
   electron/    main.ts (composition root) + main/ (windows, menus, tray icon outside macOS, pdf: page → PDF file, ipc-handlers: dialogs + calls into app/), ipc/, renderer/

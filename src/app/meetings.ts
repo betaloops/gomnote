@@ -10,6 +10,7 @@ import {
   parseNoteMarkdown,
   replaceSpeakerName,
   selectSummaryVersion,
+  shownTranscript,
   speakerName,
   summaryVersions,
   versionTemplate,
@@ -22,8 +23,9 @@ import type { WarnCode } from "../core/recorder.js";
 import type { SyncMark } from "../electron/ipc/views.js";
 import { mergeText } from "../domain/sync/merge.js";
 import { transcriptDiff, type TranscriptDiff } from "../domain/output/diff.js";
-import { editSummary, type SummaryEdit } from "../domain/output/summary-edit.js";
+import { editSummary, lineIn, type SummaryEdit } from "../domain/output/summary-edit.js";
 import { listTodos, setTodo } from "../domain/output/todos.js";
+import { sessionLanguage } from "../domain/lang/meeting-language.js";
 import { enroll, normalizeName } from "../domain/speaker/voices.js";
 import type { VoiceRepo } from "../adapters/storage/voices.js";
 import { sessionAudioFile, trackParts } from "../adapters/recorder/join.js";
@@ -533,6 +535,16 @@ export function setMeetingTodo(root: string, id: string, index: number, done: bo
   const cut = md.indexOf("\n## Transcript");
   const head = cut >= 0 ? md.slice(0, cut) : md;
   fs.writeFileSync(meta.note, setTodo(head, index, done, text) + (cut >= 0 ? md.slice(cut) : ""));
+}
+
+/** One line of the summary shown, as it is now, and what the LLM reads about it (app/line-ask.ts). */
+export function lineToAsk(root: string, id: string, at: { line: number; was: string }) {
+  const dir = meetingDir(root, id);
+  const session = readSession(dir);
+  const note = readNoteJson(session.note);
+  if (!note?.summary) throw new Error(t("The notes have no summary yet."));
+  const { segments, speakers } = shownTranscript(note);
+  return { raw: lineIn(note.summary, at), segments, speakers, notes: readUserNotes(dir), language: sessionLanguage(session) };
 }
 
 /** What an edit changed, to take it back. */

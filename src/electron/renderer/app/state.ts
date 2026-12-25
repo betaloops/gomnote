@@ -137,6 +137,18 @@ export interface State {
     me: { shown: string; raw: string } | null;
     saving: Promise<void> | null;
   } | null;
+  /**
+   * The LLM asked about one line (line-ask.ts), null = nothing. The card is below that line. `result` / `error`: neither = still
+   * at work.
+   */
+  lineAsk: {
+    id: string;
+    line: number;
+    was: string;
+    ask: "check" | "shorten";
+    result: LineProposal | null;
+    error: string | null;
+  } | null;
   /** Goes up with every saved line: a meeting read before it has the summary from before. */
   summaryRev: number;
   /** A mouse button is down; `afterPress` waits for its click. */
@@ -258,6 +270,7 @@ export const S: State = {
   todoWho: "",
   todoOwners: [],
   lineEdit: null,
+  lineAsk: null,
   summaryRev: 0,
   pressing: false,
   afterPress: [],

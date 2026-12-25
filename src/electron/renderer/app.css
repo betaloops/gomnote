@@ -432,6 +432,20 @@ h1.h1 { margin: 0 0 14px; font-size: 22px; font-weight: 700; letter-spacing: -0.
 .md #lineEditor { display: inline-block; min-width: 60px; max-width: 100%; min-height: 1.7em; padding: 0 4px; margin: 0 -4px; border-radius: 5px; background: var(--accent-soft); outline: 0; white-space: pre-wrap; word-break: break-word; cursor: text; vertical-align: top; }
 .md li.editing #lineEditor { display: block; }
 .md li.todo.done #lineEditor { color: var(--text); text-decoration: none; }
+/* What the LLM says about a line (app/line-ask.ts), below it. */
+.md li.line-ask { padding: 10px 12px; margin: 2px 0 10px; border: 1px solid var(--card-line); border-radius: 9px; background: var(--card); font-size: 13.5px; line-height: 1.55; }
+.md ul > li.line-ask::before { display: none; }
+.md li.line-ask.sub { margin-left: 18px; }
+.line-ask .ask-head { display: flex; align-items: center; gap: 8px; color: var(--fg); font-weight: 600; font-size: 13px; }
+.line-ask .ask-head svg { width: 13px; height: 13px; flex: none; color: var(--muted-2); }
+.line-ask .ask-new { margin: 6px 0 0; color: var(--fg); font-size: 14px; }
+.line-ask .ask-new del { color: var(--muted); text-decoration-color: var(--faint); }
+.line-ask .ask-new ins { text-decoration: none; background: var(--brand-soft); border-radius: 4px; padding: 1px 3px; margin: 0 -1px; }
+.line-ask .ask-why { margin: 6px 0 0; color: var(--muted-2); font-size: 13px; }
+.line-ask .ask-why.warn { color: var(--warn); }
+.line-ask .ask-quote { margin: 6px 0 0; padding-left: 9px; border-left: 2px solid var(--line); color: var(--muted-2); font-size: 13px; }
+.line-ask .ask-quote b { font-weight: 600; color: var(--fg-2); }
+.line-ask .actions { display: flex; flex-wrap: wrap; gap: 7px; margin-top: 10px; }
 .md .line-add { display: inline-flex; align-items: center; gap: 9px; height: 28px; margin: 2px 0 8px -3px; padding: 0 8px 0 5px; border-radius: 6px; color: var(--muted); font-size: 13px; }
 .md .line-add:hover { background: var(--row-hover); color: var(--fg); }
 .md .line-add svg { width: 13px; height: 13px; }

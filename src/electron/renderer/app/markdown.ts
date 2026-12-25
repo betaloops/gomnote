@@ -109,8 +109,12 @@ export function summaryLine(raw: string): { todo: boolean; text: string } | null
 /** Stands for an empty list (domain/summarize/note.ts NO_TODOS): not a line of the user's. */
 const NO_TODOS = /^Không có việc cụ thể\.?$/;
 
-/** `lines`: they can be edited (grip, click on the words); `edit`: the one being edited (line-edit.ts). */
-export function markdown(md: string, people: string[] = [], o: { lines?: boolean; edit?: typeof S.lineEdit } = {}): Html {
+/** `lines`: they can be edited (grip, click on the words); `edit`: the one being edited (line-edit.ts); `ask`: a card below a line (line-ask.ts). */
+export function markdown(
+  md: string,
+  people: string[] = [],
+  o: { lines?: boolean; edit?: typeof S.lineEdit; ask?: { line: number; card: Html } | null } = {},
+): Html {
   const out: string[] = [];
   const lines = md.replace(/\r/g, "").split("\n");
   let list: "ul" | "ol" | null = null;
@@ -249,6 +253,7 @@ export function markdown(md: string, people: string[] = [], o: { lines?: boolean
         out.push(`<li class="${sub.trim()}">${editor()} ${inline((m[2]!.match(TS_RE) ?? []).join(" "))}</li>`);
       else if (inTodos && NO_TODOS.test(m[2]!.trim())) out.push(edit?.kind === "todo" ? "" : `<li>${inline(m[2]!)}</li>`);
       else out.push(`<li class="${sub.trim()}">${grip(i)}${what(i, inline(m[2]!))}</li>`);
+      if (i === o.ask?.line) out.push(`<li class="line-ask${sub}" id="lineAsk">${o.ask.card}</li>`);
       if (i === editAt && edit!.kind === "below") out.push(newLine(!!todo, sub));
     } else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {
       if (list !== "ol") {

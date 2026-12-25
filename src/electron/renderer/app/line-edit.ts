@@ -15,7 +15,7 @@ import { TS_RE, summaryLine, todoOwner } from "./markdown.js";
 
 const UNDO_MS = 8000;
 
-const lineOf = (n: number) => S.detail?.summary?.split("\n")[n]?.replace(/\r$/, "");
+export const lineOf = (n: number) => S.detail?.summary?.split("\n")[n]?.replace(/\r$/, "");
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
 /** Runs `f` now, or once the mouse button held down is up and its click was handled. */
@@ -106,7 +106,7 @@ async function save(e: NonNullable<typeof S.lineEdit>): Promise<void> {
         : e.kind === "todo"
           ? { op: "todo", text }
           : { op: e.kind, ...at, text };
-  const ok = !edit || (await send(e.id, edit));
+  const ok = !edit || (await sendEdit(e.id, edit));
   await new Promise<void>((done) =>
     afterPress(() => {
       e.saving = null;
@@ -118,14 +118,15 @@ async function save(e: NonNullable<typeof S.lineEdit>): Promise<void> {
   );
 }
 
-/** One edit to main. The summary shown is what main saved. */
-async function send(id: string, edit: SummaryEdit): Promise<boolean> {
+/** One edit to main. The summary shown is what main saved. `done`: said with "Undo". */
+export async function sendEdit(id: string, edit: SummaryEdit, done?: string): Promise<boolean> {
   const r = await B.editSummary(id, edit).catch((e: Error) => ({ ok: false, error: e.message, summary: undefined, to: undefined }));
   if (!r.ok || r.summary === undefined) {
     toast(r.error ?? tr("Could not save."), 5000);
     return false;
   }
   saved(id, r.summary);
+  if (done) toast(done, UNDO_MS, { action: "undoSummary", label: tr("Undo") });
   if (edit.op === "delete") toast(tr("Line deleted"), UNDO_MS, { action: "undoSummary", label: tr("Undo") });
   if (edit.op === "convert")
     toast(tr("Moved to “{section}”", { section: r.to ?? "" }), UNDO_MS, { action: "undoSummary", label: tr("Undo") });
@@ -149,7 +150,7 @@ export async function settleLine(): Promise<boolean> {
 }
 
 /** Line `n` of the summary as it is now, after saving the line being typed (which may have moved it); null = gone. */
-async function settled(n: number): Promise<number | null> {
+export async function settled(n: number): Promise<number | null> {
   const raw = lineOf(n);
   if (!(await settleLine()) || raw === undefined) return null;
   if (lineOf(n) === raw) return n;
@@ -187,7 +188,7 @@ export async function lineAction(action: string, el: HTMLElement): Promise<void>
       return startLine("below", n);
     case "lineConvert":
     case "lineDelete":
-      if (await send(id, { op: action === "lineDelete" ? "delete" : "convert", line: n, was: lineOf(n)! })) renderMain(true);
+      if (await sendEdit(id, { op: action === "lineDelete" ? "delete" : "convert", line: n, was: lineOf(n)! })) renderMain(true);
       return;
     case "lineMenu": {
       const grip = document.querySelector<HTMLElement>(`.grip[data-line="${n}"]`);
@@ -202,6 +203,9 @@ export async function lineAction(action: string, el: HTMLElement): Promise<void>
           item("lineEdit", tr("Edit")),
           item("lineBelow", tr("Add a line below")),
           item("lineConvert", line.todo ? tr("Turn into a plain point") : tr("Turn into an action item")),
+          html`<hr>`,
+          item("lineCheck", tr("Check against the transcript")),
+          item("lineShorten", tr("Make it shorter")),
           html`<hr>`,
           item("lineDelete", tr("Delete"), "danger"),
         ],
