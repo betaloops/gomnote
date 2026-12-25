@@ -45,7 +45,7 @@ function clear(): void {
 
 /** Where the line would go: the row nearest to the mouse, before or after it. Null = outside the lines. */
 function pick(d: Drag): Drag["to"] {
-  const box = $(d.what === "notes" ? "#notesBox" : ".doc")?.getBoundingClientRect();
+  const box = $(".doc")?.getBoundingClientRect();
   if (!box || d.x < box.left || d.x > box.right) return null;
   const end = blockEnd(d);
   let best: { r: DOMRect; n: number; far: number } | null = null;

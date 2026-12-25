@@ -507,7 +507,10 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return renderMain(true);
     case "tab":
       S.tab = el.dataset.tab as Tab;
-      return renderMain(true);
+      renderMain(true);
+      // Nothing written yet: the cursor is there, ready to write.
+      if (S.tab === "notes" && !S.notes?.text) $("#myNotes")?.focus();
+      return;
     case "runToggle":
       if (S.route.view === "meeting") S.runOpen = S.runOpen === S.route.id ? null : S.route.id;
       return renderMain(true);
