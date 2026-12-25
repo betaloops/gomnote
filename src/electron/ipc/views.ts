@@ -241,6 +241,9 @@ export type SyncEnded = "off" | "removed" | "deleted" | "restarted";
 /** Why sync stopped here without being turned off on this computer: Home says so, until the user puts it aside. */
 export type SyncStopped = Exclude<SyncEnded, "off"> | "expired" | "signed-out";
 
+/** What the user can leave out of sync on a computer (config `sync`). Meetings always sync; recordings never do. */
+export type SyncKind = "mine" | "terms" | "templates" | "contacts";
+
 /** Sync between computers, on this one (app/sync.ts). `ask`: offer it once, the account can use it. */
 export interface SyncView {
   state: "off" | "on";
@@ -253,6 +256,8 @@ export interface SyncView {
   /** Computers that sync. null = not known. */
   computers: number | null;
   ask: boolean;
+  /** What this computer syncs; chosen before it is turned on too. */
+  kinds: Record<SyncKind, boolean>;
   /** null = not on here. */
   status: SyncStatus | null;
 }

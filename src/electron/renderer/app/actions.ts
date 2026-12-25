@@ -41,6 +41,7 @@ import {
   deleteSynced,
   loadComputers,
   openSync,
+  setSyncKind,
   removeComputer,
   restoreDeleted,
   showDeleted,
@@ -374,6 +375,8 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return go({ view: "settings" });
     case "syncDismiss":
       return B.syncDismiss();
+    case "syncKind":
+      return setSyncKind(el.dataset.kind as SyncKind);
     case "openSync":
       return openSync("intro");
     case "closeSync":

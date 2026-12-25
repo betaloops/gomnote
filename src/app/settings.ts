@@ -9,6 +9,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { MEETING_LANGUAGES, type MeetingLanguage } from "../core/asr.js";
 import type { Config } from "../core/config.js";
+import type { SyncKind } from "../core/schema/sync.js";
 import { apiModelPath, type ApiProviderId } from "../adapters/llm/apis.js";
 import { t } from "../core/i18n/index.js";
 import { ABOUT_MAX } from "../domain/prompts/context.js";
@@ -214,6 +215,11 @@ export function keyHint(key: string, prefix = 7): string {
 /** Cài đặt → Tuỳ chọn → Nhận diện cuộc họp (src/{domain,adapters}/meeting-detect/): one switch, apps and browsers. */
 export function writeMeetingDetect(configFile: string, enabled: boolean): void {
   writeSetting(configFile, "meetingDetect", "enabled", enabled);
+}
+
+/** Cài đặt → Đồng bộ: one kind of data, on this computer. */
+export function writeSyncKind(configFile: string, kind: SyncKind, on: boolean): void {
+  writeSetting(configFile, "sync", kind, on);
 }
 
 /** Cài đặt → Tuỳ chọn → Ngôn ngữ giao diện (src/core/i18n/). */

@@ -152,6 +152,7 @@ export const ConfigSchema = z.object({
     ),
   }),
   ui: z.object({ language: z.enum(["vi", "en", "system"]) }),
+  sync: z.object({ mine: z.boolean(), terms: z.boolean(), templates: z.boolean(), contacts: z.boolean() }),
   profile: z.object({ name: z.string(), about: z.string() }),
   update: z.object({ check: z.boolean() }),
   dataset: z.object({ enabled: z.boolean(), copyAudio: z.boolean() }),

@@ -14,11 +14,14 @@ import { t } from "../core/i18n/index.js";
 import {
   NewerPartError,
   parsePart,
+  SYNC_KINDS,
+  syncKindOf,
   type Contents,
   type InfoPart,
   type ItemState,
   type PartName,
   type SyncBase,
+  type SyncKind,
 } from "../core/schema/sync.js";
 import type { LibraryPart } from "../core/schema/sync-library.js";
 import { conflictLabel, mergeMeeting, mergeText, same } from "../domain/sync/merge.js";
@@ -89,6 +92,8 @@ export interface EngineDeps {
   root: () => string;
   notesDir: () => string;
   library: LibraryDeps;
+  /** The user's choice on this computer; asked again before each part is sent. */
+  syncs: (kind: SyncKind) => boolean;
   computerName: string;
   appVersion: string;
   /** Recorded, processed or waiting for it: its files belong to someone else. */
@@ -174,6 +179,11 @@ export class SyncEngine {
     if (!this.d.keys()) return;
     const from = this.failures ? this.timerAt - Date.now() : 0;
     this.schedule(Math.max(ms, from), ms === NOTES_MS);
+  }
+
+  /** What this computer syncs was changed. */
+  choiceChanged(): void {
+    this.edited(0);
   }
 
   /** The window has the focus again. */
@@ -387,7 +397,7 @@ export class SyncEngine {
       // Another account was synced here: what is here does not go to this one unless the user says so.
       const other = repo.all().length > 0;
       const excluded = other ? [...findMeetings(this.d.root()).keys(), ...(libraryOf(this.d).isUsed ? [LIBRARY] : [])] : [];
-      this.store.saveState({ version: 1, epoch: k.epoch, seq: 0, excluded, off: false });
+      this.store.saveState({ version: 1, epoch: k.epoch, seq: 0, excluded, off: false, leftOut: [] });
     }
     if (this.store.state?.off) this.store.saveState({ ...this.store.state, off: false });
     // What this app could not read before, it may read after an update.
@@ -438,6 +448,8 @@ class Pass {
   /** Fetched ahead for a group of meetings: "item part revision" → content. */
   private readonly ahead = new Map<string, unknown>();
   private readonly refused = new Set<string>();
+  /** Kinds this computer does not sync, as of this round. */
+  private leftOut: ReadonlySet<SyncKind> = new Set();
   private readonly me: { id: string; name: string };
 
   constructor(
@@ -478,6 +490,7 @@ class Pass {
     let done = 0;
     for (let round = 0; ; round++) {
       await this.receive();
+      this.choose();
       this.again = false;
       await this.library(); // before the meetings: their folders and contacts
       const { groups, count } = this.todo();
@@ -511,6 +524,35 @@ class Pass {
       // Two computers refusing each other: not at the same moment again.
       await (this.d.sleep ?? wait)(200 + Math.random() * 1300);
     }
+  }
+
+  // ── what this computer syncs ──
+
+  /**
+   * A part left out keeps the revision and the base it had (`have` is not raised), so once it is synced again it is fetched and
+   * merged like after a long time offline. Its edits here are in no signature: every meeting is compared then.
+   */
+  private choose(): void {
+    const now = SYNC_KINDS.filter((k) => !this.d.syncs(k));
+    const s = this.store.state!;
+    this.leftOut = new Set(now);
+    if (same(now, s.leftOut)) return;
+    if (s.leftOut.some((k) => !now.includes(k as SyncKind)))
+      for (const [uid, st] of this.store.items) {
+        st.sig = "";
+        this.store.saveItem(uid);
+      }
+    this.store.saveState({ ...s, leftOut: now });
+  }
+
+  private isLeftOut(part: string): boolean {
+    const kind = syncKindOf(part);
+    return !!kind && this.leftOut.has(kind);
+  }
+
+  /** Parts to fetch: newer on the server, and synced here. */
+  private news(st: ItemState): ItemState["parts"][string][] {
+    return Object.entries(st.parts).flatMap(([n, p]) => (isNew(p) && !this.isLeftOut(n) ? [p] : []));
   }
 
   // ── receiving: what changed ──
@@ -611,7 +653,7 @@ class Pass {
     if (st.keptBy) return st.keptBy !== this.k.deviceId && st.problem !== "kept";
     const { info } = st.parts;
     if (info && info.have < 0) return isNew(info);
-    return st.sig !== signature(f) || Object.values(st.parts).some(isNew);
+    return st.sig !== signature(f) || this.news(st).length > 0;
   }
 
   private isWanted(st: ItemState): boolean {
@@ -656,7 +698,7 @@ class Pass {
     const refs = group.flatMap(({ uid }) => {
       const st = this.store.item(uid);
       if (st.deletedAt || st.keptBy || st.deleting || !st.parts.info) return [];
-      return Object.entries(st.parts).map(([part, p]) => ({ item: uid, part, revision: p.rev }));
+      return Object.entries(st.parts).flatMap(([part, p]) => (this.isLeftOut(part) ? [] : [{ item: uid, part, revision: p.rev }]));
     });
     await this.fetch(refs);
   }
@@ -689,6 +731,7 @@ class Pass {
 
     const problems = new Set<ItemState["problem"]>();
     const names = lib.parts.filter((n) => {
+      if (this.isLeftOut(n)) return false;
       const why = lib.broken(n);
       if (why) this.d.log(`sync: ${n}: ${why}`);
       if (why) problems.add("broken");
@@ -846,7 +889,7 @@ class Pass {
         return false;
       }
       // Edits of other computers that are on the server already come first.
-      if (Object.values(st.parts).some(isNew)) await this.merge(uid, st, f, false);
+      if (this.news(st).length) await this.merge(uid, st, f, false);
       if (!(await this.tryChange(uid, "keep"))) return true;
       this.saveKept(uid, st);
       this.d.changed();
@@ -913,7 +956,7 @@ class Pass {
       return false;
     }
     if (st.deletedAt || st.keptBy) return over();
-    if (Object.values(st.parts).some((p) => isNew(p) && p.device !== this.k.deviceId)) {
+    if (this.news(st).some((p) => p.device !== this.k.deviceId)) {
       this.d.log(`sync: ${uid}: deleted here but edited on another computer: it comes back`);
       this.d.notice(t("“{title}” was edited on another computer meanwhile, so it comes back.", { title: st.title }));
       st.removed = false;
@@ -971,12 +1014,12 @@ class Pass {
     if (!base.info) {
       if (!st.parts.info) return true;
       base = {};
-      const names = Object.keys(st.parts).filter((n) => !n.startsWith("transcript/"));
+      const names = Object.keys(st.parts).filter((n) => !n.startsWith("transcript/") && !this.isLeftOut(n));
       if ((await this.get(uid, names, base)).size) return true;
     }
     const ours = this.contents(here, st, base, (v) => !!base[`summary/${v}`]);
     const merged = mergeMeeting(base, ours, base, "");
-    return Object.keys(merged).some((n) => !same(merged[n as PartName], base[n as PartName]));
+    return Object.keys(merged).some((n) => !this.isLeftOut(n) && !same(merged[n as PartName], base[n as PartName]));
   }
 
   private contents(here: MeetingFiles, st: ItemState, base: Contents, sent: (version: string) => boolean): Contents {
@@ -995,11 +1038,12 @@ class Pass {
     const known = (n: string) => !!st.parts[n];
     const wanted = (n: string) => {
       const p = st.parts[n];
-      return !!p && (!here || isNew(p) || (!n.startsWith("transcript/") && base[n as PartName] === undefined));
+      return !!p && !this.isLeftOut(n) && (!here || isNew(p) || (!n.startsWith("transcript/") && base[n as PartName] === undefined));
     };
     // The text the user is typing in waits until they leave the box.
     const hold = !!here && this.d.editing() === here.meta.id && wanted("mine");
-    const theirs: Contents = { ...base };
+    // Without the parts left out: those stay as they are here.
+    const theirs = Object.fromEntries(Object.entries(base).filter(([n]) => !this.isLeftOut(n))) as Contents;
     const got: string[] = [];
     const bad = new Map<string, Error>();
     const get = async (names: string[]) => {
@@ -1054,10 +1098,10 @@ class Pass {
     }
     // Parts of versions that are no longer listed, or not yet: fetched when they are.
     for (const [n, p] of Object.entries(st.parts))
-      if (!(hold && n === "mine")) p.have = bad.has(n) || (p.have < 0 && !isNew(p)) ? -p.rev : p.rev;
+      if (!(hold && n === "mine") && !this.isLeftOut(n)) p.have = bad.has(n) || (p.have < 0 && !isNew(p)) ? -p.rev : p.rev;
     for (const n of Object.keys(saved.parts)) if (!names.includes(n as PartName)) delete saved.parts[n];
     const info = merged.info as InfoPart;
-    const unread = Object.values(st.parts).some((p) => p.have < 0);
+    const unread = Object.entries(st.parts).some(([n, p]) => p.have < 0 && !this.isLeftOut(n));
     const newer = [...bad.values()].some((e) => e instanceof NewerPartError) || (!bad.size && st.problem === "newer");
     const problem = unread ? (newer ? "newer" : "unreadable") : null;
     if (problem !== st.problem) this.d.changed();
@@ -1069,7 +1113,7 @@ class Pass {
     // ── to the server ──
     const rank = (n: string) => ["transcript", "summary", "voice", "mine", "info"].indexOf(n.split("/")[0]!);
     const unsent = names
-      .filter((n) => !(hold && n === "mine") && (st.parts[n]?.have ?? 0) >= 0)
+      .filter((n) => !(hold && n === "mine") && !this.isLeftOut(n) && (st.parts[n]?.have ?? 0) >= 0)
       .filter((n) => !known(n) || (!n.startsWith("transcript/") && !same(merged[n], saved.parts[n])))
       .sort((a, b) => rank(a) - rank(b));
     if (unsent.length && !send) return;
@@ -1115,6 +1159,13 @@ class Pass {
       this.store.saveBase(uid, base);
       this.store.saveItem(uid);
     };
+    // Turned off since it was made (also an earlier try whose answer was lost): not sent. The next round leaves it out.
+    const kind = w && syncKindOf(w.part);
+    if (kind && !this.d.syncs(kind)) {
+      drop();
+      this.again = true;
+      return false;
+    }
     const key = w && this.keys.get(String(w.key));
     if (!w || !key || w.epoch !== this.k.epoch) {
       drop();

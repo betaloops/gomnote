@@ -44,6 +44,7 @@ import type {
   ContactItem,
   DeletedMeeting,
   SyncComputer,
+  SyncKind,
   SyncStep,
 } from "./views.js";
 
@@ -192,6 +193,8 @@ export interface IpcMethods {
   syncAsked: M<[], void>;
   /** The notice on Home that sync has stopped was closed. */
   syncDismiss: M<[], void>;
+  /** What this computer syncs. */
+  setSyncKind: M<[kind: SyncKind, on: boolean], void>;
   syncStart: M<[], SyncStep>;
   syncConfirm: M<[], SyncStep>;
   syncEnter: M<[code: string], SyncStep>;
@@ -312,6 +315,7 @@ export const IPC_CHANNELS = {
   openUpgrade: "account:openUpgrade",
   syncAsked: "sync:asked",
   syncDismiss: "sync:dismiss",
+  setSyncKind: "sync:setKind",
   syncStart: "sync:start",
   syncConfirm: "sync:confirm",
   syncEnter: "sync:enter",

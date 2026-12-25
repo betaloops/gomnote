@@ -271,6 +271,7 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
       voices: new VoiceRepo(cfg.paths.voicesFile, cfg.speakers.model),
       starter: () => new GlossaryRepo([cfg.paths.glossaryStarter]).load().terms,
     },
+    syncs: (kind) => cfg.sync[kind],
     computerName,
     appVersion: app.getVersion(),
     busy: (id) => state.recording?.id === id || state.processing?.id === id || state.queue.includes(id),
@@ -287,7 +288,7 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
     notice: (text) => send("toast", text),
     log,
   });
-  const view = (): SyncView => ({ ...sync.view, status: engine.status });
+  const view = (): SyncView => ({ ...sync.view, kinds: { ...cfg.sync }, status: engine.status });
   const showStatus = throttle(300, () => {
     state.sync = view();
     store.changed();

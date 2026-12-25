@@ -1,6 +1,6 @@
 /**
- * Sync between the user's computers: the pane Settings → Sync (computers and how each is doing, recovery code, recently
- * deleted) and the dialog for turning it on and the recovery code (src/app/sync.ts).
+ * Sync between the user's computers: the pane Settings → Sync (computers and how each is doing, what syncs, recovery code,
+ * recently deleted) and the dialog for turning it on and the recovery code (src/app/sync.ts).
  * First computer: what is sent → a recovery code to save. Next ones: the code is asked for.
  */
 import { $, B, S } from "./state.js";
@@ -15,7 +15,7 @@ import { ICON, dayLabel, hhmm, toast, tr } from "./ui.js";
 /** Builds without a server have no sync, and no pane for it. */
 export const hasSync = (): boolean => !!S.st?.features?.sync && !!S.st.sync;
 
-const row = (label: string, small: string, control: Html) =>
+const row = (label: string, small: string | Html, control: Html) =>
   html`<div class="grow-row"><span class="label">${label}<small>${small}</small></span>${control}</div>`;
 
 export function viewSync(): Html {
@@ -50,8 +50,53 @@ export function viewSync(): Html {
       : []),
   ];
   return html`${top === EMPTY ? "" : html`<div class="group-card">${top}</div>`}${on ? computersCard(sync.status, sync.computers) : ""}${
+    on || feature === "available" ? whatSyncs(sync) : ""
+  }${
     rows.length ? html`<div class="group-card">${rows}</div>` : ""
-  }<div class="note">${ICON.info}<span>${tr("Everything is encrypted on this computer before it is sent. We cannot read any of it.")}</span></div>`;
+  }<div class="note">${ICON.info}<span>${tr("Everything that syncs is encrypted on this computer before it is sent. We cannot read any of it. Your name and “About you and your work” are stored with your account instead, where our server can read them.")}</span></div>`;
+}
+
+// ───────────────────────── what syncs ─────────────────────────
+
+/** In the pane, and in the dialog before sync is turned on: nothing is sent that the user did not see here. */
+function kindRows(kinds: SyncView["kinds"], brief = false): Html[] {
+  const toggle = (kind: SyncKind, label: string, small: string) =>
+    row(
+      label,
+      small,
+      html`<button class="switch" type="button" role="switch" aria-checked="${kinds[kind]}" aria-label="${label}" data-action="syncKind" data-kind="${kind}"><i aria-hidden="true"></i></button>`,
+    );
+  return [
+    row(
+      tr("Meetings"),
+      html`${tr("Transcripts, summaries, titles, action items, speaker names and folders")}${brief ? "" : html`. ${tr("To keep one here, choose “Keep only on this computer” in its ⋯ menu.")}`}`,
+      html`<span class="value">${tr("Always synced")}</span>`,
+    ),
+    toggle("mine", tr("My notes"), tr("What you write yourself in each meeting")),
+    toggle("terms", tr("Terms"), tr("Your term library and transcription fixes")),
+    toggle("templates", tr("Summary templates"), tr("The ones you made or changed")),
+    toggle("contacts", tr("Contacts and voices"), tr("Includes voice data, which is biometric. Never audio.")),
+    html`<div class="grow-row off"><span class="label">${tr("Recordings")}<small>${tr("Audio files stay on the computer that made them")}</small></span><span class="value">${ICON.lock}${tr("Never synced")}</span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="${tr("Recordings")}" disabled><i aria-hidden="true"></i></button></div>`,
+  ];
+}
+
+function whatSyncs(sync: SyncView): Html {
+  return html`<div class="sec">${tr("What syncs")}</div>
+    <div class="group-card">${kindRows(sync.kinds)}</div>
+    <div class="note">${ICON.info}<span>${tr("The choice is for this computer: what you turn off is neither sent from here nor received here. What was synced before stays on the server until you delete the synced data. API keys, AI models and other settings are never synced.")}</span></div>`;
+}
+
+export async function setSyncKind(kind: SyncKind): Promise<void> {
+  const sync = S.st?.sync;
+  if (!sync) return;
+  const on = !sync.kinds[kind];
+  await B.setSyncKind(kind, on);
+  if (S.st?.sync) S.st.sync.kinds = { ...S.st.sync.kinds, [kind]: on };
+  renderMain();
+  if (S.syncDlg?.step === "intro") renderSync();
+  // Drawn again: the keyboard stays where it was.
+  const inDialog = S.syncDlg ? "#syncDialog " : "";
+  $(`${inDialog}[data-action="syncKind"][data-kind="${kind}"]`)?.focus();
 }
 
 function offRow(ended: SyncEnded | null, name: string, what: string): Html {
@@ -283,8 +328,8 @@ function body(d: NonNullable<typeof S.syncDlg>): { title: string; main: Html; fo
     case "intro":
       return {
         title: tr("Sync between your computers"),
-        main: html`<p>${tr("Transcripts, summaries, “My notes”, terms, folders and contacts are kept the same on every computer you set up. Recordings stay on the computer that made them.")}</p>
-        <p>${tr("Contacts include their voice data, which is biometric.")}</p>
+        main: html`<p>${tr("Choose what is kept the same on every computer you set up. You can change it later in Settings → Sync.")}</p>
+        ${S.st?.sync ? html`<div class="group-card">${kindRows(S.st.sync.kinds, true)}</div>` : ""}
         <p>${tr("Everything is encrypted on this computer before it is sent. We cannot read any of it.")}</p>`,
         foot: html`${later(tr("Not now"))}${go("syncStart", tr("Turn on"))}`,
       };

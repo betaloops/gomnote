@@ -134,7 +134,7 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - an account (optional, sign in with Google): our server stores your email, Google account ID, name and "About you and your work".
     Signed out, the app only asks that server whether there is a new version.
   - sync between your computers (Pro, off until you turn it on): transcripts, summaries, "My notes", folders, terms, templates and contacts,
-    including voice data. All of it is **encrypted on your computer first**, and we have no key to read it. Recordings are never sent.
+    including voice data. "My notes", terms, templates and contacts can each be left out in Settings → Sync. All of it is **encrypted on your computer first**, and we have no key to read it. Recordings are never sent.
     The server does see your account, the number and size of meetings, and when they change. If you lose the recovery code and every computer
     that is set up, nobody can recover what is on the server.
   - What we keep, for how long, and how to delete it: [gomnote.app/privacy](https://gomnote.app/privacy) (in Vietnamese).

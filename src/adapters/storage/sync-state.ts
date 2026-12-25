@@ -99,7 +99,7 @@ export class SyncStore {
       this.dropBase(uid);
       this.saveItem(uid);
     }
-    this.saveState({ version: 1, epoch, seq: 0, excluded: this.state?.excluded ?? [], off: false });
+    this.saveState({ version: 1, epoch, seq: 0, excluded: this.state?.excluded ?? [], off: false, leftOut: this.state?.leftOut ?? [] });
   }
 }
 

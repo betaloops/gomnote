@@ -712,6 +712,12 @@ ul.ctx-opts { list-style: none; padding: 0; margin-bottom: 0; }
 .pc-dot.ok { background: var(--ok); opacity: 1; }
 .pc-dot.busy { background: var(--brand); opacity: 1; }
 .pc-dot.bad { background: var(--warn); opacity: 1; }
+/* What syncs: a switch without a label of its own (the row says it); recordings: always off. */
+.switch { flex: none; display: flex; padding: 3px; margin: -3px; border-radius: 12px; }
+.switch:disabled { cursor: default; opacity: 0.5; }
+.grow-row.off > .label { color: var(--muted-2); }
+.grow-row.off .value { display: flex; align-items: center; gap: 5px; }
+.grow-row.off .value svg { width: 13px; height: 13px; flex: none; stroke-width: 1.4; }
 .pc-here { margin-left: 4px; font-size: 11.5px; color: var(--muted); }
 .sync-check { display: flex; align-items: center; gap: 8px; margin-top: 16px; font-size: 13px; }
 .sync-input { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12.5px; }
@@ -1028,10 +1034,10 @@ h1.h1.title-input { margin: 0 0 10px -4px; }
 .tpl-form .input[aria-invalid="true"] { border-color: var(--rec); }
 .tpl-err { font-size: 12px; color: var(--rec-fg); }
 .tpl-switch { display: flex; align-items: center; gap: 8px; align-self: flex-start; text-align: left; font-size: 12.5px; color: var(--fg-2); }
-.tpl-switch i { position: relative; flex: none; width: 28px; height: 17px; border-radius: 9px; background: var(--input-line); transition: background 0.15s; }
-.tpl-switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
-.tpl-switch[aria-checked="true"] i { background: var(--ok); }
-.tpl-switch[aria-checked="true"] i::after { transform: translateX(11px); }
+.tpl-switch i, .switch i { position: relative; flex: none; width: 28px; height: 17px; border-radius: 9px; background: var(--input-line); transition: background 0.15s; }
+.tpl-switch i::after, .switch i::after { content: ""; position: absolute; top: 2px; left: 2px; width: 13px; height: 13px; border-radius: 50%; background: #fff; transition: transform 0.15s; }
+.tpl-switch[aria-checked="true"] i, .switch[aria-checked="true"] i { background: var(--ok); }
+.tpl-switch[aria-checked="true"] i::after, .switch[aria-checked="true"] i::after { transform: translateX(11px); }
 .tpl-add { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
 .tpl-idea { height: 26px; padding: 0 10px; border-radius: 13px; border: 1px dashed var(--input-line); font-size: 12px; color: var(--muted-2); }
 .tpl-idea:hover { border-style: solid; color: var(--fg); background: var(--btn); }
@@ -1065,7 +1071,7 @@ h1.h1.title-input { margin: 0 0 10px -4px; }
   .tpl-side { position: static; max-height: none; }
 }
 @media (prefers-reduced-motion: reduce) {
-  .tpl-switch i, .tpl-switch i::after, .tpl-extra summary svg { transition: none; }
+  .tpl-switch i, .tpl-switch i::after, .switch i, .switch i::after, .tpl-extra summary svg { transition: none; }
 }
 .tpl-suggest { margin-top: 2px; }
 .tpl-suggest > svg { width: 14px; height: 14px; flex: none; stroke-width: 1.4; }
