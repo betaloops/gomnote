@@ -23,6 +23,8 @@ const versionEntry = z.looseObject({
   summarized: z.boolean(),
   /** Has a `transcript/<id>` part. False only for versions from before each kept its own. */
   transcript: z.boolean(),
+  /** The user changed its lines: another run never replaces it. */
+  edited: z.boolean().optional(),
 });
 export type VersionEntry = z.infer<typeof versionEntry>;
 
@@ -75,6 +77,8 @@ const summary = z.looseObject({
   summary: text,
   template: text,
   templateName: text,
+  /** As in the version's entry. */
+  edited: z.boolean().optional(),
   /** null = from before voices were identified. */
   speakers: z.array(person).nullable(),
 });

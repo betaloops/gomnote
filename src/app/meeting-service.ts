@@ -9,6 +9,7 @@ import path from "node:path";
 import type { SummaryTemplate } from "../core/data.js";
 import { t } from "../core/i18n/index.js";
 import type { TranscriptDiff } from "../domain/output/diff.js";
+import type { SummaryEdit } from "../domain/output/summary-edit.js";
 import { defaultPdfTemplate, pdfDoc, pdfEmpty, pdfHtml, pdfLine, type PdfParts, type PdfTemplate } from "../domain/output/pdf.js";
 import { deleteFolder, setFolderTemplate } from "../domain/folders/folders.js";
 import { conflictLabel } from "../domain/sync/merge.js";
@@ -31,7 +32,10 @@ import {
   setMeetingFolder,
   setMeetingTemplate,
   dismissTemplateSuggest,
+  editMeetingSummary,
   setMeetingTodo,
+  undoMeetingSummary,
+  type SummaryUndo,
   speakerClipFile,
   voiceClip,
   writeMyNotes,
@@ -129,6 +133,9 @@ const attempt = (f: () => void): Outcome => {
 export class MeetingService {
   constructor(private readonly d: MeetingServiceDeps) {}
 
+  /** The last edit of a summary line, for "Undo". */
+  private undo: (SummaryUndo & { id: string }) | null = null;
+
   private get sessions(): SessionRepo {
     return new SessionRepo(this.d.root());
   }
@@ -209,10 +216,39 @@ export class MeetingService {
   }
 
   /** Allowed while the meeting is being (re)processed: the pipeline carries ticks over when it writes. */
-  setTodo(id: string, index: number, done: boolean): Outcome {
-    const r = attempt(() => setMeetingTodo(this.d.root(), id, index, done));
+  setTodo(id: string, index: number, done: boolean, text?: string): Outcome {
+    const r = attempt(() => setMeetingTodo(this.d.root(), id, index, done, text));
     if (r.ok) this.d.sync?.edited();
     return r;
+  }
+
+  /**
+   * One line of the summary changed by the user; returns the summary as saved. Allowed while the meeting is being
+   * (re)processed: the pipeline reads the versions when it writes, and keeps an edited one.
+   */
+  editSummary(id: string, edit: SummaryEdit): Outcome & { summary?: string; to?: string } {
+    try {
+      const { to, ...undo } = editMeetingSummary(this.d.root(), id, edit);
+      this.undo = { id, ...undo };
+      this.d.sync?.edited();
+      return { ok: true, summary: undo.after, ...(to === undefined ? {} : { to }) };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  }
+
+  /** Take back the last `editSummary` of this meeting. */
+  undoSummary(id: string): Outcome & { summary?: string } {
+    const u = this.undo;
+    this.undo = null;
+    if (u?.id !== id) return { ok: false, error: t("Nothing to undo.") };
+    try {
+      const summary = undoMeetingSummary(this.d.root(), id, u);
+      this.d.sync?.edited();
+      return { ok: true, summary };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
   }
 
   /** Which summary version to show (one per LLM model). */

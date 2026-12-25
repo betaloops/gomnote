@@ -5,7 +5,15 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SyncEngine, type SyncKeys } from "../../src/app/sync-engine.js";
 import { findMeetings } from "../../src/app/sync-files.js";
-import { type MeetingDetail, getMeeting, listMeetings, nameSpeaker, setMeetingTodo, writeMyNotes } from "../../src/app/meetings.js";
+import {
+  type MeetingDetail,
+  editMeetingSummary,
+  getMeeting,
+  listMeetings,
+  nameSpeaker,
+  setMeetingTodo,
+  writeMyNotes,
+} from "../../src/app/meetings.js";
 import { NoteRepo } from "../../src/adapters/storage/notes.js";
 import { readSession, readUserNotes, updateSession, writeSession } from "../../src/adapters/storage/sessions.js";
 import { FolderRepo } from "../../src/adapters/storage/folders.js";
@@ -223,6 +231,8 @@ function computer(name: string, o: { feature?: FeatureState } = {}) {
     note: (id?: string): NoteJson => notes.read(c.meta(id).note!),
     mine: (text: string, id?: string): string => writeMyNotes(root, id ?? c.ids()[0]!, text),
     tick: (i: number, on = true) => setMeetingTodo(root, c.ids()[0]!, i, on),
+    /** Lines of the summary changed by the user. */
+    edit: (e: Parameters<typeof editMeetingSummary>[2]) => editMeetingSummary(root, c.ids()[0]!, e),
     done: (): boolean[] => [...c.get().summary!.matchAll(/\[([ x])\]/g)].map((m) => m[1] === "x"),
     mark: (): string | null => c.engine.mark([...findMeetings(root).values()][0]![0]!),
     /** What the user does with "Move to Trash…". */
@@ -339,6 +349,26 @@ describe("sending and receiving", () => {
     for (const c of [a, b]) expect(c.note().summaries.map((v) => v.id)).toEqual(["v2", "v3"]);
     expect(shown(b)).toEqual(shown(a));
     expect(fs.existsSync(path.join(notes.clipDir(a.meta().note!), "v1"))).toBe(false);
+  });
+
+  it("a line edited on one, summarized again on the other with the same model: both versions, on both computers", async () => {
+    const { a, b } = await pair();
+    const was = a.get().summary!.split("\n")[2]!;
+    a.edit({ op: "text", line: 2, was, text: "(Tôi) đặt phòng lớn" });
+    const n = b.note();
+    n.summaries = [version("v2", { createdAt: "2026-01-02T10:00:00.000Z" })]; // replaces v1
+    selectSummaryVersion(n, 0);
+    notes.save(b.meta().note!, n, "");
+    await b.sync(); // b's is there first: v1 is gone on the server
+    await settle(a, b);
+    for (const c of [a, b]) {
+      expect(c.note().summaries.map((v) => [v.id, !!v.edited, v.segments?.length])).toEqual([
+        ["v1", true, 2],
+        ["v2", false, 2],
+      ]);
+      expect(c.note().summaries[0]!.summary).toContain("- [ ] (Tôi) đặt phòng lớn");
+    }
+    expect(shown(b)).toEqual(shown(a));
   });
 
   it("many meetings, small pages and small answers: all arrive, in few requests", async () => {
@@ -1427,6 +1457,8 @@ describe("anything in any order", () => {
       const uid = cs[0]!.uid();
       const history: string[] = [];
       const typed: string[] = [];
+      /** Words typed into lines of the summary, and not deleted by anyone. */
+      const lines = new Set<string>();
       let versions = 0;
       let deleted = false;
       /** Turned off: how to turn it on again. */
@@ -1476,6 +1508,22 @@ describe("anything in any order", () => {
         }
         const op = here ? rnd(14) : 9 + rnd(5);
         const say = (s: string) => history.push(`${c.name}: ${s}`);
+        if (here && rnd(3) === 0) {
+          const all = c.get().summary!.split("\n");
+          const line = 1 + rnd(all.length - 1);
+          const [at, word] = [{ line, was: all[line]! }, `<${c.name}/${i}>`];
+          const own = [...lines].filter((w) => at.was.includes(w));
+          if (own.length && rnd(3) === 0) {
+            c.edit({ op: "delete", ...at });
+            for (const w of own) lines.delete(w);
+            say(`deletes the line of ${own.join()}`);
+          } else {
+            const text = at.was.replace(/^- (\[.\] )?/, "");
+            c.edit(rnd(2) ? { op: "text", ...at, text: `${text} ${word}` } : { op: "below", ...at, text: word });
+            lines.add(word);
+            say(`edits line ${line}: ${word}`);
+          }
+        }
         if (op < 2) {
           const line = `${c.name}-${i}`;
           typed.push(line);
@@ -1483,7 +1531,8 @@ describe("anything in any order", () => {
           c.mine(rnd(2) ? `${old}${old && "\n"}${line}` : `${line}\n${old}`);
           say(`types ${line}`);
         } else if (op === 2) {
-          c.tick(rnd(2), rnd(3) > 0);
+          const n = c.done().length;
+          if (n) c.tick(rnd(n), rnd(3) > 0);
           say("ticks");
         } else if (op === 3) {
           updateSession(c.dir(), { title: `t${i}` });
@@ -1494,7 +1543,7 @@ describe("anything in any order", () => {
         } else if (op === 5) {
           const n = c.note();
           const v = version(`r${++versions}`, { createdAt: new Date(Date.UTC(2026, 1, 1, 0, i)).toISOString(), llmModel: `m${rnd(2)}` });
-          n.summaries = [...n.summaries.filter((x) => x.llmModel !== v.llmModel), v];
+          n.summaries = [...n.summaries.filter((x) => x.edited || x.llmModel !== v.llmModel), v];
           selectSummaryVersion(n, n.summaries.length - 1);
           notes.save(c.meta().note!, n, c.get().myNotes);
           say(`summarizes again ${v.id}`);
@@ -1572,10 +1621,15 @@ describe("anything in any order", () => {
         expect(c.ids(), why()).toHaveLength(1);
         expect(c.uid(), why()).toBe(uid);
         expect(shown(c), why()).toEqual(shown(have[0]!));
-        const lines = c.get().myNotes.split("\n");
+        const all = c
+          .note()
+          .summaries.map((v) => v.summary)
+          .join("\n");
+        if (!deleted) for (const w of lines) expect(all, `${w}: ${why()}`).toContain(w);
+        const mine = c.get().myNotes.split("\n");
         for (const l of typed) {
-          if (!deleted) expect(lines, `${l}: ${why()}`).toContain(l);
-          expect(lines.filter((x) => x === l).length, `${l}: ${why()}`).toBeLessThan(2);
+          if (!deleted) expect(mine, `${l}: ${why()}`).toContain(l);
+          expect(mine.filter((x) => x === l).length, `${l}: ${why()}`).toBeLessThan(2);
         }
       }
       for (const c of all.splice(0)) c.engine.stop();

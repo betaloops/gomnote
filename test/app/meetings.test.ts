@@ -11,7 +11,9 @@ import {
   relinkNotes,
   renameMeeting,
   selectMeetingSummary,
+  editMeetingSummary,
   setMeetingTodo,
+  undoMeetingSummary,
   writeMyNotes,
 } from "../../src/app/meetings.js";
 import {
@@ -188,6 +190,30 @@ describe("meetings", () => {
     expect(d.summary).toContain("- [x] B");
     expect(d.segments.map((x) => x.text)).toEqual(["bản B"]);
     expect(() => selectMeetingSummary(root, id, 5)).toThrow();
+  });
+
+  it("a line edited by the user: saved in the note and the .md, taken back, and never replaced by a new run", () => {
+    const root = path.join(tmp, "rec");
+    const md = path.join(tmp, "edit.md");
+    const id = recordSession();
+    const j = noteJson({ ...meta("T"), llmModel: "claude-x" }, "## Việc cần làm\n- [ ] A\n- [ ] B", segs);
+    fs.writeFileSync(md, "");
+    fs.writeFileSync(notes.jsonPath(md), JSON.stringify(j));
+    updateSession(meetingDir(root, id), { status: "done", note: md });
+    expect(getMeeting(root, id)).toMatchObject({ canEdit: true, summaries: [{ edited: false }] });
+
+    const u = editMeetingSummary(root, id, { op: "text", line: 1, was: "- [ ] A", text: "A sửa" });
+    expect(getMeeting(root, id)).toMatchObject({ summary: u.after, summaries: [{ edited: true }] });
+    expect(fs.readFileSync(md, "utf8")).toContain("- [ ] A sửa\n- [ ] B");
+    undoMeetingSummary(root, id, u);
+    expect(getMeeting(root, id)).toMatchObject({ summary: u.before, summaries: [{ edited: false }] });
+    expect(() => undoMeetingSummary(root, id, u)).toThrow(); // it is no longer what the edit left
+
+    editMeetingSummary(root, id, { op: "delete", line: 1, was: "- [ ] A" });
+    const mine = summaryVersions(notes.read(md));
+    const next = addSummaryVersion(mine, { ...mine[0]!, id: "n", edited: undefined, summary: "## Việc cần làm\n- [ ] C" });
+    expect(next.summaries.map((v) => v.summary?.split("\n")[1])).toEqual(["- [ ] B", "- [ ] C"]);
+    expect(next.dropped).toEqual([]);
   });
 
   it("versions recorded before transcripts were kept per version: the newest one owns the note's transcript", () => {

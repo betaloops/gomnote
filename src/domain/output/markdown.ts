@@ -128,14 +128,15 @@ export const versionTemplate = (v: Pick<SummaryVersion, "template">): string => 
 
 /**
  * A new run joins the versions and becomes the one shown. It replaces the version of the same
- * model and template ("Tóm tắt lại" with another template keeps the other one); a run without
- * summary is kept only while it is the newest (it replaces such a run too).
+ * model and template ("Tóm tắt lại" with another template keeps the other one), unless the user edited
+ * that one: their words are never replaced. A run without summary is kept only while it is the newest (it
+ * replaces such a run too).
  */
 export function addSummaryVersion(
   versions: SummaryVersion[],
   v: SummaryVersion,
 ): { summaries: SummaryVersion[]; active: number; dropped: SummaryVersion[] } {
-  const same = (x: SummaryVersion) => x.llmModel === v.llmModel && versionTemplate(x) === versionTemplate(v);
+  const same = (x: SummaryVersion) => !x.edited && x.llmModel === v.llmModel && versionTemplate(x) === versionTemplate(v);
   const kept = versions.filter((x) => x.summary !== null && !(v.summary !== null && same(x)));
   return { summaries: [...kept, v], active: kept.length, dropped: versions.filter((x) => !kept.includes(x)) };
 }
@@ -190,15 +191,19 @@ export function selectSummaryVersion(j: NoteJson, index: number): SummaryVersion
 }
 
 /**
- * Change the version shown (tick an item, name a speaker): the top-level copy and the version
+ * Change the version shown (tick an item, edit a line, name a speaker): the top-level copy and the version
  * stay equal. Speakers belong to the version that holds the transcript shown.
  */
-export function updateShown(j: NoteJson, patch: { summary?: string | null; speakers?: MeetingSpeaker[] }): void {
+export function updateShown(j: NoteJson, patch: { summary?: string | null; edited?: boolean; speakers?: MeetingSpeaker[] }): void {
   const versions = summaryVersions(j);
   const i = activeSummaryIndex(j);
   if (patch.summary !== undefined) {
     versions[i] = { ...versions[i]!, summary: patch.summary };
     j.summary = patch.summary;
+  }
+  if (patch.edited !== undefined) {
+    const { edited: _, ...v } = versions[i]!;
+    versions[i] = patch.edited ? { ...v, edited: true } : v;
   }
   if (patch.speakers) {
     const k = transcriptIndex(versions, i);

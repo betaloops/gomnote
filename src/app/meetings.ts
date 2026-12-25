@@ -22,6 +22,7 @@ import type { WarnCode } from "../core/recorder.js";
 import type { SyncMark } from "../electron/ipc/views.js";
 import { mergeText } from "../domain/sync/merge.js";
 import { transcriptDiff, type TranscriptDiff } from "../domain/output/diff.js";
+import { editSummary, type SummaryEdit } from "../domain/output/summary-edit.js";
 import { listTodos, setTodo } from "../domain/output/todos.js";
 import { enroll, normalizeName } from "../domain/speaker/voices.js";
 import type { VoiceRepo } from "../adapters/storage/voices.js";
@@ -89,7 +90,7 @@ export interface MeetingDetail extends MeetingItem {
   asrModel: string | null;
   llmModel: string | null;
   /**
-   * Versions of the note, one per LLM model, oldest first; `activeSummary` is the one shown in
+   * Versions of the note, one per LLM model and template plus those the user edited, oldest first; `activeSummary` is the one shown in
    * summary/segments/speakers. `ownTranscript` false: recorded before transcripts were kept per
    * version, so the newest transcript is shown with it.
    */
@@ -101,8 +102,12 @@ export interface MeetingDetail extends MeetingItem {
     /** Template of that run ("general" before templates) and its name then (null: a built-in, named by the app). */
     template: string;
     templateName: string | null;
+    /** The user changed its lines. */
+    edited: boolean;
   }[];
   activeSummary: number;
+  /** Lines of the summary can be edited (not in notes from before note.json). */
+  canEdit: boolean;
   /** Recorded tracks that can be played back (me + them, or one mixed track for an imported file); [] = none. */
   audio: PlayTrack[];
   /** "Keep only on this computer" can be chosen here: the recording is here, or its computer is no longer in the list. */
@@ -267,6 +272,7 @@ export function getMeeting(root: string, id: string, sync = NO_SYNC): MeetingDet
     asrModel: note.asrModel ?? null,
     llmModel: note.llmModel ?? null,
     ...versionInfo(json, note.summary),
+    canEdit: !!json && note.summary !== null,
     audio: playTracks(dir, meta),
     canKeep: !!meta.uid && (!meta.recordedOn || sync.hasDevice(meta.recordedOn.id) === false),
     myNotes: readUserNotes(dir),
@@ -331,7 +337,15 @@ function versionInfo(json: NoteJson | null, summary: string | null): Pick<Meetin
   if (!json)
     return {
       summaries: [
-        { llmModel: null, createdAt: "", hasSummary: !!summary, ownTranscript: true, template: GENERAL_TEMPLATE, templateName: null },
+        {
+          llmModel: null,
+          createdAt: "",
+          hasSummary: !!summary,
+          ownTranscript: true,
+          template: GENERAL_TEMPLATE,
+          templateName: null,
+          edited: false,
+        },
       ],
       activeSummary: 0,
     };
@@ -345,6 +359,7 @@ function versionInfo(json: NoteJson | null, summary: string | null): Pick<Meetin
       template: versionTemplate(v),
       // A built-in is named in the UI language now; a user's template by the name it had.
       templateName: builtInTemplate(versionTemplate(v)) ? null : (v.templateName ?? null),
+      edited: !!v.edited,
     })),
     activeSummary: activeSummaryIndex(json),
   };
@@ -502,7 +517,7 @@ export function repointContacts(root: string, to: Map<string, { id: string; name
  * so the file opened elsewhere (Obsidian, Notion import) shows the same state. Notes from before
  * note.json existed are edited in the .md directly (summary part only, above the transcript).
  */
-export function setMeetingTodo(root: string, id: string, index: number, done: boolean): void {
+export function setMeetingTodo(root: string, id: string, index: number, done: boolean, text?: string): void {
   if (!Number.isInteger(index) || index < 0) throw new Error("bad todo index");
   const dir = meetingDir(root, id);
   const meta = readSession(dir);
@@ -510,14 +525,49 @@ export function setMeetingTodo(root: string, id: string, index: number, done: bo
   const note = readNoteJson(meta.note);
   if (note) {
     if (!note.summary) throw new Error(t("The notes have no summary yet."));
-    updateShown(note, { summary: setTodo(note.summary, index, done) });
+    updateShown(note, { summary: setTodo(note.summary, index, done, text) });
     notes.save(meta.note, note, readUserNotes(dir));
     return;
   }
   const md = fs.readFileSync(meta.note, "utf8");
   const cut = md.indexOf("\n## Transcript");
   const head = cut >= 0 ? md.slice(0, cut) : md;
-  fs.writeFileSync(meta.note, setTodo(head, index, done) + (cut >= 0 ? md.slice(cut) : ""));
+  fs.writeFileSync(meta.note, setTodo(head, index, done, text) + (cut >= 0 ? md.slice(cut) : ""));
+}
+
+/** What an edit changed, to take it back. */
+export interface SummaryUndo {
+  before: string;
+  after: string;
+  /** The version had edits before this one. */
+  edited: boolean;
+}
+
+/** The user changes one line of the summary shown: note.json and the .md. The version is then theirs: never replaced by a new run. */
+export function editMeetingSummary(root: string, id: string, edit: SummaryEdit): SummaryUndo & { to?: string } {
+  const dir = meetingDir(root, id);
+  const file = readSession(dir).note;
+  const note = readNoteJson(file);
+  if (!file || !note?.summary) throw new Error(t("The notes have no summary yet."));
+  const before = note.summary;
+  const r = editSummary(before, edit);
+  const edited = !!summaryVersions(note)[activeSummaryIndex(note)]?.edited;
+  if (r.summary !== before) {
+    updateShown(note, { summary: r.summary, edited: true });
+    notes.save(file, note, readUserNotes(dir));
+  }
+  return { before, after: r.summary, edited, ...(r.to === undefined ? {} : { to: r.to }) };
+}
+
+/** Take back the last edit, unless the summary changed since. */
+export function undoMeetingSummary(root: string, id: string, u: SummaryUndo): string {
+  const dir = meetingDir(root, id);
+  const file = readSession(dir).note;
+  const note = readNoteJson(file);
+  if (!file || !note || note.summary !== u.after) throw new Error(t("The summary has changed since, so this can no longer be undone."));
+  updateShown(note, { summary: u.before, edited: u.edited });
+  notes.save(file, note, readUserNotes(dir));
+  return u.before;
 }
 
 export function renameMeeting(root: string, id: string, title: string): void {

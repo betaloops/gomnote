@@ -18,6 +18,7 @@ import { cmpTargets, loadCompare, requestStop, stopPlaying } from "./app/meeting
 import { closePlayer, ensurePlayer, master, playerDur, seekPlayer } from "./app/player.js";
 import { renderTx } from "./app/transcript.js";
 import { drawWave, speakingNow } from "./app/live.js";
+import { installLineEdit } from "./app/line-edit.js";
 import { go, installActions, loadDetail, loadMeetings } from "./app/actions.js";
 import { installKeyDialog } from "./app/key-dialog.js";
 import { installLockDialog, lockChanged } from "./app/lock.js";
@@ -29,6 +30,7 @@ import { installOnboarding, openOnboard, renderOnboard } from "./app/onboarding.
 installState();
 installUi();
 installActions();
+installLineEdit();
 installKeyDialog();
 installLockDialog();
 installPdfDialog();

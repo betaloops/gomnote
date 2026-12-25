@@ -117,7 +117,7 @@ The server stores **items** made of **parts**. A part is the unit that is sent, 
 |---|---|---|
 | meeting (`uid`) | `info` | title, date, duration, folder, template, terms, context, name of the recording computer, list of versions, version shown |
 | | `transcript/<version>` | segments, ASR model, layers. Never changes once written |
-| | `summary/<version>` | summary with its ticks, title, LLM model, template, speaker names |
+| | `summary/<version>` | summary with its ticks and edited lines, title, LLM model, template, speaker names |
 | | `mine` | My notes. A part of its own, so it is never shared with the meeting |
 | | `voice` | per version: voice vectors of the speakers, and which contact each one is. Never shared either |
 | library (item `library`) | `folders`, `terms`, `fixes`, `templates` | the matching file; `fixes` is the user's own, not the ones that come with the app |
@@ -215,9 +215,9 @@ Merging runs in the app, in `domain/sync/`: pure functions, unit-tested. "Later"
 |---|---|
 | `info` | field by field; the same field changed twice: the later one wins |
 | `mine` | line by line against the last synced text: changes in different places are both applied. The same place changed twice: both are kept there, the second under a line with its computer's name and the time |
-| `summary` | ticks and speaker names one by one; the same one changed twice: the later one wins |
+| `summary` | ticks and speaker names one by one; the same one changed twice: the later one wins. Lines the user edited: line by line like `mine`, without a label; the same line changed twice: both are kept |
 | `transcript` | never changes |
-| versions | both kept. Same model and template: the later one replaces the other, as "Summarize again" does today |
+| versions | both kept. Same model and template: the later one replaces the other, as "Summarize again" does today. One the user edited (`edited`) is never replaced, also when the other computer had already done so |
 | library lists | entry by entry (folder id, term, template id, contact id), then field by field. Changed here and deleted there: kept |
 | a template | the same field changed twice: both are kept, ours as a template of its own with this computer's name |
 | a contact's voice | changed on one side: that one. On both: the one built from more speech |

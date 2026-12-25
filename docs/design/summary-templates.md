@@ -84,7 +84,7 @@ Runs after `applyRules`, after adding missed topics and restored action items/de
   with the same (model, template) exists (`reprocessPlan(id, template)`). The template chosen here becomes the meeting's template **only after confirming**;
   cancelling changes nothing.
 - Versions: `SummaryVersion.template` + `templateName` (the name at run time, for custom templates renamed/deleted later); absent = General.
-  `addSummaryVersion` replaces the version with the same (model, template). The "Version" chip reads "<model> · <template>" when the template is not General.
+  `addSummaryVersion` replaces the version with the same (model, template), unless the user edited it ([notes.md](notes.md#editing-the-summary)). The "Version" chip reads "<model> · <template>" when the template is not General.
 
 ## Not measured yet
 

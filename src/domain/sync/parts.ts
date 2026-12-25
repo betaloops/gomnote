@@ -76,6 +76,7 @@ export function toContents(f: MeetingFiles, o: { computer: { id: string; name: s
       summary: v.summary,
       template: v.template ?? null,
       templateName: v.templateName ?? null,
+      ...(v.edited ? { edited: true } : {}),
       speakers: v.speakers?.map(({ centroid: _c, voiceId: _v, similarity: _s, ...rest }) => rest) ?? null,
     };
     if (v.segments && !o.sent?.(id))
@@ -105,6 +106,7 @@ export function toContents(f: MeetingFiles, o: { computer: { id: string; name: s
         template: v.template ?? null,
         summarized: v.summary !== null,
         transcript: !!v.segments,
+        ...(v.edited ? { edited: true } : {}),
       }))
       .sort(byAge),
     active: ids[activeSummaryIndex(note)]!,
@@ -169,7 +171,7 @@ export function toFiles(c: Contents, here: MeetingFiles | null, o: { id: string;
       skipped.push(e.id);
       continue;
     }
-    const { template: _t, templateName: _n, ...rest } = was ?? ({} as Partial<SummaryVersion>);
+    const { template: _t, templateName: _n, edited: _e, ...rest } = was ?? ({} as Partial<SummaryVersion>);
     const speakers = speakersOf(e.id, s, c.voice, was?.speakers);
     shown.push(e.id);
     versions.push({
@@ -184,6 +186,7 @@ export function toFiles(c: Contents, here: MeetingFiles | null, o: { id: string;
         ? { segments: t.segments, warnings: [], ...some({ asrModel: t.asrModel, layers: t.layers, terms: t.terms }) }
         : {}),
       ...some({ template: s.template, templateName: s.templateName }),
+      ...(s.edited || e.edited ? { edited: true } : {}),
     } as SummaryVersion);
   }
   if (!versions.length) return null;

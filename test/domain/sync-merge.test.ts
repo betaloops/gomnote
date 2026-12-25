@@ -256,6 +256,51 @@ describe("the same meeting changed on two computers", () => {
     expect(Object.keys(m.voice!.versions)).toEqual(["vx"]);
   });
 
+  describe("lines the user edited", () => {
+    const say = (from: string, to: string) => (n: NoteJson) => updateShown(n, { summary: n.summary!.replace(from, to), edited: true });
+    const text = (c: Contents) => c["summary/v1"]!.summary!.split("\n").slice(1);
+
+    it("different lines on two computers: both, with a tick set on either", () => {
+      const x = edit(f, (n) => {
+        say("gửi báo giá", "gửi báo giá mới")(n);
+        tick(1)(n);
+      });
+      const y = edit(f, say("(Người mới 2) đặt phòng", "(Người mới 2) đặt phòng\n- [ ] mua nước"));
+      const { a, b } = both(x, y);
+      const want = ["- [ ] (Người mới 1) gửi báo giá mới", "- [x] (Người mới 2) đặt phòng", "- [ ] mua nước"];
+      expect([text(a), text(b)]).toEqual([want, want]);
+      expect([a["summary/v1"]!.edited, a.info!.versions![0]!.edited]).toEqual([true, true]);
+      expect(files(a, f).note.summaries[0]!.edited).toBe(true);
+    });
+
+    it("the same line twice: both are kept, no label in between; a renamed speaker is not an edit", () => {
+      const x = edit(f, say("gửi báo giá", "gửi báo giá A"));
+      const y = edit(f, (n) => {
+        say("gửi báo giá", "gửi báo giá B")(n);
+        name("S1", "An")(n);
+      });
+      expect(text(mergeMeeting(base, x, y, "L"))).toEqual([
+        "- [ ] (An) gửi báo giá B",
+        "- [ ] (An) gửi báo giá A",
+        "- [ ] (Người mới 2) đặt phòng",
+      ]);
+      const renamed = edit(f, name("S1", "An"));
+      expect(text(mergeMeeting(base, x, renamed, "L"))).toEqual(["- [ ] (An) gửi báo giá A", "- [ ] (Người mới 2) đặt phòng"]);
+    });
+
+    it("edited on one computer, summarized again on the other: the edited version stays beside the new one", () => {
+      const again = edit(f, (n) => {
+        n.summaries = [version("v9", "5")];
+        selectSummaryVersion(n, 0);
+      });
+      const x = edit(f, say("gửi báo giá", "gọi khách"));
+      for (const m of [mergeMeeting(base, x, again, "L"), mergeMeeting(base, again, x, "L")]) {
+        expect(m.info!.versions!.map((v) => v.id)).toEqual(["v1", "v9"]);
+        expect(text(m)[0]).toContain("gọi khách");
+      }
+    });
+  });
+
   it("the voices of a version arrive before `info` lists it: they stay", () => {
     const two = contents(meeting([version("v1", "1"), version("v2", "2", { llmModel: "x" })]));
     expect(Object.keys(mergeMeeting(base, base, { ...base, voice: two.voice }, "L").voice!.versions)).toEqual(["v1", "v2"]);

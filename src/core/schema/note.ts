@@ -55,6 +55,7 @@ const version = z.looseObject({
   terms: z.array(z.string()).optional(),
   template: z.string().optional(),
   templateName: z.string().optional(),
+  edited: z.boolean().optional(),
 });
 
 const NoteJsonSchema = z.looseObject({

@@ -83,7 +83,7 @@ copied into the app's data as PNG/JPG and enters the page as a `data:` URL (its 
   Several people on one item: `(Lan, Nam)`.
 - `src/domain/output/todos.ts` ticks "Action items": clicking in the app → `- [x]` written to note.json and the .md. "Summarize again" keeps
   the tick for action items with the same content (ignoring timestamp/punctuation/case); an action item that is reworded loses its tick and the note gets a warning
-  "kept k/n". The action item text cannot be edited/deleted (no notes editor).
+  "kept k/n". The tick is sent with the item's text: if lines moved meanwhile, the item with that text is ticked.
 
   Filter by person: chips "All" (default, reset when switching meeting) / each name / "Unassigned",
   renderer only (`todoOwner`), nothing written to disk. The name is read from the brackets; a note written without them (and the
@@ -91,17 +91,41 @@ copied into the app's data as PNG/JPG and enters the page as a `data:` URL (its 
   an action item that the notes also capitalize mid-sentence ("Nam cho…" when there is "…với Nam"); no further guessing ("Kiểm tra…" looks like "Tùng kiểm…").
   Settings → Profile: `profile.name` in `config.json` (signed in: the account's name, [pro.md](pro.md#profile)); the app shows this name instead of "Tôi" in action items (does not change the .md/note.json).
 
+## Editing the summary
+
+The list of action items can miss some or have too many, so the user corrects it: line by line, action items and points alike
+(`domain/output/summary-edit.ts`, pure; window: `renderer/app/line-edit.ts`; IPC `meetings:editSummary`, `meetings:undoSummary`).
+
+- **Click the words** to edit in place: Enter or leaving the field saves, Escape does not. Emptied = deleted. Selecting text to copy does not open the editor.
+  Only the box ticks an item. **Grip before the line** → menu: Edit, Add a line below, Turn into an action item / a plain point, Delete. "Add an action item" ends the list
+  (hidden while filtering by person: the new item has no owner yet).
+- Timestamps are not edited and stay at the end of the line. "Tôi" is shown and edited as the profile's name, saved as "Tôi".
+- Turned into a plain point: goes below the point nearest in time, else to the last group. Turned into an action item: last in the list.
+- Delete and turning a line show "Undo" for 8 s: main keeps the summary from before the last edit and puts it back only if nothing changed since.
+- **An edit names its line by number and by its whole text** (`was`; the tick does not count). Lines moved meanwhile: the only line with that text. None or
+  several: an error, and the editor stays open with what was typed. Never another line.
+- **`edited: true` on the version**: "Summarize again" / "Recreate notes" with the same model and template add a version beside it instead of replacing it, and the
+  new one says the edited one is still there. Edits are not carried into the new summary: matching reworded lines would guess.
+- Allowed while the meeting is processed again: the pipeline reads the versions only when it writes.
+- Notes from before note.json (only a .md): not editable (`canEdit`).
+- Window: what is typed is in `S.lineEdit`, and the page is not redrawn by itself while the editor is open. After leaving the editor by a click, the page is redrawn only
+  once the button is up (`afterPress`): redrawing between press and release loses that click.
+- Checked in the real window with real mouse and key events (Chrome DevTools protocol). Not tried: typing with a Vietnamese input method.
+
+Next, not built: AI on one line ("check against the transcript", "make it shorter"; shows old and new, the user picks), then dragging by the grip.
+Also not built: a "Maybe an action item" group for what the model is unsure about.
+
 ## Note versions and comparison
 
 - Note versions: "Summarize again" with a different LLM model or summary template **keeps the old version**, both summary and
   transcript (layer 4 and a re-transcription make the transcripts differ). note.json: `summaries[]` = one version per run
   (`id`, `llmModel`, `createdAt`, `summary` | null, `title`, `segments`, `speakers`, `asrModel`, `warnings`, `layers`, `clips`)
   + `activeSummary`; the root fields are **a copy of the version being viewed**, so code that only reads the root still works (`domain/output/markdown.ts`:
-  `summaryVersions`, `addSummaryVersion`, `selectSummaryVersion`, `updateShown`). One version per **(model, summary template)** pair (the same pair replaces it,
+  `summaryVersions`, `addSummaryVersion`, `selectSummaryVersion`, `updateShown`). One version per **(model, summary template)** pair, not counting those the user edited (the same pair replaces it,
   [summary-templates.md](summary-templates.md));
   a run that produced no summary becomes a "no summary" version, kept only when it is the newest. Each version's voice samples are in
   `<note>.voices/<id>/`; when a version is replaced, its voice samples are deleted.
-  App: a row of "Version" chips above the tabs when there are ≥ 2 versions; picking a version → note.json, .md and `autoTitle` follow it (the choice is saved). Ticking action items
+  App: a row of "Version" chips above the tabs when there are ≥ 2 versions; picking a version → note.json, .md and `autoTitle` follow it (the choice is saved). Ticking action items, editing lines
   and naming speakers only change the version being viewed (other versions are other runs; "Người mới N" (new person N) may be a different person).
 
   **Summarize again / Recreate notes**. Summarize again does not re-transcribe the recording (slow).

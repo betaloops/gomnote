@@ -39,17 +39,22 @@ export function carryTicksStage(ctx: RunContext): void {
 
 /**
  * Every run is a version of the note: summary AND transcript ("Tóm tắt lại" with another model keeps the
- * earlier one to switch back to; the same model replaces its own). Writes the note files.
+ * earlier one to switch back to; the same model replaces its own, unless the user edited it). Writes the note files.
  */
 export function writeNoteStage(ctx: RunContext): void {
   const { cfg, input, out } = ctx;
   const prevNote = notes.tryRead(out);
   const prevVersions = prevNote ? summaryVersions(prevNote) : [];
   const prevShown = prevNote ? prevVersions[activeSummaryIndex(prevNote)] : undefined;
+  const newTemplate = versionTemplate({ template: input.template?.id });
   if (!ctx.summary && prevVersions.some((v) => v.summary !== null)) {
     // Keep the title the meeting had instead of falling back to "Cuộc họp <date>".
     ctx.autoTitle = prevShown?.title ?? input.previousAutoTitle ?? null;
     ctx.warnings.push(tr("This run did not produce a summary. Earlier summaries are still there: pick one in the “Version” row above."));
+  }
+
+  if (ctx.summary && prevVersions.some((v) => v.edited && v.llmModel === (ctx.llmLabel ?? null) && versionTemplate(v) === newTemplate)) {
+    ctx.warnings.push(tr("The summary you edited is still there: pick it in the “Version” row above."));
   }
 
   if (input.tracks.some((x) => x.track === "me")) {

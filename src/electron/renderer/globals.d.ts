@@ -16,6 +16,7 @@ type ContactItem = import("../ipc/views.js").ContactItem;
 type TermsView = import("../ipc/views.js").TermsView;
 type LiveTermView = import("../ipc/views.js").LiveTermView;
 type TranscriptDiff = import("../ipc/views.js").TranscriptDiff;
+type SummaryEdit = import("../ipc/views.js").SummaryEdit;
 type MeetingDetail = import("../ipc/views.js").MeetingDetail;
 type ProcessingStep = import("../ipc/views.js").ProcessingStep;
 type MeetingContext = import("../ipc/views.js").MeetingContextView;

@@ -340,9 +340,14 @@ function summaryBody(d: MeetingDetail): Html {
     } ${tr("The transcript is still in the right column.")}</p>
     <div class="actions"><button class="btn primary" data-action="resummarize">${tr("Summarize again")}</button><button class="btn" data-action="openPane" data-p="models">${tr("AI model settings")}</button></div></div>`;
   }
-  const people = [...d.speakers.map((x) => x.display), ...S.voices.map((v) => v.name)];
-  return html`<div class="md">${markdown(d.summary, people)}</div>`;
+  return html`<div class="md${d.canEdit ? " editable" : ""}">${markdown(d.summary, summaryPeople(d), {
+    lines: d.canEdit,
+    edit: S.lineEdit?.id === d.id ? S.lineEdit : null,
+  })}</div>`;
 }
+
+/** Names that can own an action item. */
+export const summaryPeople = (d: MeetingDetail): string[] => [...d.speakers.map((x) => x.display), ...S.voices.map((v) => v.name)];
 
 // ───────────────────────── steps and context ─────────────────────────
 
@@ -467,8 +472,10 @@ function llmModelText(m: string | null): string {
 
 export function versionLabel(v: MeetingDetail["summaries"][number]): string {
   if (!v.hasSummary) return `${v.llmModel ? llmModelText(v.llmModel) : tr("Transcript only")} · ${tr("no summary")}`;
-  // One version per (model, template): the template names it once it is not the general one.
-  return v.template === "general" ? llmModelText(v.llmModel) : `${llmModelText(v.llmModel)} · ${templateName(v.template, v.templateName)}`;
+  // One version per (model, template): the template names it once it is not the general one. One the user edited stays beside them.
+  return [llmModelText(v.llmModel), v.template === "general" ? "" : templateName(v.template, v.templateName), v.edited ? tr("edited") : ""]
+    .filter(Boolean)
+    .join(" · ");
 }
 
 /** Versions whose transcript can be compared with the one shown (both kept their own transcript). */
