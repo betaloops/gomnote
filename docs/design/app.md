@@ -82,9 +82,8 @@ Run from source on x64. What differs from macOS, and where:
   (Media Foundation): m4a, mp3, wav, flac… → WAV, and WAV → AAC .m4a. Called by `adapters/audio/media-foundation.ts`. It does not change the sample rate:
   `adapters/audio/resample.ts` brings decoded files to 16 kHz (measured on M1: 17 minutes at 48 kHz in 2 s, 65 dB from `afconvert`'s result), and an export is
   mixed at 48 kHz because the encoder takes 44.1 and 48 kHz only, from 96 kbps up. .opus/.ogg never go through it. Windows editions "N" need the Media Feature Pack.
+  On macOS the code around it is tested with a stand-in script (`test/adapters/media-foundation.test.ts`).
 - Not there yet: an installer.
-- **Not tried yet on a Windows computer**: `audio-convert`. It was compiled on macOS with a cross-compiler, not with Visual Studio, and never run; the code around
-  it is tested with a stand-in script (`test/adapters/media-foundation.test.ts`).
 
 ## UI language
 
