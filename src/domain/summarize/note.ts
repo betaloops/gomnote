@@ -47,7 +47,8 @@ export interface MeetingNote {
 export const TODO_HEADING = "Việc cần làm";
 /** Decisions of the part notes the combined note dropped (summarize.ts restoreMarked), when no point is near in time. */
 export const RESTORED_DECISIONS = "Điều đã chốt khác";
-const NO_TODOS = "- Không có việc cụ thể.";
+/** The line that stands for an empty action list. */
+export const NO_TODOS = "- Không có việc cụ thể.";
 
 const TS = String.raw`(\d{1,2}):(\d{2})(?::(\d{2}))?`;
 /** A timestamp written into the text: "[00:01:57]", "(00:01:57)", "[00:01:57–00:02:06]", "(a–b)". */

@@ -57,12 +57,21 @@ function mergeVersions(base: VersionEntry[] | undefined, ours: VersionEntry[], t
   const ids = (l: VersionEntry[] | undefined) => new Set(l?.map((v) => v.id));
   const [b, o, t] = [ids(base), ids(ours), ids(theirs)];
   const added = ours.filter((v) => !b.has(v.id) && !t.has(v.id));
+  // Edited here while the other computer replaced it: the edits stay, as a version of their own.
+  const saved = ours.filter((v) => v.edited && b.has(v.id) && !t.has(v.id));
+  const editedHere = new Set(ours.flatMap((v) => (v.edited ? [v.id] : [])));
   // Summarized again on both, same model and template: the later one replaces the other, as it does on one computer.
   const replaced = (v: VersionEntry) =>
-    !!base && !b.has(v.id) && !o.has(v.id) && added.some((x) => versionKey(x) === versionKey(v) && (x.summarized || !v.summarized));
-  // In the base and gone on one side: replaced there.
-  const kept = theirs.filter((v) => (o.has(v.id) || !b.has(v.id)) && !replaced(v));
-  const all = [...kept, ...added].sort(byAge);
+    !!base &&
+    !v.edited &&
+    !b.has(v.id) &&
+    !o.has(v.id) &&
+    added.some((x) => versionKey(x) === versionKey(v) && (x.summarized || !v.summarized));
+  // In the base and gone on one side: replaced there. Not one the user edited.
+  const kept = theirs
+    .filter((v) => (o.has(v.id) || !b.has(v.id) || v.edited) && !replaced(v))
+    .map((v) => (editedHere.has(v.id) ? { ...v, edited: true } : v));
+  const all = [...kept, ...added, ...saved].sort(byAge);
   return all.length ? all : ours;
 }
 
@@ -74,23 +83,51 @@ function mergeInfo(base: InfoPart | undefined, ours: InfoPart, theirs: InfoPart)
   return m;
 }
 
-/** Ticks and speaker names one by one; the rest of a version never changes. */
+/**
+ * The user changed lines of the same version on both computers: line by line, as in "My notes" but without a label (it would
+ * be read as part of the summary). The same line changed twice: both are kept. A line's tick: whichever side changed it.
+ */
+function mergeLines(base: string | null, ours: string, theirs: string): string {
+  const untick = (s: string) => s.replace(/^(\s*[-*•]\s+)\[[xX]\]/gm, "$1[ ]");
+  const text = mergeText(base === null ? null : untick(base), untick(ours), untick(theirs), null);
+  const ticks = (s: string | null) => new Map((s === null ? [] : listTodos(s)).map((x) => [x.text, x.done]));
+  const [b, o, t] = [ticks(base), ticks(ours), ticks(theirs)];
+  let out = text;
+  for (const { index, text: item } of listTodos(text)) {
+    const [mine, other, was] = [o.get(item), t.get(item), b.get(item)];
+    const done =
+      mine === undefined || other === undefined ? (mine ?? other) : was === undefined ? mine || other : mine === was ? other : mine;
+    if (done) out = setTodo(out, index, true);
+  }
+  return out;
+}
+
+/** Ticks and speaker names one by one; lines only when the user edited them. */
 function mergeSummary(base: SummaryPart | undefined, ours: SummaryPart, theirs: SummaryPart): SummaryPart {
   const find = (p: SummaryPart | undefined, id: string) => p?.speakers?.find((s) => s.id === id);
   let text = theirs.summary;
+  // The same names in all three, so that a renamed speaker is not taken for an edited line.
+  let mineText = ours.summary;
+  let baseText = base?.summary ?? null;
   const untouched = !!base && same(theirs, base);
+  const edited = ours.edited || theirs.edited ? { edited: true } : {};
   const speakers =
     theirs.speakers?.map((t) => {
       const o = find(ours, t.id);
       if (!o) return t;
       const b = base && { v: find(base, t.id)?.name ?? null };
       const name = pick(b, o.name, t.name);
-      if (text !== null) text = replaceSpeakerName(text, speakerName(t), speakerName({ ...t, name }));
+      const now = speakerName({ ...t, name });
+      if (text !== null) text = replaceSpeakerName(text, speakerName(t), now);
+      if (mineText !== null) mineText = replaceSpeakerName(mineText, speakerName(o), now);
+      const was = find(base, t.id);
+      if (baseText !== null && was) baseText = replaceSpeakerName(baseText, speakerName(was), now);
       return { ...t, name };
     }) ?? ours.speakers;
-  if (untouched) return { ...theirs, summary: ours.summary, speakers };
-  if (text === null || ours.summary === null) return { ...theirs, summary: text ?? ours.summary, speakers };
-  const [o, t, b] = [listTodos(ours.summary), listTodos(text), base?.summary ? listTodos(base.summary) : undefined];
+  if (untouched) return { ...theirs, ...edited, summary: ours.summary, speakers };
+  if (text === null || mineText === null) return { ...theirs, ...edited, summary: text ?? ours.summary, speakers };
+  if (ours.edited || theirs.edited) return { ...theirs, ...edited, summary: mergeLines(baseText, mineText, text), speakers };
+  const [o, t, b] = [listTodos(mineText), listTodos(text), base?.summary ? listTodos(base.summary) : undefined];
   if (o.length === t.length) {
     for (const { index, done } of t) {
       const mine = o[index]!.done;
@@ -133,7 +170,7 @@ function union(ours: string[], theirs: string[], label: string | null): string[]
 }
 
 /** The same lines changed on both sides. An edit wins over a removal. */
-function bothTexts(base: string[], ours: string[], theirs: string[], label: string): string[] {
+function bothTexts(base: string[], ours: string[], theirs: string[], label: string | null): string[] {
   // Neighbouring lines, one changed here and the next one there.
   if (base.length === ours.length && base.length === theirs.length && base.every((x, i) => ours[i] === x || theirs[i] === x))
     return base.map((x, i) => (ours[i] === x ? theirs[i]! : ours[i]!));
@@ -143,8 +180,8 @@ function bothTexts(base: string[], ours: string[], theirs: string[], label: stri
 /** Written above what `computer` had where both changed the same place. */
 export const conflictLabel = (computer: string, at = new Date()): string => `— ${computer}, ${at.toLocaleString("sv-SE").slice(0, 16)} —`;
 
-/** "My notes", line by line. Without a base: lines both have once, all others kept. */
-export function mergeText(base: string | null, ours: string, theirs: string, label: string): string {
+/** "My notes", line by line. Without a base: lines both have once, all others kept. `label` null: nothing marks a conflict. */
+export function mergeText(base: string | null, ours: string, theirs: string, label: string | null): string {
   if (ours === theirs) return ours;
   if (base !== null && ours === base) return theirs;
   if (base !== null && theirs === base) return ours;

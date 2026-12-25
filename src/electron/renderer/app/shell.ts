@@ -4,6 +4,7 @@ import { html, setHtml, type Html } from "./html.js";
 import { ICON, clock, folderOf, folders, selFolder, statusOf, tr } from "./ui.js";
 import { rowSub, viewHome } from "./home.js";
 import { keepNotes, notesIncoming, patchSteps, stageNote, tellNotesFocus, topMeeting, viewMeeting } from "./meeting.js";
+import { focusLine, lineCaret } from "./line-edit.js";
 import { patchPlayer } from "./player.js";
 import { drawWave, patchLive } from "./live.js";
 import { modelsKey } from "./ai-models.js";
@@ -103,7 +104,7 @@ function viewKey(): string {
       )
       .join("|")}`;
   const s = S.detail ? statusOf(S.detail) : "loading";
-  return `m:${S.route.id}:${s}:${S.tab}:${S.todoWho}:${S.detail?.folder}:${S.detail?.template}:${JSON.stringify(S.detail?.templateSuggest ?? null)}:${JSON.stringify(S.st?.templates ?? [])}:${JSON.stringify(folders())}:${S.st?.profileName ?? ""}:${S.detail?.title}:${S.detail?.summary?.length ?? 0}/${S.detail?.summary?.match(/\[[xX]\]/g)?.length ?? 0}:${S.detail?.segments.length ?? 0}:${JSON.stringify(S.detail?.speakers ?? [])}:${
+  return `m:${S.route.id}:${s}:${S.tab}:${S.todoWho}:${S.detail?.folder}:${S.detail?.template}:${JSON.stringify(S.detail?.templateSuggest ?? null)}:${JSON.stringify(S.st?.templates ?? [])}:${JSON.stringify(folders())}:${S.st?.profileName ?? ""}:${S.detail?.title}:${S.detail?.summary ?? ""}:${S.detail?.segments.length ?? 0}:${JSON.stringify(S.detail?.speakers ?? [])}:${
     S.st?.recording?.paused ?? ""
   }:${S.st?.recording?.warnings.join(",") ?? ""}:${S.st?.busy ?? ""}:${S.detail?.status}:${liveKey()}:${S.playing?.key ?? ""}:${S.runOpen === S.route.id}:${S.detail?.run?.endedAt ?? ""}:${JSON.stringify(S.detail?.context ?? null)}:${S.detail ? syncKey(S.detail) : ""}`;
 }
@@ -146,6 +147,11 @@ export function renderMain(force = false): void {
     patchMain();
     return;
   }
+  // A line of the summary is being typed: what changed by itself waits until it is saved.
+  if (!force && S.lineEdit && $("#lineEditor") && $("#view")!.dataset.route === JSON.stringify(S.route)) {
+    patchMain();
+    return;
+  }
   S.renderedKey = key;
   renderShell();
   const v = $("#view")!;
@@ -171,8 +177,12 @@ export function renderMain(force = false): void {
     setHtml(top, S.detail ? topMeeting(S.detail) : "");
     if (!(S.detail && same && patchLive(S.detail))) {
       const keep = $("#notesBox");
+      const caret = lineCaret();
+      S.drawing = true;
       setHtml(v, S.detail ? viewMeeting(S.detail) : "");
+      S.drawing = false;
       keepNotes(keep);
+      if (caret !== null) focusLine(caret);
     }
   } else {
     setHtml(top, "");

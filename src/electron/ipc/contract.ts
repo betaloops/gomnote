@@ -39,6 +39,7 @@ import type {
   SystemAudioAccess,
   TemplateDraft,
   TermsView,
+  SummaryEdit,
   TranscriptDiff,
   VoiceItem,
   ContactItem,
@@ -92,7 +93,12 @@ export interface IpcMethods {
   reveal: M<[id: string], unknown>;
   openLog: M<[id: string], unknown>;
   nameSpeaker: M<[id: string, speakerId: string, name: string], Result>;
-  setTodo: M<[id: string, index: number, done: boolean], Result>;
+  /** `text`: the item as shown, in case lines moved meanwhile. */
+  setTodo: M<[id: string, index: number, done: boolean, text: string], Result>;
+  /** One line of the summary; returns the summary as saved, `to` = the section a converted line went to. */
+  editSummary: M<[id: string, edit: SummaryEdit], Result & { summary?: string; to?: string }>;
+  /** Takes back the last editSummary. */
+  undoSummary: M<[id: string], Result & { summary?: string }>;
   selectSummary: M<[id: string, index: number], Result>;
   compare: M<[id: string, other: number], Result & { diff?: TranscriptDiff }>;
   speakerClip: M<[id: string, speakerId: string], Uint8Array<ArrayBuffer> | null>;
@@ -245,6 +251,8 @@ export const IPC_CHANNELS = {
   openLog: "meetings:openLog",
   nameSpeaker: "meetings:nameSpeaker",
   setTodo: "meetings:setTodo",
+  editSummary: "meetings:editSummary",
+  undoSummary: "meetings:undoSummary",
   selectSummary: "meetings:selectSummary",
   compare: "meetings:compare",
   speakerClip: "meetings:speakerClip",

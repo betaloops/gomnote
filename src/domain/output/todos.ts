@@ -31,9 +31,13 @@ export function todoKey(text: string): string {
   return norm(text.replace(TS_RE, " "));
 }
 
-/** Mark action item `index` done / not done. Throws if there is no such item. */
-export function setTodo(summary: string, index: number, done: boolean): string {
-  const todo = listTodos(summary)[index];
+/**
+ * Mark action item `index` done / not done. `text`: the item as shown; when lines moved meanwhile, the one with that text
+ * is meant. Throws if there is no such item.
+ */
+export function setTodo(summary: string, index: number, done: boolean, text?: string): string {
+  const all = listTodos(summary);
+  const todo = text === undefined || all[index]?.text === text ? all[index] : all.find((x) => x.text === text);
   if (!todo) throw new Error(tr("Action item not found (did the notes just change?)."));
   const lines = summary.split("\n");
   lines[todo.line] = lines[todo.line]!.replace(

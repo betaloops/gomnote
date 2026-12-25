@@ -100,7 +100,17 @@ function midSentenceNames(md: string): Set<string> {
   return out;
 }
 
-export function markdown(md: string, people: string[] = []): Html {
+/** A list line of the summary: "- …" or "- [ ] …"; null = a heading, a table, text. */
+export function summaryLine(raw: string): { todo: boolean; text: string } | null {
+  const m = /^\s*[-*•]\s+(?:(\[[ xX]\])\s+)?(.*)$/.exec(raw);
+  return m && { todo: !!m[1], text: m[2]! };
+}
+
+/** Stands for an empty list (domain/summarize/note.ts NO_TODOS): not a line of the user's. */
+const NO_TODOS = /^Không có việc cụ thể\.?$/;
+
+/** `lines`: they can be edited (grip, click on the words); `edit`: the one being edited (line-edit.ts). */
+export function markdown(md: string, people: string[] = [], o: { lines?: boolean; edit?: typeof S.lineEdit } = {}): Html {
   const out: string[] = [];
   const lines = md.replace(/\r/g, "").split("\n");
   let list: "ul" | "ol" | null = null;
@@ -131,6 +141,40 @@ export function markdown(md: string, people: string[] = []): Html {
     const cur = S.todoOwners.find((o) => o.key === who)!;
     return `<button class="todo-who${who ? " on" : ""}" data-action="todoWhoMenu" aria-haspopup="menu" title="${tr("Filter action items by person")}">${esc(cur.label)}${ICON.caret}</button>`;
   };
+  const edit = o.edit ?? null;
+  // The line being edited may have moved (synced meanwhile). Gone: the editor goes to the end, so what is typed is not lost.
+  const editAt = !edit || edit.kind === "todo" ? -1 : lines[edit.line] === edit.was ? edit.line : lines.indexOf(edit.was);
+  const editor = () =>
+    `<span class="what" id="lineEditor" contenteditable="plaintext-only" role="textbox" aria-label="${tr("Edit line")}">${esc(edit!.text)}</span>`;
+  const newLine = (todo: boolean, sub = "") =>
+    `<li class="${todo ? "todo" : ""}${sub} editing">${todo ? `<span class="box" aria-hidden="true"></span>` : ""}${editor()}</li>`;
+  const grip = (n: number) =>
+    o.lines
+      ? `<button class="grip" data-action="lineMenu" data-line="${n}" title="${tr("Click for options")}" aria-label="${tr("Line options")}" aria-haspopup="menu">${ICON.grip}</button>`
+      : "";
+  const what = (n: number, inner: string) =>
+    n === editAt && edit!.kind === "text"
+      ? editor()
+      : `<span class="what"${o.lines ? ` data-action="lineEdit" data-line="${n}"` : ""}>${inner}</span>`;
+  let editorShown = editAt >= 0;
+  let inTodos = false;
+  /** End of the action items: a new one is typed here. */
+  const endTodos = () => {
+    if (!inTodos) return;
+    inTodos = false;
+    if (edit?.kind === "todo") {
+      if (list !== "ul") {
+        closeList();
+        out.push("<ul>");
+        list = "ul";
+      }
+      out.push(newLine(true));
+      editorShown = true;
+    }
+    closeList();
+    if (o.lines && !who && edit?.kind !== "todo")
+      out.push(`<button class="line-add" data-action="lineTodo">${ICON.plus}<span>${tr("Add an action item")}</span></button>`);
+  };
   const closeList = () => {
     if (list) out.push(`</${list}>`);
     list = null;
@@ -157,10 +201,12 @@ export function markdown(md: string, people: string[] = []): Html {
         out.push("</tbody></table>");
       }
     } else if ((m = /^(#{1,4})\s+(.*)$/.exec(line))) {
+      endTodos();
       closeList();
       const level = Math.min(3, Math.max(2, m[1]!.length));
       // The action items heading carries the filter and the count: "VIỆC CẦN LÀM   [Tất cả ▾]  3/18".
-      const isTodos = todoLines.length > 0 && /^vi[eệ]c c[aầ]n l[aà]m/i.test(m[2]!.trim());
+      inTodos = /^vi[eệ]c c[aầ]n l[aà]m/i.test(m[2]!.trim());
+      const isTodos = todoLines.length > 0 && inTodos;
       const progress = isTodos
         ? `${filterBtn()}<span class="todo-progress${todoDone === todoLines.length ? " full" : ""}" title="${tr(
             "{done}/{total} items done",
@@ -183,23 +229,27 @@ export function markdown(md: string, people: string[] = []): Html {
       const todo = /^\[([ xX])\]\s+(.*)$/.exec(m[2]!);
       if (todo) {
         const owner = todoOwner(todo[2]!, people, mid);
-        const i = todoIndex++;
-        if (!shown(owner)) continue;
+        const n = todoIndex++;
+        if (!shown(owner) && i !== editAt) continue;
         // "Tôi …" reads as the user's own name once it is set (Cài đặt → Hồ sơ).
         const raw = todo[2]!;
         const text = owner?.toi ? raw.slice(0, owner.toi.at) + owner.label + raw.slice(owner.toi.at + owner.toi.len) : raw;
         const stamps = text.match(TS_RE) ?? [];
-        const what = text
+        const words = text
           .replace(TS_RE, "")
           .replace(/\s{2,}/g, " ")
           .trim();
         const done = todo[1] !== " ";
         out.push(
-          `<li class="todo${sub}${done ? " done" : ""}" data-action="todo" data-i="${i}" role="checkbox" aria-checked="${done}" tabindex="0"` +
-            ` title="${done ? tr("Mark as not done") : tr("Mark as done")}"><span class="box" aria-hidden="true">${ICON.check}</span>` +
-            `<span class="what">${inline(what)}</span>${inline(stamps.join(" "))}</li>`,
+          `<li class="todo${sub}${done ? " done" : ""}">${grip(i)}<span class="box" data-action="todo" data-i="${n}" role="checkbox" aria-checked="${done}" tabindex="0"` +
+            ` aria-label="${esc(words)}" title="${done ? tr("Mark as not done") : tr("Mark as done")}">${ICON.check}</span>` +
+            `${what(i, inline(words))}${inline(stamps.join(" "))}</li>`,
         );
-      } else out.push(`<li class="${sub.trim()}">${inline(m[2]!)}</li>`);
+      } else if (i === editAt && edit!.kind === "text")
+        out.push(`<li class="${sub.trim()}">${editor()} ${inline((m[2]!.match(TS_RE) ?? []).join(" "))}</li>`);
+      else if (inTodos && NO_TODOS.test(m[2]!.trim())) out.push(edit?.kind === "todo" ? "" : `<li>${inline(m[2]!)}</li>`);
+      else out.push(`<li class="${sub.trim()}">${grip(i)}${what(i, inline(m[2]!))}</li>`);
+      if (i === editAt && edit!.kind === "below") out.push(newLine(!!todo, sub));
     } else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {
       if (list !== "ol") {
         closeList();
@@ -214,6 +264,8 @@ export function markdown(md: string, people: string[] = []): Html {
       out.push(`<p>${inline(line)}</p>`);
     }
   }
+  endTodos();
   closeList();
+  if (edit && !editorShown) out.push(`<ul>${newLine(edit.kind === "todo")}</ul>`);
   return trusted(out.join("\n"));
 }

@@ -469,7 +469,9 @@ export function installIpc(c: IpcContext): void {
   });
   handle("openLog", (id) => shell.openPath(path.join(meetingDir(root(), meeting(id)), "pipeline.log")));
   handle("nameSpeaker", (id, speakerId, name) => ms.nameSpeaker(meeting(id), String(speakerId), String(name ?? "")));
-  handle("setTodo", (id, index, done) => ms.setTodo(meeting(id), Number(index), done === true));
+  handle("setTodo", (id, index, done, text) => ms.setTodo(meeting(id), Number(index), done === true, text));
+  handle("editSummary", (id, edit) => ms.editSummary(meeting(id), edit));
+  handle("undoSummary", (id) => ms.undoSummary(meeting(id)));
   handle("selectSummary", (id, index) => ms.selectSummary(meeting(id), Number(index)));
   handle("compare", (id, other) => ms.compare(meeting(id), Number(other)));
   handle("speakerClip", (id, speakerId) => ms.speakerClip(meeting(id), String(speakerId)));

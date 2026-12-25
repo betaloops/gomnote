@@ -30,7 +30,8 @@ import {
   seekPlayer,
   wordTimeAt,
 } from "./player.js";
-import { flipTodo, renderTx, transcriptText } from "./transcript.js";
+import { flipTodo, renderTx, todoIndex, todoText, transcriptText } from "./transcript.js";
+import { lineAction, settleLine } from "./line-edit.js";
 import { liveTermAct, pickAbout, setLiveFolder } from "./live.js";
 import { loadSettings } from "./settings.js";
 import { closeKeyDialog, connectKey, keyOf, openKeyDialog, ownerName, removeKeyText } from "./key-dialog.js";
@@ -75,9 +76,11 @@ export async function loadDetail(): Promise<void> {
   }
   const id = S.route.id;
   const rev = S.notesRev;
+  const lines = S.summaryRev;
   const d = await B.getMeeting(id);
   if (d?.speakers.length) S.voices = await B.listVoices();
   if (d && S.notes?.id === id && S.notesRev !== rev) d.myNotes = S.notes.saved; // read before that save
+  if (d && S.detail?.id === id && S.summaryRev !== lines) d.summary = S.detail.summary; // the same, for a line of the summary
   if (S.route.view === "meeting" && S.route.id === id) S.detail = d;
   if (!d) S.route = { view: "home" };
 }
@@ -162,8 +165,8 @@ export function closeMenu(): void {
   $("#profileBtn")!.setAttribute("aria-expanded", "false");
 }
 
-/** Below the anchor, right edges lined up; `above`: over it, left edges lined up (the profile button). */
-export function showMenu(anchor: HTMLElement, items: HtmlValue[], o: { above?: boolean } = {}): void {
+/** Below the anchor, right edges lined up (`left`: left edges); `above`: over it, left edges lined up (the profile button). */
+export function showMenu(anchor: HTMLElement, items: HtmlValue[], o: { above?: boolean; left?: boolean } = {}): void {
   const m = $("#menu")!;
   setHtml(m, html`${items}`);
   m.hidden = false;
@@ -180,7 +183,7 @@ export function showMenu(anchor: HTMLElement, items: HtmlValue[], o: { above?: b
   m.style.top = `${r.bottom + 6}px`;
   // A long menu (the templates) scrolls instead of running past the bottom of the window.
   m.style.maxHeight = `${Math.max(160, window.innerHeight - r.bottom - 14)}px`;
-  m.style.left = `${Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, r.right - m.offsetWidth))}px`;
+  m.style.left = `${Math.max(8, Math.min(window.innerWidth - m.offsetWidth - 8, o.left ? r.left : r.right - m.offsetWidth))}px`;
 }
 
 function moreMenu(anchor: HTMLElement, d: MeetingDetail): void {
@@ -603,18 +606,31 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
         else exportMenu(el, S.detail);
       }
       return;
+    case "lineEdit":
+    case "lineMenu":
+    case "lineBelow":
+    case "lineConvert":
+    case "lineDelete":
+    case "lineTodo":
+    case "undoSummary":
+      return lineAction(action, el);
     case "todo": {
       if (!S.detail?.summary || !id) return;
-      const i = Number(el.dataset.i!);
+      const text = todoText(S.detail.summary, Number(el.dataset.i!));
       const done = el.getAttribute("aria-checked") !== "true";
+      // A line being typed is saved first: it may move this one.
+      if (S.lineEdit && !(await settleLine())) return;
+      const i = todoIndex(S.detail?.summary ?? "", Number(el.dataset.i!), text);
+      if (!S.detail?.summary || S.detail.id !== id || i < 0) return;
       const before = S.detail.summary;
       // Optimistic: flip the line locally, then save; put it back if saving fails.
-      S.detail.summary = flipTodo(before, i, done);
+      const after = flipTodo(before, i, done);
+      S.detail.summary = after;
       renderMain(true);
-      const r = await B.setTodo(id, i, done);
+      const r = await B.setTodo(id, i, done, text);
       if (r.ok) void loadMeetings(); // the list shows each meeting's progress
       if (!r.ok) {
-        if (S.detail?.id === id) S.detail.summary = before;
+        if (S.detail?.id === id && S.detail.summary === after) S.detail.summary = before;
         renderMain(true);
         toast(r.error ?? tr("Could not save."));
       }
@@ -900,6 +916,7 @@ export function installActions(): void {
         "templateMenu",
         "folderTemplateMenu",
         "todoWhoMenu",
+        "lineMenu",
         "tplMenu",
         "tplNew",
         "profileMenu",

@@ -112,6 +112,14 @@ export interface TranscriptDiff {
   words: number;
 }
 
+/** Same shape as src/domain/output/summary-edit.ts: `line` + `was` (the whole line as shown) say which line. */
+export type SummaryEdit =
+  | { op: "text"; line: number; was: string; text: string }
+  | { op: "delete"; line: number; was: string }
+  | { op: "below"; line: number; was: string; text: string }
+  | { op: "convert"; line: number; was: string }
+  | { op: "todo"; text: string };
+
 export interface MeetingDetail extends MeetingItem {
   notePath: string | null;
   summary: string | null;
@@ -129,8 +137,12 @@ export interface MeetingDetail extends MeetingItem {
     /** Template id of that run; `templateName` only for a user's template (built-ins: TemplateItem.name). */
     template: string;
     templateName: string | null;
+    /** The user changed its lines. */
+    edited: boolean;
   }[];
   activeSummary: number;
+  /** Lines of the summary can be edited. */
+  canEdit: boolean;
   /** "Keep only on this computer" can be chosen here. */
   canKeep: boolean;
   /** Recorded tracks the transcript player can play ([] = no audio on disk). */

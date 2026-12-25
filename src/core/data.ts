@@ -270,8 +270,10 @@ export interface SummaryVersion {
   terms?: string[];
   /**
    * Summary template of this run (id) and its name then (a user's template may be renamed or deleted later).
-   * Absent = "general" (versions made before templates). A version is one per (LLM model, template).
+   * Absent = "general" (versions made before templates). A version is one per (LLM model, template), not counting edited ones.
    */
   template?: string;
   templateName?: string;
+  /** The user changed its lines (domain/output/summary-edit.ts): "Tóm tắt lại" never replaces it. */
+  edited?: boolean;
 }

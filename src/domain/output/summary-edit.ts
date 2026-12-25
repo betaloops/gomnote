@@ -1,0 +1,154 @@
+/**
+ * The user edits the summary one line at a time (docs/design/notes.md "Editing the summary"): change the words of a line,
+ * delete it, add one, turn a point into an action item or back. Only list lines ("- …", "- [ ] …"); headings and
+ * timestamps are not edited. Pure, no I/O.
+ */
+import { t as tr } from "../../core/i18n/index.js";
+import { NO_TODOS, TODO_HEADING } from "../summarize/note.js";
+import { OTHER_HEADING } from "../prompts/summary.js";
+
+/** `line`: its number in the summary; `was`: the whole line as the window shows it, so an edit never lands on another one. */
+export type SummaryEdit =
+  | { op: "text"; line: number; was: string; text: string }
+  | { op: "delete"; line: number; was: string }
+  /** A new line of the same kind below it. */
+  | { op: "below"; line: number; was: string; text: string }
+  /** Action item ↔ plain point. */
+  | { op: "convert"; line: number; was: string }
+  /** A new action item, last in the list. */
+  | { op: "todo"; text: string };
+
+const ITEM_RE = /^(\s*[-*•]\s+)(\[[ xX]\]\s+)?(.*)$/;
+const HEADING_RE = /^#{1,4}\s+(.*)$/;
+const TODO_HEADING_RE = /^#{1,4}\s+vi[eệ]c c[aầ]n l[aà]m/iu;
+const TS_RE = /\[(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]/g;
+const TEXT_MAX = 2000;
+
+/** One line of plain words: typed text cannot start a heading, a checkbox or a second line. */
+function clean(text: string): string {
+  const s = text
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^(?:\[[ xX]\]\s*)+/, "")
+    .slice(0, TEXT_MAX)
+    .trim();
+  if (!s) throw new Error(tr("The line is empty."));
+  return s;
+}
+
+const untick = (l: string) => l.replace(/^(\s*[-*•]\s+)\[[xX]\]/, "$1[ ]").trimEnd();
+const isItem = (l: string) => ITEM_RE.test(l);
+const isTodo = (l: string) => !!ITEM_RE.exec(l)?.[2];
+
+/** The line meant: where it was, or the only one like it when lines moved. A tick changed meanwhile does not matter. */
+function find(lines: string[], e: { line: number; was: string }): number {
+  const same = (l: string | undefined) => l !== undefined && isItem(l) && untick(l) === untick(e.was);
+  if (same(lines[e.line])) return e.line;
+  const hits = lines.flatMap((l, i) => (same(l) ? [i] : []));
+  if (hits.length !== 1) throw new Error(tr("This line has changed meanwhile. Copy your text and edit the line again."));
+  return hits[0]!;
+}
+
+/** Lines [from, to) under the heading at `h`. */
+function section(lines: string[], h: number): { from: number; to: number } {
+  let to = h + 1;
+  while (to < lines.length && !HEADING_RE.test(lines[to]!)) to++;
+  return { from: h + 1, to };
+}
+
+const todoHeading = (lines: string[]) => lines.findIndex((l) => TODO_HEADING_RE.test(l));
+
+/** Below the last line with text of the section. */
+function endOf(lines: string[], h: number): number {
+  let { from, to } = section(lines, h);
+  while (to > from && !lines[to - 1]!.trim()) to--;
+  return to;
+}
+
+function addTodo(lines: string[], text: string): void {
+  let h = todoHeading(lines);
+  if (h < 0) {
+    lines.unshift(`## ${TODO_HEADING}`, "");
+    h = 0;
+  }
+  const { from, to } = section(lines, h);
+  const none = lines.findIndex((l, i) => i >= from && i < to && l.trim() === NO_TODOS);
+  if (none >= 0) lines.splice(none, 1);
+  lines.splice(endOf(lines, h), 0, `- [ ] ${text}`);
+}
+
+/** Take line `i` out. An action list left empty says so again; another section left empty goes with its heading. */
+function remove(lines: string[], i: number): void {
+  lines.splice(i, 1);
+  let h = i - 1;
+  while (h >= 0 && !HEADING_RE.test(lines[h]!)) h--;
+  if (h < 0) return;
+  const { from, to } = section(lines, h);
+  if (lines.slice(from, to).some((l) => l.trim())) return;
+  if (TODO_HEADING_RE.test(lines[h]!)) lines.splice(from, 0, NO_TODOS);
+  else lines.splice(h, to - h);
+  while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop();
+}
+
+const seconds = (l: string): number[] => [...l.matchAll(TS_RE)].map((m) => Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]));
+
+/** A plain point goes below the point nearest in time (the same stretch of the meeting), else to the end. Returns its section. */
+function addPoint(lines: string[], text: string): string {
+  const t = seconds(text)[0];
+  const list = todoHeading(lines);
+  const own = list < 0 ? { from: 0, to: 0 } : section(lines, list);
+  let best: { i: number; far: number } | null = null;
+  lines.forEach((l, i) => {
+    if ((i >= own.from && i < own.to) || !isItem(l) || isTodo(l) || t === undefined) return;
+    for (const s of seconds(l)) if (!best || Math.abs(s - t) < best.far) best = { i, far: Math.abs(s - t) };
+  });
+  const near = best as { i: number } | null;
+  let at = near ? near.i + 1 : -1;
+  if (at < 0) {
+    let h = lines.length - 1;
+    while (h >= 0 && (h === list || !HEADING_RE.test(lines[h]!))) h--;
+    if (h < 0) {
+      lines.push("", `## ${OTHER_HEADING}`);
+      h = lines.length - 1;
+    }
+    at = endOf(lines, h);
+  }
+  lines.splice(at, 0, `- ${text}`);
+  for (let h = at; h >= 0; h--) {
+    const m = HEADING_RE.exec(lines[h]!);
+    if (m) return m[1]!;
+  }
+  return "";
+}
+
+/** The summary after `e`. `to`: the section a converted line went to. Throws when the line is no longer there. */
+export function editSummary(summary: string, e: SummaryEdit): { summary: string; to?: string } {
+  const lines = summary.split("\n").map((l) => l.replace(/\r$/, ""));
+  const done = (to?: string) => ({ summary: lines.join("\n"), ...(to === undefined ? {} : { to }) });
+  if (e.op === "todo") {
+    addTodo(lines, clean(e.text));
+    return done();
+  }
+  const i = find(lines, e);
+  const [, bullet, box = "", rest] = ITEM_RE.exec(lines[i]!) as unknown as [string, string, string | undefined, string];
+  switch (e.op) {
+    case "text": {
+      // Its timestamps stay, at the end of the line, where the notes have them.
+      const stamps = rest.match(TS_RE) ?? [];
+      lines[i] = `${bullet}${box}${[clean(e.text), ...stamps].join(" ")}`;
+      return done();
+    }
+    case "below":
+      lines.splice(i + 1, 0, `${bullet}${box ? "[ ] " : ""}${clean(e.text)}`);
+      return done();
+    case "delete":
+      remove(lines, i);
+      return done();
+    case "convert": {
+      remove(lines, i);
+      if (box) return done(addPoint(lines, rest.trim()));
+      addTodo(lines, rest.trim());
+      return done(TODO_HEADING);
+    }
+  }
+}

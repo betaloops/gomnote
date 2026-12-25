@@ -1,6 +1,6 @@
 /** Helpers every view uses: i18n (`tr`), time formats, icons, toasts. */
 import { $, S } from "./state.js";
-import { EMPTY, html, type Html } from "./html.js";
+import { EMPTY, html, setHtml, type Html } from "./html.js";
 
 export const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -143,9 +143,10 @@ export function initials(name: string): string {
 }
 
 /** `ms` 0 = stays until the next toast (work in progress). */
-export function toast(msg: string, ms = 1800): void {
+export function toast(msg: string, ms = 1800, button?: { action: string; label: string }): void {
   const t = $("#toast")!;
-  t.textContent = msg;
+  if (button) setHtml(t, html`<span>${msg}</span><button data-action="${button.action}">${button.label}</button>`);
+  else t.textContent = msg;
   t.hidden = false;
   clearTimeout((toast as unknown as { h?: number }).h);
   if (ms) (toast as unknown as { h?: number }).h = window.setTimeout(() => (t.hidden = true), ms);
@@ -182,6 +183,7 @@ export const ICON = {
   folder: html`<svg viewBox="0 0 16 16"><path d="M1.8 12.6V4.3a1.3 1.3 0 0 1 1.3-1.3h2.6a1 1 0 0 1 .8.4l1 1.3h5.4a1.3 1.3 0 0 1 1.3 1.3v6.6a1.3 1.3 0 0 1-1.3 1.3H3.1a1.3 1.3 0 0 1-1.3-1.3z"/></svg>`,
   tag: html`<svg viewBox="0 0 16 16"><path d="M2 2.5h5.3l6.4 6.4-4.8 4.8L2.5 7.3z"/><circle cx="5" cy="5" r=".9"/></svg>`,
   plus: html`<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>`,
+  grip: html`<svg class="solid" viewBox="0 0 16 16"><circle cx="5.7" cy="3.4" r="1.25"/><circle cx="10.3" cy="3.4" r="1.25"/><circle cx="5.7" cy="8" r="1.25"/><circle cx="10.3" cy="8" r="1.25"/><circle cx="5.7" cy="12.6" r="1.25"/><circle cx="10.3" cy="12.6" r="1.25"/></svg>`,
   caret: html`<svg class="caret" viewBox="0 0 16 16"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg>`,
 };
 

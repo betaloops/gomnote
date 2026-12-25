@@ -200,6 +200,17 @@ export function flipTodo(summary: string, index: number, done: boolean): string 
     .join("\n");
 }
 
+const todoTexts = (summary: string) => summary.split("\n").flatMap((l) => /^\s*[-*•]\s+\[[ xX]\](\s+.*)$/.exec(l)?.[1]?.trim() ?? []);
+
+/** Words of action item `index`, as domain/output/todos.ts listTodos reads them. */
+export const todoText = (summary: string, index: number): string => todoTexts(summary)[index] ?? "";
+
+/** Where the item with these words is now; -1 = gone. */
+export function todoIndex(summary: string, index: number, text: string): number {
+  const all = todoTexts(summary);
+  return all[index] === text ? index : all.indexOf(text);
+}
+
 /** Plain-text transcript for the clipboard: one line per segment, "[hh:mm:ss] Tên: lời". */
 export function transcriptText(d: MeetingDetail): string {
   const names = new Map(d.speakers.map((x) => [x.id, x.display]));

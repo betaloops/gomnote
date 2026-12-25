@@ -26,7 +26,7 @@ describe("contract table", () => {
 
 describe("parseArgs", () => {
   it("passes well-formed arguments through", () => {
-    expect(parseArgs("setTodo", ["2026-12-07-1000", 3, true])).toEqual(["2026-12-07-1000", 3, true]);
+    expect(parseArgs("setTodo", ["2026-12-07-1000", 3, true, "a"])).toEqual(["2026-12-07-1000", 3, true, "a"]);
     expect(parseArgs("setFolder", ["m", null])).toEqual(["m", null]);
     expect(parseArgs("setKey", ["openai", null])).toEqual(["openai", null]);
     expect(parseArgs("getState", [])).toEqual([]);
@@ -34,8 +34,8 @@ describe("parseArgs", () => {
   });
 
   it("refuses wrong types, values outside an enum, missing and extra arguments, naming the call", () => {
-    expect(() => parseArgs("setTodo", ["m", "3", true])).toThrow(/bad arguments for setTodo: 1:/);
-    expect(() => parseArgs("setTodo", ["m", -1, true])).toThrow(/setTodo: 1:/);
+    expect(() => parseArgs("setTodo", ["m", "3", true, "a"])).toThrow(/bad arguments for setTodo: 1:/);
+    expect(() => parseArgs("setTodo", ["m", -1, true, "a"])).toThrow(/setTodo: 1:/);
     expect(() => parseArgs("setProvider", ["gemini"])).toThrow(/setProvider: 0:/);
     expect(() => parseArgs("openPrivacy", ["camera"])).toThrow(/openPrivacy/);
     expect(() => parseArgs("rename", ["m"])).toThrow(/rename/);

@@ -412,13 +412,29 @@ h1.h1 { margin: 0 0 14px; font-size: 22px; font-weight: 700; letter-spacing: -0.
 .md li.todo { cursor: default; border-radius: 6px; }
 .md li.todo .box { width: 17px; height: 17px; flex: none; border-radius: 5px; border: 1.5px solid var(--faint); margin-top: 3px; display: grid; place-items: center; color: var(--on-accent); transition: background 120ms, border-color 120ms; }
 .md li.todo .box svg { width: 11px; height: 11px; stroke-width: 2.4; opacity: 0; }
-.md li.todo:hover .box { border-color: var(--accent); }
+.md li.todo .box[data-action] { position: relative; }
+/* The box is small: a click just beside it ticks too. */
+.md li.todo .box[data-action]::after { content: ""; position: absolute; inset: -7px -6px; }
+.md li.todo .box[data-action]:hover { border-color: var(--accent); }
 .md li.todo.done .box { background: var(--accent); border-color: var(--accent); }
 .md li.todo.done .box svg { opacity: 1; }
 .md li.todo.done .what { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--faint); }
-.md li.todo:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.md li.todo .box:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .md li.todo .what { flex: 1; min-width: 0; }
 .md li.todo .ts { margin-top: 3px; flex: none; }
+/* Editing a line (app/line-edit.ts): the grip before it, the words in place. */
+.md .what[data-action] { cursor: text; border-radius: 4px; }
+.md .grip { position: absolute; left: -23px; top: 0.2em; width: 20px; height: 22px; display: grid; place-items: center; border-radius: 5px; color: var(--muted); opacity: 0; }
+.md li.todo .grip { top: 7px; }
+.md .grip svg { width: 14px; height: 14px; }
+.md li:hover > .grip, .md .grip:focus-visible { opacity: 1; }
+.md .grip:hover { background: var(--row-hover); color: var(--fg); }
+.md #lineEditor { display: inline-block; min-width: 60px; max-width: 100%; min-height: 1.7em; padding: 0 4px; margin: 0 -4px; border-radius: 5px; background: var(--accent-soft); outline: 0; white-space: pre-wrap; word-break: break-word; cursor: text; vertical-align: top; }
+.md li.editing #lineEditor { display: block; }
+.md li.todo.done #lineEditor { color: var(--text); text-decoration: none; }
+.md .line-add { display: inline-flex; align-items: center; gap: 9px; height: 28px; margin: 2px 0 8px -3px; padding: 0 8px 0 5px; border-radius: 6px; color: var(--muted); font-size: 13px; }
+.md .line-add:hover { background: var(--row-hover); color: var(--fg); }
+.md .line-add svg { width: 13px; height: 13px; }
 .md code { font: 13px var(--mono); background: var(--chip); padding: 1px 6px; border-radius: 5px; }
 .md table { border-collapse: collapse; width: 100%; margin: 8px 0 14px; font-size: 13px; }
 .md th, .md td { text-align: left; border-bottom: 1px solid var(--line); padding: 6px 10px 6px 0; vertical-align: top; }
@@ -793,6 +809,7 @@ ul.ctx-opts { list-style: none; padding: 0; margin-bottom: 0; }
 .pm kbd { font: inherit; font-size: 12px; color: var(--muted); }
 .pm .badge { min-width: 18px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 7px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: var(--shadow); z-index: 20; }
+.toast button { margin-left: 12px; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 @media (max-width: 980px) {
   .doc { padding: 26px 26px 40px; }

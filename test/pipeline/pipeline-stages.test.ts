@@ -12,7 +12,7 @@ import type { LLMProvider } from "../../src/core/llm.js";
 import { defaultConfig, type Config } from "../../src/core/config.js";
 import type { PipelineEvent } from "../../src/core/pipeline-events.js";
 import { DEFAULT_DEPS, resummarizePipeline, runPipeline, type PipelineDeps, type RunInput } from "../../src/pipeline/runner.js";
-import { shownTranscript } from "../../src/domain/output/markdown.js";
+import { shownTranscript, updateShown } from "../../src/domain/output/markdown.js";
 import { readNoteJsonFile } from "../../src/core/schema/note.js";
 import type { MeetingSpeaker, Segment } from "../../src/core/types.js";
 
@@ -154,6 +154,26 @@ describe("runPipeline stage order", () => {
     await expect(run()).rejects.toThrow(/whisper crashed/);
     expect(order).toEqual(["asr:start", "transcribe:them", "asr:stop"]);
     expect(fs.existsSync(path.join(tmp, "m.md"))).toBe(false);
+  });
+});
+
+describe("a summary the user edited", () => {
+  it("summarizing again with the same model keeps it beside the new one, and says so", async () => {
+    const { run, resummarize } = setup();
+    await run();
+    const file = path.join(tmp, "m.note.json");
+    const note = readNoteJsonFile(file);
+    updateShown(note, { summary: "## Việc cần làm\n- [ ] của tôi", edited: true });
+    fs.writeFileSync(file, JSON.stringify(note));
+    await resummarize();
+    await resummarize(); // the unedited one is replaced as before
+    const after = readNoteJsonFile(file);
+    expect(after.summaries.map((v) => [!!v.edited, v.summary?.includes("của tôi")])).toEqual([
+      [true, true],
+      [false, false],
+    ]);
+    expect(after.activeSummary).toBe(1);
+    expect(after.warnings.join(" ")).toMatch(/you edited is still there/);
   });
 });
 

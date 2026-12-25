@@ -1020,5 +1020,21 @@
   "Never synced": "Không bao giờ đồng bộ",
   "Choose what is kept the same on every computer you set up. You can change it later in Settings → Sync.": "Chọn những gì sẽ giống nhau trên mọi máy bạn thiết lập. Bạn đổi lại được trong Cài đặt → Đồng bộ.",
   "The choice is for this computer: what you turn off is neither sent from here nor received here. What was synced before stays on the server until you delete the synced data. API keys, AI models and other settings are never synced.": "Lựa chọn này chỉ áp dụng cho máy này: mục bạn tắt sẽ không được gửi đi, cũng không được nhận về. Những gì đã đồng bộ trước đó vẫn còn trên server cho đến khi bạn xoá dữ liệu đã đồng bộ. API key, model AI và các cài đặt khác không bao giờ được đồng bộ.",
-  "Everything that syncs is encrypted on this computer before it is sent. We cannot read any of it. Your name and “About you and your work” are stored with your account instead, where our server can read them.": "Mọi thứ được đồng bộ đều mã hoá trên máy này trước khi gửi, chúng tôi không đọc được gì. Riêng tên và phần “Về bạn và công việc” được lưu cùng tài khoản, server đọc được."
+  "Everything that syncs is encrypted on this computer before it is sent. We cannot read any of it. Your name and “About you and your work” are stored with your account instead, where our server can read them.": "Mọi thứ được đồng bộ đều mã hoá trên máy này trước khi gửi, chúng tôi không đọc được gì. Riêng tên và phần “Về bạn và công việc” được lưu cùng tài khoản, server đọc được.",
+  "The line is empty.": "Dòng này đang trống.",
+  "This line has changed meanwhile. Copy your text and edit the line again.": "Dòng này vừa thay đổi ở nơi khác. Hãy copy chữ bạn đã gõ rồi sửa lại dòng.",
+  "The summary has changed since, so this can no longer be undone.": "Bản tóm tắt đã thay đổi sau đó nên không hoàn tác được nữa.",
+  "Nothing to undo.": "Không có gì để hoàn tác.",
+  "The summary you edited is still there: pick it in the “Version” row above.": "Bản tóm tắt bạn đã sửa vẫn còn: chọn ở hàng “Bản” phía trên.",
+  "Line deleted": "Đã xoá dòng",
+  "Undo": "Hoàn tác",
+  "Moved to “{section}”": "Đã chuyển sang “{section}”",
+  "Add a line below": "Thêm dòng bên dưới",
+  "Turn into a plain point": "Chuyển thành ý thường",
+  "Turn into an action item": "Chuyển thành việc cần làm",
+  "Edit line": "Sửa dòng",
+  "Click for options": "Bấm để xem tuỳ chọn",
+  "Line options": "Tuỳ chọn của dòng",
+  "Add an action item": "Thêm việc",
+  "edited": "đã sửa"
 }

@@ -123,6 +123,27 @@ export interface State {
   todoWho: string;
   /** Owners of the shown action items (from the last markdown render), for the filter menu. */
   todoOwners: { key: string; label: string; n: number }[];
+  /**
+   * The summary line being edited (line-edit.ts), null = none. `kind`: that line's words, a new line below it, or a new action
+   * item; `was`: the whole line; `from`: its words when opened; `me`: how "Tôi" is shown; `saving`: on its way to main.
+   */
+  lineEdit: {
+    id: string;
+    kind: "text" | "below" | "todo";
+    line: number;
+    was: string;
+    from: string;
+    text: string;
+    me: { shown: string; raw: string } | null;
+    saving: Promise<void> | null;
+  } | null;
+  /** Goes up with every saved line: a meeting read before it has the summary from before. */
+  summaryRev: number;
+  /** A mouse button is down; `afterPress` waits for its click. */
+  pressing: boolean;
+  afterPress: (() => void)[];
+  /** renderMain is replacing the page: a field that loses the cursor was not left. */
+  drawing: boolean;
   /** Transcript compared with another version of the note (index `with`); diff null while loading. */
   txCmp: { with: number; diff: TranscriptDiff | null; error?: string; at: number } | null;
   /** Mục "Thuật ngữ": loaded when opened, replaced by each edit's result. */
@@ -236,6 +257,11 @@ export const S: State = {
   aboutStatus: null,
   todoWho: "",
   todoOwners: [],
+  lineEdit: null,
+  summaryRev: 0,
+  pressing: false,
+  afterPress: [],
+  drawing: false,
   txCmp: null,
   terms: null,
   termsIgnoredOpen: false,

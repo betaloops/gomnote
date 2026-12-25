@@ -33,7 +33,7 @@ Design notes: how this part works, why, and the measurements we have.
   only through `setHtml`/`replaceHtml`; `trusted()` only for code-generated markup (icons, `markdown.ts` escapes first, then adds tags).)
   The app window is an **ES module without a bundler** (`<script type="module">`, relative imports `./x.js`, imports nothing outside
   `renderer/`): `app.ts` = entry (calls each module's `install…()` in order, receives events from main, first render), `app/` = one
-  module per view (`home`, `meeting`, `transcript`, `player`, `live`, `settings`, `ai-models`, `key-dialog`, `pdf-dialog`, `onboarding`, `shell`, `profile-menu`, `markdown`, `actions`
+  module per view (`home`, `meeting`, `transcript`, `player`, `live`, `settings`, `ai-models`, `key-dialog`, `pdf-dialog`, `onboarding`, `shell`, `profile-menu`, `markdown`, `line-edit`, `actions`
   = every user action) + `state.ts` (shared state = **one object `S`**; no module-level `let` anywhere else) +
   `ui.ts` (`tr`, time formatting, icons, toast) + `search.ts` (every search box ignores case and finds marked Vietnamese typed
   without marks; in the transcript, a query typed with marks finds only those marks, so "gặp" does not bring up "gấp"). Modules only declare; DOM listeners live in `install…()`.
