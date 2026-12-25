@@ -14,7 +14,7 @@ function isOnboardingPref(v: unknown): v is OnboardingPref {
   return v === "pending" || v === "done";
 }
 
-/** The value to keep in app-state.json: what was saved, else decided now from what this Mac has. */
+/** The value to keep in app-state.json: what was saved, else decided now from what this computer has. */
 export function initialOnboarding(saved: unknown, ctx: { hadConfig: boolean; hasMeetings: boolean }): OnboardingPref {
   if (isOnboardingPref(saved)) return saved;
   return ctx.hadConfig || ctx.hasMeetings ? "done" : "pending";

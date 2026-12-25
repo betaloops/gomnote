@@ -76,7 +76,7 @@ function card(): Html {
     <div class="pm-head"><span class="avatar me">${avatar()}</span><span class="pm-text"><b title="${who()}">${who()}</b><small title="${sub}">${sub}</small></span></div>
     ${planCard()}
     ${item("profile", ICON.user, named ? tr("Edit profile") : tr("Add your name"))}
-    ${item("prefs", ICON.gear, tr("Settings"), html`<kbd>⌘,</kbd>`)}
+    ${item("prefs", ICON.gear, tr("Settings"), html`<kbd>${tr("⌘,")}</kbd>`)}
     ${item("models", ICON.chip, tr("AI models"), html`<span class="pm-end${bad ? " warn" : ""}" title="${model}">${model}</span>`)}
     ${pending ? item("terms", ICON.tag, tr("Suggested terms"), html`<span class="badge">${pending}</span>`) : ""}
     ${

@@ -1,5 +1,5 @@
 /** Data loading, navigation, and every user action (clicks, keys, inputs). */
-import { $, B, S, applyTheme, pref } from "./state.js";
+import { $, B, MAC, S, applyTheme, cmdKey, pref } from "./state.js";
 import type { Route, SetPane, Tab, Theme } from "./state.js";
 import { html, setHtml, type HtmlValue } from "./html.js";
 import { ICON, folderOf, folderTemplate, folders, selFolder, statusOf, templateName, templateOf, templates, toast, tr } from "./ui.js";
@@ -283,7 +283,8 @@ export function exportMenu(anchor: HTMLElement, d: MeetingDetail): void {
   showMenu(anchor, [
     d.summary || d.segments.length ? html`<button data-action="openPdf">${tr("Export PDF")}…</button>` : "",
     d.notePath ? html`<button data-action="openNote">${tr("Open notes file (.md)")}</button>` : "",
-    d.audio.length && statusOf(d) !== "recording"
+    // Mixing the two tracks into one .m4a needs macOS (adapters/audio/export.ts); an imported file is only copied.
+    d.audio.length && statusOf(d) !== "recording" && (MAC || d.audio.includes("mixed"))
       ? html`<button data-action="exportAudio">${tr("Export recording")}${d.audio.includes("mixed") ? "" : " (.m4a)"}…</button>`
       : recordingAway(d)
         ? html`<button disabled>${tr("Export recording")}…</button><div class="menu-note">${tr("The recording is on {computer}.", { computer: recordingAway(d)! })}</div>`
@@ -564,7 +565,7 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       S.exporting = true;
       try {
         const r = await B.exportAudio(id);
-        if (r.ok) toast(tr("Saved {file}", { file: r.path!.split("/").pop()! }), 3500);
+        if (r.ok) toast(tr("Saved {file}", { file: r.path!.split(/[\\/]/).pop()! }), 3500);
         else if (!r.canceled) toast(r.error ?? tr("Could not export the recording."), 5000);
       } finally {
         S.exporting = false;
@@ -1052,12 +1053,13 @@ export function installActions(): void {
       e.preventDefault();
       void act("todo", t);
     }
-    if (e.metaKey && e.key === "[" && S.route.view !== "home" && S.route.view !== "contacts") void back();
-    if (e.metaKey && e.key === "s" && S.tplEdit && $(".tpl-form")) {
+    if ((MAC ? cmdKey(e) && e.key === "[" : e.altKey && e.key === "ArrowLeft") && S.route.view !== "home" && S.route.view !== "contacts")
+      void back();
+    if (cmdKey(e) && e.key === "s" && S.tplEdit && $(".tpl-form")) {
       e.preventDefault();
       void act("tplSave", t);
     }
-    if (e.metaKey && e.key === "f" && $("#txBody")) {
+    if (cmdKey(e) && e.key === "f" && $("#txBody")) {
       e.preventDefault();
       if (S.txQuery === null) void act("txSearch", t);
       else $<HTMLInputElement>("#txSearch")?.focus();
@@ -1067,6 +1069,7 @@ export function installActions(): void {
     if (
       e.key === " " &&
       !e.metaKey &&
+      !e.ctrlKey &&
       S.route.view === "meeting" &&
       S.detail?.audio.length &&
       (t === document.body || t.classList.contains("para"))

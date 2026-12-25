@@ -7,6 +7,7 @@ import path from "node:path";
 import type { SummaryTemplate } from "../../core/data.js";
 import { readTemplatesFile, readTemplatesRoot } from "../../core/schema/templates.js";
 import { usableTemplates } from "../../domain/prompts/templates.js";
+import { replaceFile } from "./replace.js";
 
 export class TemplateRepo {
   constructor(readonly file: string) {}
@@ -26,6 +27,6 @@ export class TemplateRepo {
   saveRoot(body: { version: 1; templates: SummaryTemplate[] } & Record<string, unknown>): void {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(body, null, 2));
-    fs.renameSync(`${this.file}.tmp`, this.file);
+    replaceFile(`${this.file}.tmp`, this.file);
   }
 }

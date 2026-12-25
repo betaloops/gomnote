@@ -134,7 +134,7 @@ export class LlamaLocalProvider implements LLMProvider {
       "-np",
       "1", // one slot: the whole context for our single request
       "-ngl",
-      "999", // all layers on the GPU (Metal)
+      "999", // all layers on the GPU (Metal; Windows: Vulkan, ignored by a CPU build)
       "-t",
       String(this.opts.threads),
       "--jinja", // model's own chat template (needed for chat_template_kwargs below)
@@ -144,7 +144,7 @@ export class LlamaLocalProvider implements LLMProvider {
       "--port",
       String(this.port),
     ];
-    this.proc = spawn(this.bin, args, { stdio: ["ignore", "ignore", "pipe"] });
+    this.proc = spawn(this.bin, args, { stdio: ["ignore", "ignore", "pipe"], windowsHide: true });
     this.proc.stderr?.setEncoding("utf8");
     this.proc.stderr?.on("data", (d: string) => {
       this.stderrTail.push(...d.split("\n"));

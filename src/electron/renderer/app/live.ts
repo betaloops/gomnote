@@ -198,7 +198,7 @@ function liveAside(): Html {
         }</button>
         <button class="round stop" data-action="stop" ${S.st?.busy ? "disabled" : ""} aria-label="${tr("Stop recording and create notes")}" title="${tr("Stop and create notes")}">${ICON.stop}</button>
         <div class="rec-time"><b id="timer">${r.paused ? tr("{time} — paused", { time: t }) : t}</b>
-          <small><span class="lv" id="lvMe"><i></i>${tr("Me (mic)")}</span><span class="lv" id="lvThem"><i></i>${tr("Them (Mac)")}</span></small></div>
+          <small><span class="lv" id="lvMe"><i></i>${tr("Me (mic)")}</span><span class="lv" id="lvThem"><i></i>${tr("Them (computer)")}</span></small></div>
         <span class="rec-state">${S.st?.busy === "stopping" ? tr("Stopping…") : r.paused ? tr("Paused") : tr("Listening")}</span>
       </div>
     </div>`;
@@ -254,7 +254,7 @@ function liveBanner(l: NonNullable<AppState["recording"]>["live"]): Html {
     const why = l.reason?.startsWith("ram")
       ? tr("not enough free RAM to load the speech recognition model")
       : l.reason === "latency"
-        ? `${l.asr?.cloud ? tr("{name} cannot keep up", { name: l.asr.name }) : tr("this Mac cannot keep up")} ${tr("(transcript {n} minutes behind)", { n: Math.round((l.latencyMs ?? 0) / 60000) })}`
+        ? `${l.asr?.cloud ? tr("{name} cannot keep up", { name: l.asr.name }) : tr("this computer cannot keep up")} ${tr("(transcript {n} minutes behind)", { n: Math.round((l.latencyMs ?? 0) / 60000) })}`
         : l.asr?.cloud
           ? tr("{name} failed", { name: l.asr.name })
           : tr("the speech recognition model failed");

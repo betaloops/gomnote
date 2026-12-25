@@ -5,8 +5,8 @@
  *   prompt window   meeting-detection popup (detect.ts decides what it asks)
  */
 import path from "node:path";
-import { BrowserWindow, nativeTheme as theme, screen, systemPreferences } from "electron";
-import { APP } from "../../core/app.js";
+import { app, BrowserWindow, nativeTheme as theme, screen, systemPreferences } from "electron";
+import { APP, APP_USER_MODEL_ID } from "../../core/app.js";
 import { promptView, type Prompt } from "../../domain/meeting-detect/prompt.js";
 import type { IpcEvent, IpcEvents } from "../ipc/contract.js";
 import type { PromptUi } from "../../app/meeting-detect.js";
@@ -44,6 +44,10 @@ function nativeTheme(): "dark" | "light" {
 /** macOS: content under the title bar, traffic lights inset. Elsewhere the system title bar (with its window buttons). */
 const titleBar = process.platform === "darwin" ? ({ titleBarStyle: "hiddenInset", trafficLightPosition: { x: 16, y: 16 } } as const) : {};
 
+const WIN = process.platform === "win32";
+/** Windows: icon of the title bar and the taskbar (scripts/make-ico.mjs). macOS takes the bundle's. */
+const windowsIcon = (dir: string) => path.join(dir, "..", "..", "assets", "icon.ico");
+
 export class AppWindow {
   private win: BrowserWindow | null = null;
 
@@ -79,11 +83,20 @@ export class AppWindow {
       minHeight: 500,
       show: false,
       title: APP.name,
+      ...(WIN ? { icon: windowsIcon(this.o.dir) } : {}),
       ...titleBar,
       backgroundColor: nativeTheme() === "dark" ? "#1a1a1c" : "#ffffff",
       webPreferences: webPrefs(this.o.dir),
     });
     this.win = w;
+    // Pinned to the taskbar: opens this app again, not Electron without one (run from source, the app is an argument).
+    if (WIN)
+      w.setAppDetails({
+        appId: APP_USER_MODEL_ID,
+        appIconPath: windowsIcon(this.o.dir),
+        relaunchCommand: `"${process.execPath}" "${app.getAppPath()}"`,
+        relaunchDisplayName: APP.name,
+      });
     // Remember size/position (normal bounds: leaving fullscreen restores them).
     let saveTimer: NodeJS.Timeout | undefined;
     const saveBounds = () => {

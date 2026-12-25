@@ -104,7 +104,7 @@ export function removeKeyText(k: KeyOwner): string {
   const used = k === "soniox" ? s?.asr.engine === "soniox" : s?.provider === k;
   const local = k === "soniox" ? S.models?.whisper.name : S.models?.llm.name;
   return used
-    ? tr("Remove the {name} API key? It is in use now: the app goes back to {model} on this Mac.", { name, model: local ?? "" })
+    ? tr("Remove the {name} API key? It is in use now: the app goes back to {model} on this computer.", { name, model: local ?? "" })
     : tr("Remove the {name} API key?", { name });
 }
 

@@ -6,7 +6,7 @@
  * What is typed is the browser's work: nothing here changes the page while a word is typed, or a Vietnamese input method
  * loses its place.
  */
-import { $, S } from "./state.js";
+import { $, S, cmdKey } from "./state.js";
 import { type Html, html, typeHtml } from "./html.js";
 import { between, fromRuns, type Place, plain, type Run, toRuns } from "./marks.js";
 import { formatLine } from "./line-edit.js";
@@ -211,10 +211,9 @@ function put(el: HTMLElement, data: DataTransfer | null): void {
 }
 
 export function installRich(): void {
-  const mac = navigator.platform.startsWith("Mac");
   document.addEventListener("keydown", (e) => {
     const key = e.key.toLowerCase();
-    if (!(mac ? e.metaKey && !e.ctrlKey : e.ctrlKey) || e.altKey || e.shiftKey || e.isComposing || !/^[biu]$/.test(key)) return;
+    if (!cmdKey(e) || e.altKey || e.shiftKey || e.isComposing || !/^[biu]$/.test(key)) return;
     // Markdown has no underline.
     if (key === "u" ? editorOf(document.activeElement) : apply(key as Mark)) e.preventDefault();
   });

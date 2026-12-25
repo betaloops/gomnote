@@ -11,6 +11,7 @@ import {
   clipboard,
   dialog,
   ipcMain,
+  nativeTheme,
   shell,
   systemPreferences,
   type BrowserWindow,
@@ -136,6 +137,10 @@ export function installIpc(c: IpcContext): void {
     state.language = l;
     c.languageChanged();
   });
+  // Off macOS the system draws the title bar, in the system's colours unless told otherwise.
+  handle("setTheme", (theme) => {
+    if (process.platform !== "darwin") nativeTheme.themeSource = theme;
+  });
   handle("getLive", () => (state.recording ? c.live.segments : []));
   handle("getPartials", () => (state.recording ? c.live.partials : {}));
   handle("getState", () => {
@@ -198,8 +203,13 @@ export function installIpc(c: IpcContext): void {
   });
 
   // ── onboarding (../../app/onboarding.ts): what is missing, the permissions, the privacy panes, done ──
+  /** Windows has one switch for all desktop apps and never asks: whatever is not switched off is allowed. */
+  const micAccess = () => {
+    const s = systemPreferences.getMediaAccessStatus("microphone");
+    return process.platform === "win32" && s !== "denied" && s !== "restricted" ? "granted" : s;
+  };
   handle("onboardingInfo", () => ({
-    mic: c.audioMock ? "granted" : systemPreferences.getMediaAccessStatus("microphone"),
+    mic: c.audioMock ? "granted" : micAccess(),
     audio: c.audioMock ? "granted" : c.onboarding.systemAudio(),
     // Meetings exist = recorded before = macOS has asked already.
     audioAsked: !!c.prefs.read().systemAudioAsked || new SessionRepo(root()).list().length > 0,
@@ -214,13 +224,14 @@ export function installIpc(c: IpcContext): void {
       const ok = await systemPreferences.askForMediaAccess("microphone");
       c.log(`microphone access (onboarding): ${ok ? "granted" : "denied"}`);
     }
-    return systemPreferences.getMediaAccessStatus("microphone");
+    return micAccess();
   });
   handle("openPrivacy", (pane) => {
     if (process.platform === "win32") {
-      // Only the microphone has a privacy switch on Windows: loopback needs no permission, and there is no Automation.
+      // Only the microphone has a privacy switch on Windows. Loopback needs no permission: it fails without an output
+      // device. There is no Automation.
       if (pane !== "mic" && pane !== "audio" && pane !== "automation") throw new Error("bad pane");
-      return pane === "mic" ? shell.openExternal("ms-settings:privacy-microphone") : undefined;
+      return shell.openExternal(pane === "mic" ? "ms-settings:privacy-microphone" : "ms-settings:sound");
     }
     const anchor =
       pane === "mic"
@@ -423,7 +434,7 @@ export function installIpc(c: IpcContext): void {
         ? t(
             "The meeting is deleted on all your computers, including the recording on the computer that has it. Each moves its files to its Trash. For 30 days you can bring the notes back in Settings → Sync → Recently deleted.",
           )
-        : t("This meeting's recording and notes will be moved to the macOS Trash. You can restore them from there."),
+        : t("This meeting's recording and notes will be moved to the Trash. You can restore them from there."),
       buttons: [t("Move to Trash"), t("Cancel")],
       defaultId: 1,
       cancelId: 1,

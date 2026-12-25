@@ -46,7 +46,7 @@
 html, body { height: 100%; background: transparent; overflow: hidden; }
 body {
   display: flex; justify-content: center; align-items: flex-start;
-  font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; color: var(--fg); user-select: none;
+  font: 13px/1.35 -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif; color: var(--fg); user-select: none;
 }
 
 /* No max-width: the bar keeps its natural width whatever the window is, so measuring it is reliable. */

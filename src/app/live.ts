@@ -21,7 +21,7 @@ export interface WorkerProcess {
 export interface LiveDeps {
   store: Store;
   enabled: () => boolean;
-  /** A model the worker needs is not on this Mac yet (still downloading): no worker, the transcript comes after. */
+  /** A model the worker needs is not on this computer yet (still downloading): no worker, the transcript comes after. */
   missingModels?: () => boolean;
   spawn: (dir: string, part: number, h: { onEvent: (e: LiveEvent) => void; onExit: (child: WorkerProcess) => void }) => WorkerProcess;
   /** Straight to the window (no state push). */

@@ -22,6 +22,7 @@ import type { GlossaryFile, LexiconEntry } from "../../core/data.js";
 import { t as tr } from "../../core/i18n/index.js";
 import { TermExistsError } from "../../core/errors.js";
 import { APP } from "../../core/app.js";
+import { replaceFile } from "./replace.js";
 
 /** Priority of a term added in the app: above most seed topic terms (the user chose it on purpose), below the top core ones. */
 export const USER_TERM_PRIORITY = 90;
@@ -82,7 +83,7 @@ function serialize(o: Overlay): string {
 function writeOverlay(file: string, o: Overlay): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(`${file}.tmp`, serialize(o));
-  fs.renameSync(`${file}.tmp`, file);
+  replaceFile(`${file}.tmp`, file);
 }
 
 /**
@@ -270,7 +271,7 @@ function userLexicon(files: string[]): string {
 function writeLexicon(file: string, o: LexiconRoot): void {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(`${file}.tmp`, `${JSON.stringify(o, null, 2)}\n`);
-  fs.renameSync(`${file}.tmp`, file);
+  replaceFile(`${file}.tmp`, file);
 }
 
 /** Lexicon files (tầng 3): later files add variants; edits go to the last. */

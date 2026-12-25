@@ -1,5 +1,5 @@
 /**
- * Cài đặt → Model AI: the models this Mac has, downloading (with progress, cancel, resume), deleting, and
+ * Cài đặt → Model AI: the models this computer has, downloading (with progress, cancel, resume), deleting, and
  * choosing the whisper model and the local LLM. Downloads run in this process, one at a time; the others
  * wait in line. A stopped download keeps its `.part` and the next one resumes it (registry.ts pullModel).
  *
@@ -89,7 +89,7 @@ function blurb(id: string): string {
     case "small":
       return t("Small and fast, for quick tests; makes many more mistakes.");
     case "qwen3.5-9b":
-      return t("Proofreading and summaries on this Mac, nothing sent out.");
+      return t("Proofreading and summaries on this computer, nothing sent out.");
     case "silero-vad":
       return t("Finds where people speak. Every recording needs it.");
     case "campplus":
@@ -276,7 +276,7 @@ export class ModelManager {
     return (this.d.needed?.() ?? []).filter((id) => this.inLine(id)).map(modelName);
   }
 
-  /** Needed models missing from this Mac (in line or not). */
+  /** Needed models missing from this computer (in line or not). */
   missingNeeded(ids = this.d.needed?.() ?? []): string[] {
     return ids.filter((id) => !this.installed(id));
   }

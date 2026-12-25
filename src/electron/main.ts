@@ -40,7 +40,7 @@ import {
   systemPreferences,
   Tray,
 } from "electron";
-import { APP, appSupportDir, CLOUD_URL, env, UPDATE_URL } from "../core/app.js";
+import { APP, APP_USER_MODEL_ID, appSupportDir, CLOUD_URL, env, UPDATE_URL } from "../core/app.js";
 import { cloudOrigin, HttpCloudClient } from "../adapters/cloud/client.js";
 import { listenForLlm } from "../adapters/cloud/llm-relay.js";
 import { listenForCallback } from "../adapters/cloud/loopback.js";
@@ -184,7 +184,7 @@ const ai = new AiSettingsService({
     state.llm = llm;
     state.asr = asr;
     store.changed();
-    autoDownload(); // e.g. switched to the local LLM, or to whisper on this Mac
+    autoDownload(); // e.g. switched to the local LLM, or to whisper on this computer
   },
 });
 state.llm = ai.llmInfo();
@@ -380,7 +380,7 @@ function downloadChanged(): void {
   downloadKey = key;
   // Line done and every needed model here: say so once (silent, quy tắc #2).
   if (hadDownload && !d && !models.missingNeeded().length)
-    notify(t("Models ready"), t("Recordings are transcribed and summarized on this Mac."), () => showWindow());
+    notify(t("Models ready"), t("Recordings are transcribed and summarized on this computer."), () => showWindow());
   hadDownload = !!d && d.state !== "failed";
   store.changed();
 }
@@ -423,7 +423,7 @@ const cli = new CliRunner({
 const live = new LiveWorker({
   store,
   enabled: () => cfg.live.enabled,
-  // The transcript during the meeting needs speech recognition on this Mac (downloads wait while recording).
+  // The transcript during the meeting needs speech recognition on this computer (downloads wait while recording).
   missingModels: () => models.missingNeeded(neededModels(cfg, { localLlm: false })).length > 0,
   spawn: (dir, part, h) => cli.live(dir, part, h),
   sendSegments: (s) => {
@@ -883,8 +883,15 @@ if (!app.requestSingleInstanceLock()) {
   app.quit();
 } else {
   app.setName(APP.name);
-  // Windows: notifications are shown under this id (without it, under "electron.app.Electron").
-  if (process.platform === "win32") app.setAppUserModelId(`local.${APP.id}`);
+  // Windows: notifications are shown under this id, once it is registered (scripts/make-bundle-windows.mjs).
+  if (process.platform === "win32") app.setAppUserModelId(APP_USER_MODEL_ID);
+  // Unset, About shows what the executable says: Electron's version when run from source. `version` "" = no build number (macOS).
+  app.setAboutPanelOptions({
+    applicationName: APP.name,
+    applicationVersion: app.getVersion(),
+    version: "",
+    copyright: "© betaloop",
+  });
   // Before `ready`: media elements stream (and seek in) a custom scheme only with these privileges.
   protocol.registerSchemesAsPrivileged([
     { scheme: AUDIO_SCHEME, privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } },
@@ -997,7 +1004,8 @@ if (!app.requestSingleInstanceLock()) {
     tray = new Tray(trayImage);
     tray.setTitle(trayHasImage ? "" : " ◎");
     const popUp = () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayMenuTemplate(state, menuActions)));
-    tray.on("click", popUp);
+    // Windows: a click opens the app, as other tray icons do there; the menu is on the right button.
+    tray.on("click", process.platform === "win32" ? () => showWindow() : popUp);
     tray.on("right-click", popUp);
     await Promise.all([
       new Promise<void>((r) => captureWin!.webContents.once("did-finish-load", () => r())),

@@ -172,6 +172,7 @@ export interface IpcMethods {
   setProfileAbout: M<[a: string], { ok: boolean; error?: string; about: string }>;
   setMeetingDetect: M<[on: boolean], MeetingDetectState>;
   setLanguage: M<[l: LangPref], void>;
+  setTheme: M<[t: "system" | "light" | "dark"], void>;
   setSonioxKey: M<[k: string | null], WithSettings>;
   testSonioxKey: M<[], Result>;
   // models (Cài đặt → Model AI)
@@ -307,6 +308,7 @@ export const IPC_CHANNELS = {
   setProfileAbout: "settings:setProfileAbout",
   setMeetingDetect: "settings:setMeetingDetect",
   setLanguage: "settings:setLanguage",
+  setTheme: "settings:setTheme",
   setSonioxKey: "settings:setSonioxKey",
   testSonioxKey: "settings:testSonioxKey",
   listModels: "models:list",

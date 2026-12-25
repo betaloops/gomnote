@@ -7,6 +7,7 @@ import os from "node:os";
 import path from "node:path";
 import { BrowserWindow } from "electron";
 import type { PdfPage } from "../../app/meeting-service.js";
+import { replaceFile } from "../../adapters/storage/replace.js";
 
 const inch = (mm: number) => mm / 25.4;
 
@@ -35,7 +36,7 @@ export async function writePdf(page: PdfPage, out: string): Promise<void> {
       generateDocumentOutline: true,
     });
     fs.writeFileSync(tmpOut, pdf);
-    fs.renameSync(tmpOut, out);
+    replaceFile(tmpOut, out);
   } finally {
     w.destroy();
     fs.rmSync(dir, { recursive: true, force: true });

@@ -6,6 +6,7 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Folder } from "../../core/data.js";
 import { readFoldersFile, readFoldersRoot } from "../../core/schema/folders.js";
+import { replaceFile } from "./replace.js";
 
 export interface FoldersFile {
   version: 1;
@@ -33,6 +34,6 @@ export class FolderRepo {
   saveRoot(body: FoldersFile & Record<string, unknown>): void {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(`${this.file}.tmp`, JSON.stringify(body, null, 2));
-    fs.renameSync(`${this.file}.tmp`, this.file);
+    replaceFile(`${this.file}.tmp`, this.file);
   }
 }

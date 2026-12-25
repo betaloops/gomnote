@@ -114,6 +114,7 @@ export const IPC_ARGS = {
   setProfileAbout: z.tuple([str]),
   setMeetingDetect: z.tuple([z.boolean()]),
   setLanguage: z.tuple([z.enum(["vi", "en", "system"])]),
+  setTheme: z.tuple([z.enum(["system", "light", "dark"])]),
   setSonioxKey: z.tuple([str.nullable()]),
   testSonioxKey: none,
   listModels: none,

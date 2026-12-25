@@ -7,6 +7,7 @@ import path from "node:path";
 import type { VoiceStore } from "../../core/data.js";
 import { readVoiceFile } from "../../core/schema/voices.js";
 import { emptyStore } from "../../domain/speaker/voices.js";
+import { replaceFile } from "./replace.js";
 
 export class VoiceRepo {
   /** `model`: the speaker-embedding model; voices of another model do not count. */
@@ -39,6 +40,6 @@ export class VoiceRepo {
   save(store: VoiceStore): void {
     fs.mkdirSync(path.dirname(this.file), { recursive: true });
     fs.writeFileSync(`${this.file}.tmp`, `${JSON.stringify(store)}\n`, { mode: 0o600 });
-    fs.renameSync(`${this.file}.tmp`, this.file);
+    replaceFile(`${this.file}.tmp`, this.file);
   }
 }

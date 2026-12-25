@@ -62,6 +62,26 @@ model in use, Suggested terms when some wait, Sign in / Sign out.
   + `handle(...)` in `main/ipc-handlers.ts`; the compiler and `test/electron/ipc.test.ts` point out what is missing. Never call `ipcMain.handle` directly.
   `contract.ts` and `views.ts` import nothing but types (the renderer compiles them too; `tsconfig.renderer.json` has `rootDir: src/electron`).
 
+## Windows
+
+Run from source on x64. What differs from macOS, and where:
+- **Executable**: `scripts/make-bundle-windows.mjs` (called by `run-app.mjs`) makes `vendor/<Name>/<Name>.exe`: Electron's files as hard links, the .exe with
+  our icon and version text (resedit). The taskbar, Task Manager, the volume mixer and Windows' microphone list read the name and icon from there. If it
+  fails, plain Electron opens with a warning. It also registers `APP_USER_MODEL_ID` under HKCU: without that Windows drops the notifications of a
+  program that is not installed. The icon is `assets/icon.ico`, made from `icon.png` by `scripts/make-ico.mjs` (run it when the icon changes).
+- **About**: `app.setAboutPanelOptions` on every system; unset, it shows Electron's version when run from source.
+- **Window**: the system's title bar. `data-titlebar="system"` on the page takes away the room for the macOS window buttons (`app.css`); the theme chosen in
+  Settings goes to `nativeTheme` (`setTheme`), so that the title bar follows it. `setAppDetails`: pinned to the taskbar, it opens this app.
+- **Keys**: `cmdKey` (`state.ts`) = ⌘ or Ctrl; Back is ⌘[ or Alt+←. **Tray**: a click opens the app, the menu is on the right button.
+- **Child processes**: always `windowsHide: true`, or whisper-server, llama-server… each open a black console window.
+- **Files**: `replaceFile` (`adapters/storage/replace.ts`) instead of `fs.renameSync` over an existing file: an antivirus or indexer holding it makes the
+  rename fail for a moment.
+- **Permissions**: the microphone has one switch for all desktop apps and Windows never asks, so anything but "denied" counts as allowed. Loopback needs none; it
+  fails without an output device.
+- Not there yet: "Export recording" for recorded meetings (hidden; needs an AAC encoder), importing m4a/mp3, an installer.
+- **Not tried yet on a Windows computer**: everything in this list was written on macOS. The .exe was built there from Electron's real Windows files and its icon
+  and version text read back; the page was checked with the Windows texts and layout switched on.
+
 ## UI language
 
 - `src/core/i18n/` UI language (**UI only**; the meeting language is a separate setting, summaries/.md/LLM
@@ -69,11 +89,13 @@ model in use, Suggested terms when some wait, Sign in / Sign out.
   code **is the key** (`t("New recording")` in main, `tr(...)` in the renderer because `t` is a common local variable name in app.ts);
   `vi.json` = key → Vietnamese (every key), `en.json` only holds singular/plural forms (key = the `other` form, `{one, other}` by `n`).
   `{name}` for interpolation. A missing translation shows English. Settings → Preferences → "Interface language" (`ui.language`: `en` default /
-  `vi` / `system` = macOS's first language) → main rebuilds the menu and reloads the window (back to Settings). Preload fetches the dictionary
+  `vi` / `system` = the system's first language) → main rebuilds the menu and reloads the window (back to Settings). Preload fetches the dictionary
   synchronously (`i18n:get`), the renderer translates the static text of `app.html` itself (`translateStatic`). A main module that never calls `setLang` (CLI,
   tests) is English: tests compare errors against English text. **New UI text is written in English, goes through `t`/`tr` with
   a string-literal key, and gets a Vietnamese entry in `vi.json`**; `test/core/i18n.test.ts` FAILS on a missing entry, a placeholder mismatch, or a
-  leftover key. The default title of an unnamed meeting (`defaultTitle`, display only, not saved) follows the UI language. Not translated: content (summaries, transcripts, speaker labels in note.json), regexes
+  leftover key. **Text about one system**: say "this computer", not "this Mac". Text that needs a word of macOS (⌘N, menu bar, System Settings, Trash) keeps
+  it in the key and has its Windows wording in `en.windows.json` / `vi.windows.json`, laid over the dictionaries there (`dictsFor`); the test fails on
+  a macOS word that would show on Windows. The default title of an unnamed meeting (`defaultTitle`, display only, not saved) follows the UI language. Not translated: content (summaries, transcripts, speaker labels in note.json), regexes
   matching Vietnamese content ("Việc cần làm" (action items heading), "Tôi" (Me) in action items, the pipeline's "tai nghe" (headphones) warning).
   CLI/pipeline errors and warnings (`RamError`, `SlowLlmError`, API errors, warnings in note.json, the "no LLM" reason, Soniox status
   while recording) also follow the UI language: the app passes `<PREFIX>_UI_LANG` to every child process (`AiSettingsService.childEnv`, `plainEnv` in main.ts),

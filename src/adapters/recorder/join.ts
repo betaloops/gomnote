@@ -8,6 +8,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
+import { replaceFile } from "../storage/replace.js";
 import OpusScript from "opusscript";
 import { oggPackets, parseOpusHead } from "../audio/ogg.js";
 import { opusPacketSamples48, parseOpusTags } from "../audio/ogg-mux.js";
@@ -149,6 +150,6 @@ export function sessionAudioFile(dir: string, track: Track): string | null {
   if (fs.existsSync(joined) && fs.statSync(joined).mtimeMs >= newest) return joined;
   const tmp = path.join(dir, `.${track}.joined.${process.pid}.tmp`);
   joinParts(parts, tmp);
-  fs.renameSync(tmp, joined);
+  replaceFile(tmp, joined);
   return joined;
 }

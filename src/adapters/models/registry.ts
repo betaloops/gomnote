@@ -12,6 +12,7 @@ import { pipeline } from "node:stream/promises";
 import { Readable, Transform } from "node:stream";
 import { t } from "../../core/i18n/index.js";
 import { HttpError } from "../../core/errors.js";
+import { replaceFile } from "../storage/replace.js";
 
 const ALLOWED_MODEL_LICENSES = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-4.0"] as const;
 
@@ -280,7 +281,7 @@ export async function pullModel(id: string, modelsDir: string, o: PullOptions = 
     fs.rmSync(tmp, { force: true });
     throw new Error(t("{model}: the downloaded file is damaged (SHA-256 mismatch). Try again.", { model: entry.name }));
   }
-  fs.renameSync(tmp, dest);
+  replaceFile(tmp, dest);
   log(`${id}: verified → ${dest}`);
   return dest;
 }

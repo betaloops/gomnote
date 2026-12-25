@@ -1,0 +1,18 @@
+{
+  "⌘,": "Ctrl+,",
+  "Save (⌘S)": "Save (Ctrl+S)",
+  "Back (⌘[)": "Back (Alt+←)",
+  "Search (⌘F)": "Search (Ctrl+F)",
+  "Start recording now (⌘N)": "Start recording now (Ctrl+N)",
+  "Press ⌘N or the menu bar icon to record. Stop, and the notes are ready.": "Press Ctrl+N, or right-click the icon near the clock, to record. Stop, and the notes are ready.",
+  "Closing the window keeps recording; the menu bar shows the status. The summary and action items come after you stop.": "Closing the window keeps recording; the icon near the clock shows the status. The summary and action items come after you stop.",
+  "Move to Trash": "Move to Recycle Bin",
+  "Move to Trash…": "Move to Recycle Bin…",
+  "Move “{title}” to the Trash?": "Move “{title}” to the Recycle Bin?",
+  "This meeting's recording and notes will be moved to the Trash. You can restore them from there.": "This meeting's recording and notes will be moved to the Recycle Bin. You can restore them from there.",
+  "Open System Settings": "Open Windows Settings",
+  "Turn {app} on in System Settings → Microphone.": "Let desktop apps use the microphone: Windows Settings → Privacy & security → Microphone.",
+  "Turn {app} on in System Settings → System Audio Recording Only, then check again.": "Cannot capture this computer's sound. Check that speakers or headphones are connected, then check again.",
+  "No system audio (the “Them” side). Grant permission in System Settings → Privacy & Security → System Audio Recording, then reopen the app.": "No system audio (the “Them” side). Check that speakers or headphones are connected and chosen as the output, then start recording again.",
+  "No microphone signal (the “Me” side). Usually the MacBook lid is closed (the built-in mic is off): use your headset mic. Or the Microphone permission is missing.": "No microphone signal (the “Me” side). The microphone may be muted or unplugged, or desktop apps may not use it: Windows Settings → Privacy & security → Microphone."
+}

@@ -449,14 +449,14 @@ export function stageNote(): string {
   const st = S.st;
   switch (st?.processing?.phase) {
     case "speakers":
-      return tr("Identifying speakers on this Mac (CAM++), from their voices.");
+      return tr("Identifying speakers on this computer (CAM++), from their voices.");
     case "lexicon":
       return tr("Fixing terms from the glossary; no model, takes a moment.");
     case "note":
       return tr("Every model is unloaded; writing the note file.");
     case "llm":
       return st.llm.kind === "local"
-        ? tr("Proofreading and summarizing on this Mac ({name}).", { name: st.llm.label.replace(/^local:/, "") })
+        ? tr("Proofreading and summarizing on this computer ({name}).", { name: st.llm.label.replace(/^local:/, "") })
         : tr("Proofreading and summarizing with {name} (cloud).", {
             name:
               st.llm.kind === "claude-code"
@@ -468,7 +468,7 @@ export function stageNote(): string {
     default:
       return st?.asr.cloud
         ? tr("Transcribing with {name} (cloud); takes about a quarter of the meeting's length.", { name: st.asr.name })
-        : tr("Transcribing on this Mac ({name}); with large-v3 it takes about a third of the meeting's length.", {
+        : tr("Transcribing on this computer ({name}); with large-v3 it takes about a third of the meeting's length.", {
             name: st?.asr.name ?? "Whisper",
           });
   }

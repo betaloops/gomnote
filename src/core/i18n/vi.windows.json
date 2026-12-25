@@ -1,0 +1,14 @@
+{
+  "⌘,": "Ctrl+,",
+  "Save (⌘S)": "Lưu (Ctrl+S)",
+  "Back (⌘[)": "Quay lại (Alt+←)",
+  "Search (⌘F)": "Tìm (Ctrl+F)",
+  "Start recording now (⌘N)": "Bắt đầu ghi ngay (Ctrl+N)",
+  "Press ⌘N or the menu bar icon to record. Stop, and the notes are ready.": "Bấm Ctrl+N, hoặc bấm chuột phải vào biểu tượng cạnh đồng hồ, để ghi. Dừng là có ghi chú.",
+  "Closing the window keeps recording; the menu bar shows the status. The summary and action items come after you stop.": "Đóng cửa sổ vẫn tiếp tục ghi; xem trạng thái ở biểu tượng cạnh đồng hồ. Tóm tắt và việc cần làm có sau khi bấm dừng.",
+  "Open System Settings": "Mở Cài đặt Windows",
+  "Turn {app} on in System Settings → Microphone.": "Cho phép ứng dụng trên máy tính dùng micrô: Cài đặt Windows → Quyền riêng tư và bảo mật → Micrô.",
+  "Turn {app} on in System Settings → System Audio Recording Only, then check again.": "Không thu được âm thanh của máy. Kiểm tra loa hoặc tai nghe đã cắm chưa, rồi kiểm tra lại.",
+  "No system audio (the “Them” side). Grant permission in System Settings → Privacy & Security → System Audio Recording, then reopen the app.": "Không thu được âm thanh của máy (phía “Họ”). Kiểm tra loa hoặc tai nghe đã cắm và đang được chọn làm đầu ra, rồi ghi lại.",
+  "No microphone signal (the “Me” side). Usually the MacBook lid is closed (the built-in mic is off): use your headset mic. Or the Microphone permission is missing.": "Micro không có tín hiệu (phía “Tôi”). Có thể micro đang tắt tiếng, chưa cắm, hoặc ứng dụng trên máy tính chưa được phép dùng: Cài đặt Windows → Quyền riêng tư và bảo mật → Micrô."
+}

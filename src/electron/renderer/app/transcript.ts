@@ -35,7 +35,7 @@ export function txCard(d: MeetingDetail): Html {
             : tr("No transcript yet.")
       }</div>`;
   const foot = [
-    d.asrModel ? asrModelText(d.asrModel) : recordingAway(d) ? "" : tr("Recording stored on this Mac"),
+    d.asrModel ? asrModelText(d.asrModel) : recordingAway(d) ? "" : tr("Recording stored on this computer"),
     d.llmModel ? tr("summary: {model}", { model: d.llmModel }) : "",
   ]
     .filter(Boolean)

@@ -38,11 +38,11 @@ export class SlowLlmError extends Error {
     super(
       phase === "prompt"
         ? tr(
-            "This Mac is overloaded: the local LLM reads the prompt at only ~{rate} tokens/s (needs ≥ {floor}). Usually RAM is short (swapping) or another app is using the CPU/GPU. Close some heavy apps, then recreate the notes.",
+            "This computer is overloaded: the local LLM reads the prompt at only ~{rate} tokens/s (needs ≥ {floor}). Usually RAM is short (swapping) or another app is using the CPU/GPU. Close some heavy apps, then recreate the notes.",
             { rate, floor },
           )
         : tr(
-            "This Mac is overloaded: the local LLM writes only ~{rate} tokens/s (needs ≥ {floor}). Usually RAM is short (swapping) or another app is using the CPU/GPU. Close some heavy apps, then recreate the notes.",
+            "This computer is overloaded: the local LLM writes only ~{rate} tokens/s (needs ≥ {floor}). Usually RAM is short (swapping) or another app is using the CPU/GPU. Close some heavy apps, then recreate the notes.",
             { rate, floor },
           ),
     );

@@ -48,7 +48,7 @@ function prefsPane(): Html {
       <span class="frame"><i></i><b></b></span><span class="lbl"><span class="radio"></span>${label}</span></button>`;
   // Language names in their own language: someone who cannot read the current one still finds theirs.
   const langOpt = (l: LangPref, label: string) => html`<option value="${l}"${S.st?.language === l ? " selected" : ""}>${label}</option>`;
-  const langOpts = html`${langOpt("system", tr("Same as macOS"))}${langOpt("vi", "Tiếng Việt")}${langOpt("en", "English")}`;
+  const langOpts = html`${langOpt("system", tr("Same as the system"))}${langOpt("vi", "Tiếng Việt")}${langOpt("en", "English")}`;
   return html`
 ${meetingDetectSec(true)}
     <div class="group-card lang-card">
@@ -121,7 +121,7 @@ function profilePane(): Html {
       (signedIn
         ? tr("Shown instead of “Me” in action items, and offered as a choice when filtering items by person. Leave empty to show “Me”.")
         : tr(
-            "Shown instead of “Me” in action items, and offered as a choice when filtering items by person. Stored only on this Mac. Leave empty to show “Me”.",
+            "Shown instead of “Me” in action items, and offered as a choice when filtering items by person. Stored only on this computer. Leave empty to show “Me”.",
           ))
     }</span></div>
     <div class="sec">${tr("About you and your work")}</div>
@@ -138,7 +138,7 @@ function profilePane(): Html {
             "Given to the AI with every meeting, so the summary and the proofreading use the words and the point of view of your field. Stored in your account, and sent to the AI provider you chose (not with the local model). Leave empty for no context.",
           )
         : tr(
-            "Given to the AI with every meeting, so the summary and the proofreading use the words and the point of view of your field. Sent to the AI provider you chose (stays on this Mac with the local model). Leave empty for no context.",
+            "Given to the AI with every meeting, so the summary and the proofreading use the words and the point of view of your field. Sent to the AI provider you chose (stays on this computer with the local model). Leave empty for no context.",
           ))
     }</span></div>`;
 }

@@ -14,6 +14,7 @@ import path from "node:path";
 import { promisify } from "node:util";
 import { opusBlocks16k } from "./opus.js";
 import { t as tr } from "../../core/i18n/index.js";
+import { replaceFile } from "../storage/replace.js";
 
 const run = promisify(execFile);
 const RATE = 16000;
@@ -105,7 +106,7 @@ export async function exportMeetingAudio(src: { source: string } | { tracks: str
   try {
     if ("source" in src) {
       fs.copyFileSync(src.source, tmpOut);
-      fs.renameSync(tmpOut, out);
+      replaceFile(tmpOut, out);
       return { seconds: null };
     }
     if (!src.tracks.length) throw new Error(tr("This meeting has no recording."));
@@ -116,7 +117,7 @@ export async function exportMeetingAudio(src: { source: string } | { tracks: str
       const wav = path.join(dir, "mix.wav");
       const { seconds } = mixOpusToWav(src.tracks, wav);
       await run("/usr/bin/afconvert", ["-f", "m4af", "-d", "aac", "-b", String(AAC_BPS), wav, tmpOut]);
-      fs.renameSync(tmpOut, out);
+      replaceFile(tmpOut, out);
       return { seconds };
     } finally {
       fs.rmSync(dir, { recursive: true, force: true });

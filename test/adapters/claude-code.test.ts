@@ -95,6 +95,11 @@ describe("ClaudeCodeProvider", () => {
     expect(childEnv({ PATH: "/usr/bin" }, "/opt/x/bin/claude").PATH).toBe(`/opt/x/bin${path.delimiter}/usr/bin`);
   });
 
+  it("childEnv keeps the PATH Windows calls Path, without a second one", () => {
+    const env = childEnv({ Path: "/usr/bin" }, "/opt/x/bin/claude");
+    expect(env).toEqual({ Path: `/opt/x/bin${path.delimiter}/usr/bin` });
+  });
+
   it("text: `result`, no schema flag; without start(), a folder for that call only, removed after", async () => {
     expect(await make().text({ system: "S", user: "xin chào", effort: "medium" })).toBe("TEXT:xin chào");
     expect(calls()[0]!.argv).not.toContain("--json-schema");

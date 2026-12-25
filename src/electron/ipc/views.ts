@@ -421,7 +421,7 @@ export interface OnboardingInfo {
   audio: SystemAudioAccess;
   /** macOS has asked before (probed once, or meetings exist): probing again shows no question. */
   audioAsked: boolean;
-  /** Bytes still to download for the models this setup needs (0 = all on this Mac, or none needed). */
+  /** Bytes still to download for the models this setup needs (0 = all on this computer, or none needed). */
   modelBytes: number;
 }
 
@@ -603,5 +603,5 @@ export interface LivePartial {
   text: string;
 }
 
-/** Where speech is recognized: on this Mac, or a cloud service (name = "Soniox", "Whisper large-v3"…). */
+/** Where speech is recognized: on this computer, or a cloud service (name = "Soniox", "Whisper large-v3"…). */
 export type AsrView = { cloud: boolean; name: string };
