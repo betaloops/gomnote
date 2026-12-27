@@ -109,6 +109,9 @@ export function summaryLine(raw: string): { todo: boolean; text: string } | null
   return m && { todo: !!m[1], text: m[2]! };
 }
 
+/** A list line under the one above it. */
+export const isSub = (raw: string) => /^\s{2,}[-*•]\s/.test(raw);
+
 /** Stands for an empty list (domain/summarize/note.ts NO_TODOS): not a line of the user's. */
 const NO_TODOS = /^Không có việc cụ thể\.?$/;
 
@@ -177,7 +180,7 @@ export function markdown(
         out.push("<ul>");
         list = "ul";
       }
-      out.push(newLine(true));
+      out.push(newLine(true, edit.sub ? " sub" : ""));
       editorShown = true;
     }
     closeList();
@@ -232,7 +235,7 @@ export function markdown(
         out.push("<ul>");
         list = "ul";
       }
-      const sub = m[1]!.length >= 2 ? " sub" : "";
+      const sub = (i === editAt && edit!.kind === "text" ? edit!.sub : isSub(line)) ? " sub" : "";
       // "- [ ] việc [hh:mm:ss]" (action items): click to tick, saved to the note (domain/output/todos.ts).
       // The index counts items in order, as setTodo does. Timestamps move to the right edge.
       const todo = /^\[([ xX])\]\s+(.*)$/.exec(m[2]!);
@@ -259,7 +262,7 @@ export function markdown(
       else if (inTodos && NO_TODOS.test(m[2]!.trim())) out.push(edit?.kind === "todo" ? "" : `<li${at(i)}>${inline(m[2]!)}</li>`);
       else out.push(`<li class="${sub.trim()}"${at(i)}>${grip(i)}${what(i, inline(m[2]!))}</li>`);
       if (i === o.ask?.line) out.push(`<li class="line-ask${sub}" id="lineAsk">${o.ask.card}</li>`);
-      if (i === editAt && edit!.kind === "below") out.push(newLine(!!todo, sub));
+      if (i === editAt && edit!.kind === "below") out.push(newLine(!!todo, edit!.sub ? " sub" : ""));
     } else if ((m = /^\s*\d+[.)]\s+(.*)$/.exec(line))) {
       if (list !== "ol") {
         closeList();

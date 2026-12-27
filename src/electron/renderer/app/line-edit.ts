@@ -11,7 +11,7 @@ import { toast, tr } from "./ui.js";
 import { closeMenu, loadMeetings, showMenu } from "./actions.js";
 import { summaryPeople } from "./meeting.js";
 import { renderMain } from "./shell.js";
-import { TS_RE, summaryLine, todoOwner } from "./markdown.js";
+import { TS_RE, isSub, summaryLine, todoOwner } from "./markdown.js";
 import { format, type Mark, placeOf, richText, select } from "./rich.js";
 
 const UNDO_MS = 8000;
@@ -44,9 +44,11 @@ export function startLine(kind: "text" | "below" | "todo", n: number | null, at:
       text = head + owner.label + tail;
     }
   }
+  // Below a line that has others under it: the first of those.
+  const sub = isSub(raw ?? "") || (kind === "below" && isSub(lineOf(n! + 1) ?? ""));
   // A new line has no owner yet: a filter by person would hide it.
   if (kind !== "text") S.todoWho = "";
-  S.lineEdit = { id: d.id, kind, line: n ?? -1, was: raw ?? "", from: text, text, me, saving: null };
+  S.lineEdit = { id: d.id, kind, line: n ?? -1, was: raw ?? "", from: text, text, me, sub, wasSub: isSub(raw ?? ""), saving: null };
   renderMain(true);
   focusLine(at);
 }
@@ -114,14 +116,15 @@ async function save(e: NonNullable<typeof S.lineEdit>): Promise<void> {
   const mine = e.me && bare(typed).startsWith(bare(e.me.shown));
   const text = mine ? marks + bare(e.me!.raw) + bare(typed).slice(bare(e.me!.shown).length) : typed;
   const at = { line: e.line, was: e.was };
+  const level = e.sub === e.wasSub ? {} : { sub: e.sub };
   const edit: SummaryEdit | null =
-    typed === e.from || (!typed && e.kind !== "text")
+    (typed === e.from && (e.sub === e.wasSub || !typed)) || (!typed && e.kind !== "text")
       ? null
       : !typed
         ? { op: "delete", ...at }
         : e.kind === "todo"
-          ? { op: "todo", text }
-          : { op: e.kind, ...at, text };
+          ? { op: "todo", text, ...level }
+          : { op: e.kind, ...at, text, ...level };
   const ok = !edit || (await sendEdit(e.id, edit));
   await new Promise<void>((done) =>
     afterPress(() => {
@@ -134,8 +137,16 @@ async function save(e: NonNullable<typeof S.lineEdit>): Promise<void> {
   );
 }
 
+/** How many lines are under line `n`. */
+function linesUnder(n: number): number {
+  let to = n + 1;
+  while (!isSub(lineOf(n) ?? "") && isSub(lineOf(to) ?? "")) to++;
+  return to - n - 1;
+}
+
 /** One edit to main. The summary shown is what main saved. `done`: said with "Undo". */
 export async function sendEdit(id: string, edit: SummaryEdit, done?: string): Promise<boolean> {
+  const under = edit.op === "delete" ? linesUnder(edit.line) : 0;
   const r = await B.editSummary(id, edit).catch((e: Error) => ({ ok: false, error: e.message, summary: undefined, to: undefined }));
   if (!r.ok || r.summary === undefined) {
     toast(r.error ?? tr("Could not save."), 5000);
@@ -147,7 +158,11 @@ export async function sendEdit(id: string, edit: SummaryEdit, done?: string): Pr
   if (edit.op === "move")
     toast(r.to ? tr("Moved to “{section}”", { section: r.to }) : tr("Line moved"), UNDO_MS, { action: "undoSummary", label: tr("Undo") });
   if (done) toast(done, UNDO_MS, { action: "undoSummary", label: tr("Undo") });
-  if (edit.op === "delete") toast(tr("Line deleted"), UNDO_MS, { action: "undoSummary", label: tr("Undo") });
+  if (edit.op === "delete")
+    toast(under ? tr("Line deleted, with the {n} under it", { n: under }) : tr("Line deleted"), UNDO_MS, {
+      action: "undoSummary",
+      label: tr("Undo"),
+    });
   if (edit.op === "convert")
     toast(tr("Moved to “{section}”", { section: r.to ?? "" }), UNDO_MS, { action: "undoSummary", label: tr("Undo") });
   return true;
@@ -235,6 +250,15 @@ export async function lineAction(action: string, el: HTMLElement): Promise<void>
   }
 }
 
+/** Tab: under the line above; Shift+Tab: back. Saved with the words. Nothing is redrawn: the cursor stays. */
+function indentLine(el: HTMLElement, sub: boolean): void {
+  const row = el.closest("li");
+  const above = row?.previousElementSibling;
+  if (!S.lineEdit || !row || (sub && !(above instanceof HTMLLIElement))) return;
+  S.lineEdit.sub = sub;
+  row.classList.toggle("sub", sub);
+}
+
 export function installLineEdit(): void {
   document.addEventListener("input", (e) => {
     const t = e.target as HTMLElement;
@@ -242,8 +266,12 @@ export function installLineEdit(): void {
   });
   document.addEventListener("keydown", (e) => {
     const t = e.target as HTMLElement;
+    if (t.id !== "lineEditor") return;
+    const tab = e.key === "Tab" && !e.metaKey && !e.ctrlKey && !e.altKey;
+    if (tab) e.preventDefault();
     // While an input method composes, Enter and Escape are its own.
-    if (t.id !== "lineEditor" || e.isComposing || S.composing) return;
+    if (e.isComposing || S.composing) return;
+    if (tab) indentLine(t, !e.shiftKey);
     if (e.key === "Enter") {
       e.preventDefault();
       void commitLine();

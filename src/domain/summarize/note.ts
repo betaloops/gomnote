@@ -14,7 +14,9 @@ import { OTHER_HEADING } from "../prompts/summary.js";
 const Time = z.string();
 const Point = z.object({ text: z.string(), time: Time });
 const Todo = z.object({ owner: z.string(), task: z.string(), time: Time });
-const Section = z.object({ heading: z.string(), points: z.array(Point) });
+/** A main point with what explains it; `details` may be left out. */
+const MainPoint = Point.extend({ details: z.array(Point).optional() });
+const Section = z.object({ heading: z.string(), points: z.array(MainPoint) });
 
 /** What the writing pass returns. Field order is the order of writing. */
 export const SummaryOutput = z.object({ title: z.string(), todos: z.array(Todo), sections: z.array(Section) });
@@ -28,6 +30,8 @@ export interface NotePoint {
   text: string;
   /** Seconds into the meeting; null = no timestamp. */
   t: number | null;
+  /** Points under it: one level, none of their own. */
+  details?: NotePoint[];
 }
 export interface NoteTodo extends NotePoint {
   /** Who takes it; "" when the transcript does not say. */
@@ -107,6 +111,20 @@ function point(p: { text: string; time: string }, duration: number): NotePoint |
   return { text: c.text, t: parseTime(p.time, duration) ?? (c.t ? parseTime(c.t, duration) : null) };
 }
 
+type RawPoint = { text: string; time: string; details?: { text: string; time: string }[] };
+
+/** A main point and its details. A detail that only repeats it goes; details of an empty point stand alone. */
+function mainPoint(p: RawPoint, duration: number): NotePoint[] {
+  const main = point(p, duration);
+  const details = (p.details ?? []).map((d) => point(d, duration)).filter((d): d is NotePoint => !!d);
+  if (!main) return details;
+  const own = details.filter((d) => itemKey(d.text) !== itemKey(main.text));
+  return [own.length ? { ...main, details: own } : main];
+}
+
+/** The point and those under it. */
+const withDetails = (p: NotePoint): NotePoint[] => [p, ...(p.details ?? [])];
+
 function todo(x: { owner: string; task: string; time: string }, duration: number): NoteTodo | null {
   const p = point({ text: x.task, time: x.time }, duration);
   if (!p) return null;
@@ -127,11 +145,11 @@ function todo(x: { owner: string; task: string; time: string }, duration: number
 
 /** Points and tasks of one pass, by the same rules (the writing pass, a missing topic). */
 export function items(
-  out: { points?: { text: string; time: string }[]; todos?: { owner: string; task: string; time: string }[] },
+  out: { points?: RawPoint[]; todos?: { owner: string; task: string; time: string }[] },
   duration = Infinity,
 ): { points: NotePoint[]; todos: NoteTodo[] } {
   return {
-    points: (out.points ?? []).map((p) => point(p, duration)).filter((p): p is NotePoint => !!p),
+    points: (out.points ?? []).flatMap((p) => mainPoint(p, duration)),
     todos: (out.todos ?? []).map((x) => todo(x, duration)).filter((x): x is NoteTodo => !!x),
   };
 }
@@ -169,7 +187,14 @@ export function applyRules(out: SummaryOutput, o: { duration?: number } = {}): M
     const { points } = items({ points: s.points }, duration);
     // A section named like the action list: its points are actions the model put in the wrong place.
     if (itemKey(heading) === itemKey(TODO_HEADING)) {
-      todos.push(...points.map((p) => ({ ...p, owner: "" })));
+      // A task is one line: its details follow the colon.
+      todos.push(
+        ...points.map(({ text, t, details }) => ({
+          owner: "",
+          text: details ? `${text.replace(/[\s.:;]+$/, "")}: ${details.map((d) => d.text).join("; ")}` : text,
+          t,
+        })),
+      );
       continue;
     }
     if (!heading) continue;
@@ -187,7 +212,15 @@ export function applyRules(out: SummaryOutput, o: { duration?: number } = {}): M
     return true;
   });
   const taskKeys = new Set(kept.flatMap((x) => [itemKey(x.text), itemKey(`${x.owner} ${x.text}`)]));
-  for (const s of sections) s.points = s.points.filter((p) => !taskKeys.has(itemKey(p.text)));
+  const isTask = (p: NotePoint) => taskKeys.has(itemKey(p.text));
+  for (const s of sections)
+    s.points = s.points.flatMap((p) => {
+      const { details, ...main } = p;
+      const own = details?.filter((d) => !isTask(d)) ?? [];
+      // What explains a task is not in the task: it stays, under its words.
+      if (!own.length) return isTask(p) ? [] : [main];
+      return [{ ...main, details: own }];
+    });
   return { title: cleanTitle(out.title), todos: kept, sections: sections.filter((s) => s.points.length) };
 }
 
@@ -226,7 +259,7 @@ export function fitTemplate(n: MeetingNote, t: SummaryTemplate | undefined): Mee
 
 /** Every timestamp of the note (tasks and points). */
 export function noteTimes(n: MeetingNote, which: "all" | "todos" = "all"): number[] {
-  const list: NotePoint[] = which === "todos" ? n.todos : [...n.todos, ...n.sections.flatMap((s) => s.points)];
+  const list: NotePoint[] = which === "todos" ? n.todos : [...n.todos, ...n.sections.flatMap((s) => s.points.flatMap(withDetails))];
   return list.map((p) => p.t).filter((t): t is number => t !== null);
 }
 
@@ -244,12 +277,13 @@ export function addTopic(n: MeetingNote, name: string, add: { points: NotePoint[
 
 /**
  * The markdown the app reads (todos.ts, the note view): "## Việc cần làm" first, then the sections.
- * `- [ ] (<Tên>) <việc> [hh:mm:ss]`; no task = one plain line, which is not a checkbox.
+ * `- [ ] (<Tên>) <việc> [hh:mm:ss]`; a point's details are indented under it; no task = one plain line, which is not a checkbox.
  * The owner in brackets so a glance down the list tells who takes what (renderer markdown.ts reads it back).
  */
 export function renderNote(n: MeetingNote): string {
   const at = (t: number | null) => (t === null ? "" : ` [${formatTime(t)}]`);
   const todos = n.todos.length ? n.todos.map((x) => `- [ ] ${x.owner ? `(${x.owner}) ` : ""}${x.text}${at(x.t)}`) : [NO_TODOS];
-  const sections = n.sections.flatMap((s) => ["", `## ${s.heading}`, ...s.points.map((p) => `- ${p.text}${at(p.t)}`)]);
+  const lines = (p: NotePoint) => withDetails(p).map((x, i) => `${i ? "  " : ""}- ${x.text}${at(x.t)}`);
+  const sections = n.sections.flatMap((s) => ["", `## ${s.heading}`, ...s.points.flatMap(lines)]);
   return [`## ${TODO_HEADING}`, ...todos, ...sections].join("\n");
 }

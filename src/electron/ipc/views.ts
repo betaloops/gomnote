@@ -114,12 +114,12 @@ export interface TranscriptDiff {
 
 /** Same shape as src/domain/output/summary-edit.ts: `line` + `was` (the whole line as shown) say which line. */
 export type SummaryEdit =
-  | { op: "text"; line: number; was: string; text: string }
+  | { op: "text"; line: number; was: string; text: string; sub?: boolean }
   | { op: "delete"; line: number; was: string }
-  | { op: "below"; line: number; was: string; text: string }
+  | { op: "below"; line: number; was: string; text: string; sub?: boolean }
   | { op: "convert"; line: number; was: string }
   | { op: "move"; line: number; was: string; to: { line: number; was: string; side: "before" | "after" } }
-  | { op: "todo"; text: string };
+  | { op: "todo"; text: string; sub?: boolean };
 
 /** Same shape as src/domain/summarize/line.ts: what the LLM says about one line of the summary. */
 export interface LineProposal {

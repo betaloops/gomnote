@@ -66,11 +66,12 @@ export function lineBlock(x: { todo: boolean; owner: string; text: string }): st
 }
 
 /** The line last: what is asked about is read right before the answer. */
-export function checkMessage(x: { todo: boolean; owner: string; text: string }, transcript: string, notes = ""): string {
+export function checkMessage(x: { todo: boolean; owner: string; text: string; over?: string }, transcript: string, notes = ""): string {
   const mine = plain(plainMarks(notes)).slice(0, USER_NOTES_MAX);
   return [
     `Transcript cuộc họp:\n\n<transcript>\n${plain(transcript)}\n</transcript>`,
     ...(mine ? [`<my_notes>\n${mine}\n</my_notes>`] : []),
+    ...(x.over ? [`Dòng cần kiểm tra là ý con của ý này (chỉ để hiểu dòng nói về chuyện gì, KHÔNG kiểm tra):\n\n${plain(x.over)}`] : []),
     `Dòng cần kiểm tra:\n\n${lineBlock(x)}`,
   ].join("\n\n");
 }

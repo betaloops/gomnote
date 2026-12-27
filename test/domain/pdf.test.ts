@@ -102,7 +102,7 @@ describe("pdfHtml", () => {
     const h = page({ summary: true, transcript: false, notes: true });
     expect(h).not.toContain("<a ");
     expect(h).toContain("Tôi thấy ổn, <strong>chốt</strong> thứ 6");
-    expect(h).toContain("dòng 1\n&lt;b&gt;dòng 2&lt;/b&gt; [00:00:12]");
+    expect(h).toContain("<div>dòng 1</div>\n<div>&lt;b&gt;dòng 2&lt;/b&gt; [00:00:12]</div>");
   });
 
   it("escapes everything that came from the meeting", () => {
@@ -145,7 +145,18 @@ describe("bold and italic", () => {
     const m = meeting({ summary: "## Việc cần làm\n- [ ] **(Tôi) Gửi *plan***", myNotes: "Gọi **khách**\n2*3*4 <b>" });
     const h = page({ summary: true, transcript: false, notes: true }, "Vũ", m);
     expect(h).toContain("<strong>(Vũ) Gửi <em>plan</em></strong>");
-    expect(h).toContain("Gọi <strong>khách</strong>\n2*3*4 &lt;b&gt;");
+    expect(h).toContain("<div>Gọi <strong>khách</strong></div>\n<div>2*3*4 &lt;b&gt;</div>");
+  });
+
+  it("bullets of My notes are printed as bullets", () => {
+    const h = page(
+      { summary: false, transcript: false, notes: true },
+      "",
+      meeting({ myNotes: "Giá\n- **50** triệu\n  - chưa VAT\n\n-5 độ" }),
+    );
+    expect(h).toContain(
+      '<div>Giá</div>\n<div class="b d0"><strong>50</strong> triệu</div>\n<div class="b d1">chưa VAT</div>\n<div><br></div>\n<div>-5 độ</div>',
+    );
   });
 });
 

@@ -66,12 +66,20 @@ kế hoạch chứ không phải việc được giao: chỉ giữ khi cuộc h�
 Hạn chỉ ghi trong task khi được nói trong transcript (ví dụ "trong cuối tuần này"); không tự thêm ngày giờ. time là mốc lúc việc được giao/chốt.
 Không có việc nào thì todos là danh sách rỗng.`;
 
-/** How short the groups are, for every template. */
-const SECTIONS_SHORT = `NGẮN GỌN (chỉ cho sections, KHÔNG áp cho todos): mỗi nhóm 3–6 points (nhóm rất dài tối đa 8).
-Mỗi point { text, time } một ý, khoảng 25 từ trở xuống; nhiều chi tiết nhỏ cùng một chuyện thì gộp thành một point.
+/** One line per point, when a point is split into two levels, and how short the groups are, for every template. */
+const SECTIONS_SHORT = `MỖI Ý MỘT DÒNG (chỉ cho sections): point { text, time, details } là một ý trọn vẹn: nói thẳng kết luận, điều đã chốt hay vấn đề,
+kèm luôn lý do, con số hay điều kiện chính trong cùng câu. details để danh sách rỗng: đây là mặc định, đa số points như vậy.
+CHỈ TÁCH KHI THẬT CẦN: details (các ý con { text, time }) chỉ dùng khi ý đó có từ 2 mục ngang hàng trở lên mà người đọc phải tra
+hay so từng mục, và viết chung một dòng thì khó đọc: các mức giá/con số, các điều khoản, các phương án, các ý kiến trái nhau.
+- KHÔNG tách để ghi lý do, bối cảnh, ví dụ, diễn giải hay bước tiếp theo: đáng ghi thì viết vào text, không đáng thì bỏ.
+- Hai chuyện khác nhau là hai points, không phải ý con của nhau. Không lặp lại ý chính. Không để một ý con đứng lẻ.
+- Một nhóm không có ý nào được tách là bình thường. Phân vân thì không tách.
+NGẮN GỌN (chỉ cho sections, KHÔNG áp cho todos): mỗi nhóm 2–5 points (nhóm rất dài tối đa 7).
+text của point khoảng 25 từ trở xuống, của mỗi ý con khoảng 15 từ trở xuống.
 Ưu tiên giữ: điều đã chốt, vấn đề/rủi ro, điểm còn bỏ ngỏ, con số chính mà cuộc họp dựa vào để bàn hay quyết.
 Bỏ: diễn biến ai nói câu nào, số liệu phụ (chia nhỏ theo nhóm, so với tuần trước) khi không ai bàn tới,
-và việc đã có trong todos (không chép lại việc đó vào sections).
+và câu giao việc đã có trong todos ("<tên> lên kế hoạch…", "<tên> gửi…": không chép lại vào sections).
+Nhưng lịch, quyết định, con số của chuyện đó thì VẪN GHI ở sections, kể cả khi todos đã nhắc: người đọc tìm chúng ở nhóm nội dung.
 Điểm còn bỏ ngỏ / chưa kiểm tra được thì ghi ngay trong nhóm liên quan, không tách nhóm riêng.
 Lịch, hạn, phương án bị thay giữa chừng: chỉ ghi bản chốt cuối, ở cả sections lẫn todos.`;
 

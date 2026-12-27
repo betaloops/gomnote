@@ -1027,6 +1027,7 @@
   "The summary has changed since, so this can no longer be undone.": "Bản tóm tắt đã thay đổi sau đó nên không hoàn tác được nữa.",
   "Nothing to undo.": "Không có gì để hoàn tác.",
   "The summary you edited is still there: pick it in the “Version” row above.": "Bản tóm tắt bạn đã sửa vẫn còn: chọn ở hàng “Bản” phía trên.",
+  "Line deleted, with the {n} under it": "Đã xoá dòng và {n} ý con",
   "Line deleted": "Đã xoá dòng",
   "Undo": "Hoàn tác",
   "Moved to “{section}”": "Đã chuyển sang “{section}”",

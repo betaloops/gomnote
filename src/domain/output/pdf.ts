@@ -200,6 +200,13 @@ function summaryHtml(md: string, at: ((sec: number) => number) | null): string {
   return out.join("\n");
 }
 
+/** A line of "My notes": as typed, "- …" as a bullet (the window draws the same, renderer/app/bullets.ts). */
+function noteLine(l: string): string {
+  const [mark = "", before = ""] = /^(\s*)[-*•]\s+/.exec(l) ?? [];
+  const depth = Math.min(4, Math.floor(before.replace(/\t/g, "  ").length / 2));
+  return mark ? `<div class="b d${depth}">${marksHtml(esc(l.slice(mark.length)))}</div>` : `<div>${marksHtml(esc(l)) || "<br>"}</div>`;
+}
+
 function transcriptHtml(turns: PdfTurn[]): string {
   let i = 0;
   const time = (sec: number) => `<span class="time">${formatTime(sec)}</span>`;
@@ -234,12 +241,7 @@ export function pdfHtml(d: PdfDoc, tpl: PdfTemplate): string {
   const meta = [d.date, d.duration].map(esc).join(" · ");
   const parts = [
     d.summary ? summaryHtml(d.summary, at) : "",
-    d.notes
-      ? `<h2>${esc(t("My notes"))}</h2>\n<div class="notes">${d.notes
-          .split("\n")
-          .map((l) => marksHtml(esc(l)))
-          .join("\n")}</div>`
-      : "",
+    d.notes ? `<h2>${esc(t("My notes"))}</h2>\n<div class="notes">${d.notes.split("\n").map(noteLine).join("\n")}</div>` : "",
     d.transcript
       ? `<h2${d.summary || d.notes ? ' class="new-page"' : ""}>${esc(t("Transcript"))}</h2>\n${transcriptHtml(d.transcript)}`
       : "",
@@ -286,7 +288,13 @@ code { font-family: Menlo, Consolas, monospace; font-size: 0.92em; }
 a { color: ${tpl.accent}; text-decoration: none; }
 .ts, .time { font-size: 0.85em; font-variant-numeric: tabular-nums; }
 .time { color: #8a8a90; }
-.notes { white-space: pre-wrap; }
+.notes > div { white-space: pre-wrap; }
+.b { position: relative; padding-left: 12pt; }
+.b::before { content: "•"; position: absolute; left: 2pt; }
+.d1 { margin-left: 12pt; }
+.d2 { margin-left: 24pt; }
+.d3 { margin-left: 36pt; }
+.d4 { margin-left: 48pt; }
 .who { margin-top: 9pt; }
 .new-page { break-before: page; margin-top: 0; }
 `;

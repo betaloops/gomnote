@@ -408,6 +408,7 @@ h1.h1 { margin: 0 0 14px; font-size: 22px; font-weight: 700; letter-spacing: -0.
 .md li.sub { margin-left: 18px; }
 .md ul > li.sub:not(.todo)::before { background: transparent; border: 1.2px solid var(--muted); width: 3.5px; height: 3.5px; }
 .md li.todo { display: flex; align-items: flex-start; gap: 11px; padding: 6px 0; margin: 0; }
+.md li.todo.sub { margin-left: 28px; }
 .md li.todo + li.todo { border-top: 1px solid var(--line); }
 .md li.todo { cursor: default; border-radius: 6px; }
 .md li.todo .box { width: 17px; height: 17px; flex: none; border-radius: 5px; border: 1.5px solid var(--faint); margin-top: 3px; display: grid; place-items: center; color: var(--on-accent); transition: background 120ms, border-color 120ms; }
@@ -668,6 +669,13 @@ ul.ctx-opts { list-style: none; padding: 0; margin-bottom: 0; }
 }
 .notes.live .notes-area { min-height: 260px; }
 .notes-area > div { position: relative; padding: 2px 0; }
+.notes-area > .bullet { padding-left: 16px; }
+.notes-area > .bullet::before { content: ""; position: absolute; left: 1px; top: calc(2px + 0.75em); width: 5px; height: 5px; border-radius: 50%; background: var(--accent); }
+.notes-area > :is(.d1, .d3)::before { background: transparent; border: 1.2px solid var(--muted); width: 3.5px; height: 3.5px; }
+.notes-area > .d1 { margin-left: 18px; }
+.notes-area > .d2 { margin-left: 36px; }
+.notes-area > .d3 { margin-left: 54px; }
+.notes-area > .d4 { margin-left: 72px; }
 .notes-area.empty::before { content: attr(data-ph); position: absolute; left: 28px; right: 18px; padding: 2px 0; color: var(--muted); pointer-events: none; }
 #notesGrip { left: 5px; margin-top: 3px; z-index: 1; }
 .notes-foot { display: flex; align-items: baseline; gap: 24px; margin-top: 10px; font-size: 11.5px; line-height: 1.5; color: var(--muted); }

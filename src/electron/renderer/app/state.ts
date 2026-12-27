@@ -133,7 +133,8 @@ export interface State {
   todoOwners: { key: string; label: string; n: number }[];
   /**
    * The summary line being edited (line-edit.ts), null = none. `kind`: that line's words, a new line below it, or a new action
-   * item; `was`: the whole line; `from`: its words when opened; `me`: how "Tôi" is shown; `saving`: on its way to main.
+   * item; `was`: the whole line; `from`: its words when opened; `me`: how "Tôi" is shown;
+   * `sub`: under the line above, `wasSub` when opened; `saving`: on its way to main.
    */
   lineEdit: {
     id: string;
@@ -143,6 +144,8 @@ export interface State {
     from: string;
     text: string;
     me: { shown: string; raw: string } | null;
+    sub: boolean;
+    wasSub: boolean;
     saving: Promise<void> | null;
   } | null;
   /**

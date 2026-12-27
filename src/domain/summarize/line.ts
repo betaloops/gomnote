@@ -57,6 +57,8 @@ export interface LineProposal {
 }
 
 export interface LineSource {
+  /** The line it is under: "chưa gồm VAT" alone does not say of what. */
+  over?: string | null;
   segments: Segment[];
   speakers?: MeetingSpeaker[];
   /** "Ghi chú của tôi". */
@@ -168,7 +170,7 @@ export async function checkLine(llm: LLMProvider, raw: string, src: LineSource):
 
   const ask = {
     system: withContext(checkSystem(line.todo, src.english), src.context),
-    user: checkMessage({ todo: line.todo, ...was }, rows.join("\n"), src.notes),
+    user: checkMessage({ todo: line.todo, ...was, over: plainMarks(src.over ?? "") }, rows.join("\n"), src.notes),
     effort: "medium" as const,
   };
   const r = line.todo

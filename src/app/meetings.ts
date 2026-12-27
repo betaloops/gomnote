@@ -23,7 +23,7 @@ import type { WarnCode } from "../core/recorder.js";
 import type { SyncMark } from "../electron/ipc/views.js";
 import { mergeText } from "../domain/sync/merge.js";
 import { transcriptDiff, type TranscriptDiff } from "../domain/output/diff.js";
-import { editSummary, lineIn, type SummaryEdit } from "../domain/output/summary-edit.js";
+import { editSummary, lineIn, lineOver, type SummaryEdit } from "../domain/output/summary-edit.js";
 import { listTodos, setTodo } from "../domain/output/todos.js";
 import { sessionLanguage } from "../domain/lang/meeting-language.js";
 import { enroll, normalizeName } from "../domain/speaker/voices.js";
@@ -544,7 +544,14 @@ export function lineToAsk(root: string, id: string, at: { line: number; was: str
   const note = readNoteJson(session.note);
   if (!note?.summary) throw new Error(t("The notes have no summary yet."));
   const { segments, speakers } = shownTranscript(note);
-  return { raw: lineIn(note.summary, at), segments, speakers, notes: readUserNotes(dir), language: sessionLanguage(session) };
+  return {
+    raw: lineIn(note.summary, at),
+    over: lineOver(note.summary, at),
+    segments,
+    speakers,
+    notes: readUserNotes(dir),
+    language: sessionLanguage(session),
+  };
 }
 
 /** What an edit changed, to take it back. */

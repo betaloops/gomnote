@@ -22,6 +22,9 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
   move a line, also between sections. "Undo" after deleting or moving. A summary you edited is kept when you summarize again.
 - "My notes" line by line: drag a line by its grip, delete it, or add it to the action items.
 - Bold and italic in the summary and "My notes": select words, or ⌘B / ⌘I.
+- Summaries: one line per point. Only a point with several items to look up or compare (prices, clauses, options) lists them indented below it.
+- Bullets with Tab and Shift+Tab: in "My notes" a line becomes a bullet, then goes deeper; in the summary, the line being edited goes under the one above. "- " at the start of a
+  note is a bullet too.
 - Ask the AI about one line of the summary: check it against the transcript, or make it shorter. It shows the change and the sentences it rests on; you decide.
 - Claude Code as a choice for proofreading and summaries: uses your own Claude plan, no API key.
 - First step towards Windows (x64): builds and runs from source, meeting detection, m4a/mp3 import and recording export included.

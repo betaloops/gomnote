@@ -8,6 +8,7 @@
  */
 import { $, S, cmdKey } from "./state.js";
 import { type Html, html, typeHtml } from "./html.js";
+import { bulletOf, depthOf } from "./bullets.js";
 import { between, fromRuns, type Place, plain, type Run, toRuns } from "./marks.js";
 import { formatLine } from "./line-edit.js";
 import { notesPaste } from "./notes-edit.js";
@@ -25,8 +26,17 @@ export const richHtml = (line: string): Html =>
     return r.b ? html`<b>${words}</b>` : words;
   })}`;
 
-/** Several lines, one element each. */
-export const richLines = (text: string): Html => html`${text.split(/\r?\n/).map((l) => html`<div>${l ? richHtml(l) : html`<br>`}</div>`)}`;
+/**
+ * Several lines, one element each. A bullet's "- " is not among its words but in `data-bullet`, as it is written: the browser
+ * copies that to the next line on Enter, and the cursor cannot get into it.
+ */
+export const richLines = (text: string): Html =>
+  html`${text.split(/\r?\n/).map((l) => {
+    const mark = bulletOf(l);
+    const words = l.slice(mark.length);
+    const inner = words ? richHtml(words) : html`<br>`;
+    return mark ? html`<div class="bullet d${depthOf(l)}" data-bullet="${mark}">${inner}</div>` : html`<div>${inner}</div>`;
+  })}`;
 
 const BLOCK = /^(?:DIV|P|LI|UL|OL|H\d|BLOCKQUOTE|PRE)$/;
 
@@ -63,6 +73,10 @@ function read(root: Node): Run[][] {
       } else if (x instanceof HTMLElement) {
         const block = BLOCK.test(x.nodeName);
         if (block && (used || ended)) next();
+        if (block && x.dataset.bullet) {
+          lines[lines.length - 1]!.push({ s: x.dataset.bullet, b: false, i: false });
+          used = true;
+        }
         const { fontWeight: w, fontStyle: s } = x.style;
         walk(
           x,
@@ -105,7 +119,7 @@ export function selected(el: Element): { from: Place; to: Place } | null {
 function nodeAt(el: Element, p: Place): [Node, number] {
   const line = el.hasAttribute("data-lines") ? (el.children[p.line] ?? el.lastElementChild ?? el) : el;
   const texts = document.createTreeWalker(line, NodeFilter.SHOW_TEXT);
-  let left = p.col;
+  let left = Math.max(0, p.col - (line instanceof HTMLElement ? (line.dataset.bullet?.length ?? 0) : 0));
   let last: Node | null = null;
   for (let n = texts.nextNode(); n; n = texts.nextNode()) {
     last = n;
@@ -232,7 +246,10 @@ export function installRich(): void {
     const at = el && selected(el);
     if (!el || !at || !e.clipboardData || window.getSelection()?.isCollapsed) return;
     e.preventDefault();
-    const text = between(richText(el), at.from, at.to);
+    const all = richText(el);
+    // From the first word of a bullet over more lines: the bullet too.
+    const whole = at.to.line > at.from.line && at.from.col === bulletOf(all.split("\n")[at.from.line] ?? "").length;
+    const text = between(all, whole ? { ...at.from, col: 0 } : at.from, at.to);
     e.clipboardData.setData(CLIP, text);
     e.clipboardData.setData(
       "text/plain",
@@ -241,7 +258,10 @@ export function installRich(): void {
         .map((l) => plain(toRuns(l)))
         .join("\n"),
     );
-    e.clipboardData.setData("text/html", (text.includes("\n") ? richLines(text) : richHtml(text)).toString());
+    e.clipboardData.setData(
+      "text/html",
+      html`${text.includes("\n") ? text.split("\n").map((l) => html`<div>${l ? richHtml(l) : html`<br>`}</div>`) : richHtml(text)}`.toString(),
+    );
     if (e.type === "cut") document.execCommand("delete");
   };
   document.addEventListener("copy", copy);

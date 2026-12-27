@@ -3,10 +3,10 @@
  * from it. The cases are form errors seen in model output, checked on fields.
  */
 import { describe, expect, it } from "vitest";
-import { applyRules, parseTime, renderNote, SummaryOutput } from "../../src/domain/summarize/note.js";
+import { applyRules, noteTimes, parseTime, renderNote, SummaryOutput } from "../../src/domain/summarize/note.js";
 
 const todo = (owner: string, task: string, time = "") => ({ owner, task, time });
-const pt = (text: string, time = "") => ({ text, time });
+const pt = (text: string, time = "", details?: { text: string; time: string }[]) => ({ text, time, ...(details ? { details } : {}) });
 const out = (
   o: Partial<{ title: string; todos: ReturnType<typeof todo>[]; sections: { heading: string; points: ReturnType<typeof pt>[] }[] }>,
 ) => ({
@@ -136,6 +136,39 @@ describe("renderNote", () => {
   });
   it("no task: one plain line, not a checkbox", () => {
     expect(renderNote(applyRules(out({})))).toBe("## Việc cần làm\n- Không có việc cụ thể.");
+  });
+});
+
+describe("two levels", () => {
+  const n = applyRules(
+    out({
+      todos: [todo("Lan", "Gửi báo giá")],
+      sections: [
+        {
+          heading: "Ngân sách",
+          points: [
+            pt("Chốt 50 triệu", "00:01:00", [pt("- Chưa gồm VAT (00:01:20)"), pt("Chốt 50 triệu."), pt(" "), pt("Gửi báo giá")]),
+            pt("", "", [pt("Ý con không có ý chính", "00:02:00")]),
+            pt("Gửi báo giá", "", [pt("Khách cần trước thứ 6")]),
+            pt("Đủ rõ", "", []),
+          ],
+        },
+        { heading: "Việc cần làm", points: [pt("Đặt phòng.", "00:03:00", [pt("20 người"), pt("có máy chiếu")])] },
+      ],
+    }),
+  );
+  it("details: cleaned like points; no repeat of the point or of a task; never lost", () => {
+    expect(n.sections[0]!.points).toEqual([
+      { text: "Chốt 50 triệu", t: 60, details: [{ text: "Chưa gồm VAT", t: 80 }] },
+      { text: "Ý con không có ý chính", t: 120 },
+      { text: "Gửi báo giá", t: null, details: [{ text: "Khách cần trước thứ 6", t: null }] },
+      { text: "Đủ rõ", t: null },
+    ]);
+    expect(n.todos[1]).toEqual({ owner: "", text: "Đặt phòng: 20 người; có máy chiếu", t: 180 });
+  });
+  it("written indented under their point; their times count", () => {
+    expect(renderNote(n)).toContain("- Chốt 50 triệu [00:01:00]\n  - Chưa gồm VAT [00:01:20]\n- Ý con");
+    expect(noteTimes(n)).toEqual([180, 60, 80, 120]);
   });
 });
 

@@ -1,6 +1,6 @@
 /** Editing the summary line by line: only the line meant changes, timestamps and structure stay. */
 import { describe, expect, it } from "vitest";
-import { editSummary, type SummaryEdit } from "../../src/domain/output/summary-edit.js";
+import { editSummary, lineOver, type SummaryEdit } from "../../src/domain/output/summary-edit.js";
 import { listTodos, setTodo } from "../../src/domain/output/todos.js";
 
 const S = [
@@ -44,6 +44,21 @@ describe("editSummary", () => {
     expect(run({ op: "todo", text: "Gọi khách" })[3]).toBe("- [ ] Gọi khách");
   });
 
+  it("puts a line under the one above it, and back", () => {
+    expect(run({ op: "text", ...at(6), text: "Còn thiếu báo giá", sub: true })[6]).toBe("  - Còn thiếu báo giá");
+    expect(run({ op: "text", ...at(2), text: "(Tôi) Đặt phòng", sub: true })[2]).toBe("  - [x] (Tôi) Đặt phòng [00:09:00]");
+    expect(run({ op: "below", ...at(5), text: "Đã duyệt", sub: true })[6]).toBe("  - Đã duyệt");
+    expect(run({ op: "todo", text: "Gọi khách", sub: true })[3]).toBe("  - [ ] Gọi khách");
+    // Nothing above to be under.
+    expect(run({ op: "text", ...at(5), text: "Chốt", sub: true })[5]).toBe("- Chốt [00:01:30]");
+    expect(run({ op: "todo", text: "A", sub: true }, "## Việc cần làm\n- Không có việc cụ thể.")[1]).toBe("- [ ] A");
+    const s = "## X\n- a\n    - b\n    - c";
+    expect(run({ op: "text", line: 2, was: "    - b", text: "b", sub: false }, s)[2]).toBe("- b");
+    // Not said: the level stays.
+    expect(run({ op: "text", line: 2, was: "    - b", text: "d" }, s)[2]).toBe("    - d");
+    expect(run({ op: "below", line: 2, was: "    - b", text: "d" }, s)[3]).toBe("    - d");
+  });
+
   it("an action list without items says so, and stops saying so", () => {
     let s = editSummary(S, { op: "delete", ...at(1) }).summary;
     s = editSummary(s, { op: "delete", line: 1, was: L[2]! }).summary;
@@ -56,6 +71,26 @@ describe("editSummary", () => {
   it("a section left empty goes with its heading", () => {
     const r = run({ op: "delete", ...at(9) });
     expect(r).toEqual(L.slice(0, 7));
+  });
+
+  it("what is under a line goes along: deleted, or turned into the other kind", () => {
+    const s = ["## Việc cần làm", "- [ ] V", "", "## X", "- A [00:01:00]", "  - a1 [00:01:10]", "  - a2", "- B [00:05:00]"];
+    const go = (op: "delete" | "convert", line: number, from = s) => run({ op, line, was: from[line]! }, from.join("\n"));
+    expect(go("delete", 4)).toEqual([...s.slice(0, 4), s[7]]);
+    expect(go("delete", 5)).toEqual([...s.slice(0, 5), ...s.slice(6)]);
+    const todo = go("convert", 4);
+    expect(todo).toEqual(["## Việc cần làm", "- [ ] V", "- [ ] A [00:01:00]", "  - a1 [00:01:10]", "  - a2", "", "## X", s[7]]);
+    expect(go("convert", 2, todo)).toEqual(["## Việc cần làm", "- [ ] V", "", "## X", s[7], ...s.slice(4, 7)]);
+    // Next to a point nearest in time: below all that is under it, not in between.
+    const near = ["## Việc cần làm", "- [ ] V [00:01:09]", ...s.slice(2)];
+    expect(go("convert", 1, near).slice(3)).toEqual(["## X", ...s.slice(4, 7), "- V [00:01:09]", s[7]]);
+  });
+
+  it("says which line a line is under", () => {
+    const s = "## X\n- **A** [00:01:00]\n  - a1\n  - a2\n- B";
+    expect(lineOver(s, { line: 3, was: "  - a2" })).toBe("**A**");
+    expect(lineOver(s, { line: 4, was: "- B" })).toBeNull();
+    expect(lineOver("## X\n  - a", { line: 1, was: "  - a" })).toBeNull();
   });
 
   it("an action item becomes a point beside what was said then; a point becomes the last action item", () => {

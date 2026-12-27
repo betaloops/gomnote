@@ -9,6 +9,7 @@ import { $, S } from "./state.js";
 import { html, setHtml } from "./html.js";
 import { toast, tr } from "./ui.js";
 import { closeMenu, showMenu } from "./actions.js";
+import { bulletOf, indentLines } from "./bullets.js";
 import { sendEdit } from "./line-edit.js";
 import { type Place, plain, replaced, tidy, toRuns } from "./marks.js";
 import { notesTyped } from "./meeting.js";
@@ -61,6 +62,8 @@ function save(text: string): void {
   if (S.notesUndo) S.notesUndo.shown = text;
 }
 
+const lineAt = (el: HTMLElement, n: number) => el.children[n] as HTMLElement | undefined;
+
 /** A change made by code: draw it, remember it, save it. */
 function change(el: HTMLElement, text: string, at: Place): void {
   step(steps(el), text, at);
@@ -81,6 +84,8 @@ function typed(el: HTMLElement, type: string): void {
     step(u, text, at, letter || type === "insertText" || type === "insertCompositionText");
     // The browser took the line elements away (everything deleted): put them back.
     if (!flat(el)) setNotes(el, text, at);
+    // "- " typed: a bullet from now on.
+    else if (bulletOf(text.split("\n")[at.line] ?? "") && !lineAt(el, at.line)?.dataset.bullet) setNotes(el, text, at);
     // A new line starts plain, also after a bold one.
     else if (type === "insertParagraph") {
       const line = el.children[at.line];
@@ -107,9 +112,68 @@ function undo(el: HTMLElement, by: 1 | -1): void {
 export function notesPaste(el: HTMLElement, text: string): void {
   const at = selected(el);
   if (!at) return;
-  const r = replaced(richText(el), at.from, at.to, text);
+  const all = richText(el);
+  // A bullet pasted at the start of a bullet takes its place, not "- - ".
+  const own = bulletOf(all.split("\n")[at.from.line] ?? "").length;
+  const from = own && at.from.col <= own && bulletOf(text) ? { ...at.from, col: 0 } : at.from;
+  const r = replaced(all, from, at.to, text);
   change(el, r.text, r.at);
   window.getSelection()?.focusNode?.parentElement?.scrollIntoView({ block: "nearest" });
+}
+
+// ───────────────────────── bullets ─────────────────────────
+
+/** Tab and Shift+Tab on the lines selected. */
+function indent(el: HTMLElement, by: 1 | -1): boolean {
+  const at = selected(el);
+  if (!at || !S.notes) return false;
+  const was = richText(el).split("\n");
+  // Selected up to the start of a line: that line is not meant.
+  const last = at.to.line > at.from.line && at.to.col <= bulletOf(was[at.to.line]!).length ? at.to.line - 1 : at.to.line;
+  const now = indentLines(was, at.from.line, last, by);
+  if (!now) return false;
+  /** The same place among the words. */
+  const moved = ({ line, col }: Place): Place => ({
+    line,
+    col: Math.max(0, col - bulletOf(was[line]!).length) + bulletOf(now[line]!).length,
+  });
+  change(el, now.join("\n"), moved(at.to));
+  select(el, moved(at.from), moved(at.to));
+  return true;
+}
+
+/** Enter and Backspace where the browser does not know what a bullet is. True = done here. */
+function bulletKey(el: HTMLElement, type: string): boolean {
+  const sel = window.getSelection();
+  const at = sel?.isCollapsed ? caretBullet(el, sel) : null;
+  if (at && /^insert(?:Paragraph|LineBreak)$/.test(type)) return at.empty && indent(el, -1);
+  if (at?.start && /^delete(?:Content|Word|SoftLine|HardLine)Backward$/.test(type)) {
+    const lines = richText(el).split("\n");
+    lines[at.line] = lines[at.line]!.slice(bulletOf(lines[at.line]!).length);
+    change(el, lines.join("\n"), { line: at.line, col: 0 });
+    return true;
+  }
+  // Everything deleted: no bullet is left behind.
+  if (sel && !sel.isCollapsed && type.startsWith("delete") && el.querySelector("[data-bullet]")) {
+    const [all, s] = [richText(el).split("\n"), selected(el)];
+    const end = all.length - 1;
+    if (!s || s.from.line || s.from.col > bulletOf(all[0]!).length || s.to.line < end || s.to.col < plain(toRuns(all[end]!)).length)
+      return false;
+    change(el, "", START);
+    return true;
+  }
+  return false;
+}
+
+/** The bullet the cursor is in: whether it is before its first word, and whether there are any. */
+function caretBullet(el: HTMLElement, sel: Selection): { line: number; start: boolean; empty: boolean } | null {
+  const n = sel.focusNode;
+  const line = (n instanceof Element ? n : n?.parentElement)?.closest<HTMLElement>("#myNotes > [data-bullet]");
+  if (!line || !n) return null;
+  const before = document.createRange();
+  before.setStart(line, 0);
+  before.setEnd(n, sel.focusOffset);
+  return { line: [...el.children].indexOf(line), start: !before.toString(), empty: !line.textContent?.trim() };
 }
 
 // ───────────────────────── one line ─────────────────────────
@@ -205,6 +269,8 @@ export function installNotesEdit(): void {
     if (e.inputType === "historyUndo" || e.inputType === "historyRedo") {
       e.preventDefault();
       undo(el, e.inputType === "historyUndo" ? -1 : 1);
+    } else if (!S.composing && bulletKey(el, e.inputType)) {
+      e.preventDefault();
     } else if (e.inputType === "insertLineBreak") {
       e.preventDefault();
       document.execCommand("insertParagraph");
@@ -221,7 +287,15 @@ export function installNotesEdit(): void {
   });
   document.addEventListener("keydown", (e) => {
     const el = e.target as HTMLElement;
-    if (el.id !== "myNotes" || e.isComposing || e.altKey || !(e.metaKey || e.ctrlKey)) return;
+    if (el.id !== "myNotes" || e.altKey) return;
+    if (e.key === "Tab" && !e.metaKey && !e.ctrlKey) {
+      e.preventDefault();
+      if (!e.isComposing && !S.composing) indent(el, e.shiftKey ? -1 : 1);
+      return;
+    }
+    // Tab does not leave the notes: Escape does. A drag has its own Escape (line-drag.ts).
+    if (e.key === "Escape" && !e.isComposing && !S.composing) el.blur();
+    if (e.isComposing || !(e.metaKey || e.ctrlKey)) return;
     const key = e.key.toLowerCase();
     if (key !== "z" && !(key === "y" && e.ctrlKey)) return;
     e.preventDefault();

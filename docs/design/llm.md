@@ -38,15 +38,37 @@ Design notes: how this area works, why, and the measurements we have.
   who, drop the name, don't write "(không rõ)" ("unknown")); 2–5 sections grouped by logic, not by speaking order. No separate Summary/
   Decisions/Open questions sections. Proper names that are uncertain stay as in the transcript + "(?)": Notion "fixes" them confidently and gets them wrong.
 
-  Short ("a summary should be short", keep all sections and "Action items"): topic sections 3–6
-  bullets (max 8), no sub-bullets, ~25 words/bullet; prioritize decisions/problems/open items/key numbers, drop sentence-by-sentence play-by-play and minor
-  numbers, don't repeat items already in "Action items". The reader "grasps it in 1–2 minutes, looks up details in the transcript by timestamp"
+  Short ("a summary should be short", keep all sections and "Action items"): topic sections of **one line per point**, split into two levels only when needed (`SECTIONS_SHORT`, field `details` of a point): 2–5
+  points (max 7), ~25 words, reason and main number in the same line; points under one (~15 words) only for 2+ items of the same kind to look up or compare (prices, clauses, options, opposing opinions); prioritize decisions/problems/open items/key numbers, drop sentence-by-sentence play-by-play and minor
+  numbers, don't repeat the sentence that assigns a task already in "Action items". The reader "grasps it in 1–2 minutes, looks up details in the transcript by timestamp"
   (writing "no need to listen to the recording again" makes the model copy almost everything). Measured with Sonnet 5.5, a 51-minute meeting (Sonnet's transcript,
   3 runs), no limit → with limit: topic bullets 103 (63 sub-bullets) → 28–30, total words 2719 → 1380–1575; in practice ~30 words/bullet, the model does not keep
   to 25. A 29-minute meeting: 33 → 22–26 bullets, 1246 → ~900 words. **The shortness limit must say explicitly that it does NOT apply to "Action
   items"**: without that the model trims the tasks too, F1 drops to 75–82 (recall 60–70%). Stated explicitly: F1 91/95/93 (no limit:
   97/92), recall 95–100%, but the task count goes 19 → 22–26 (a few extra plan-like items). Don't add
   "including small tasks (follow-ups, updates…)": measured, tasks went up to 22–25, precision 83–91%.
+
+  **One line is the default; don't give a number of sub-points per point**: "each point 0 or 2–3 details" is read as a quota. Measured with Opus 5.5 through
+  Claude Code (points + points under them, words in the sections; one run each, two for the rule in use):
+
+  | Meeting | Flat, no second level | "0 or 2–3 details" | Split only when needed (in use) |
+  |---|---|---|---|
+  | 46 minutes | 23, 486 words | 15 + 16, 530; 8 of 15 points split | 18 + 2, 435 / 21 + 2, 456; 1 split |
+  | 81 minutes | 29, 644 words | 21 + 32, 677; 16 of 21 split | 26 + 2, 662 / 28 + 5, 707; 1 and 2 split |
+
+  What stays split: prices, the tiers of an offer, two contract clauses that contradict each other. Tasks 5/5 and 15/16 (flat: 5 and 15). The longest line is 26–38 words:
+  the model joins facts with ";". Action items stay one line each. The pass for a missing topic (`TOPIC_SYSTEM`) stays flat: it writes 1–3 points.
+  Qwen3.5-9B on the 17-minute sample, 12k context (no RAM for more), one run each: 6 + 13 points, all 6 split, 232 words → 14 + 2, 1 split, 299 words. Its points now
+  say the conclusion, where "0 or 2–3 details" gave labels (a topic name) with the content below. Tasks 8 → 5, mostly by merging; one run each, so not a measured
+  effect. **Not compared with the flat prompt on this model**, nor "Action items" scored.
+
+  **"Don't repeat a task" is about the assignment, not about its dates, decisions and numbers**: those stay in the sections, also when a task mentions them. With only
+  "leave out what is already in todos", one summary made in the app (the 81-minute meeting) had the dates of an event in the task "plan the event" and nowhere else, one of them lost. With the rule: the
+  event has its own line in 3 of 3 runs (Opus 5.5; without it 1 of 3, the other two had it inside another line), 30–31 points, 679–788 words (without: 28–30, 734–758), 16–17 tasks (16–18).
+  On the 46-minute meeting, 5 runs: 5 tasks in 4, 4 in one.
+  Qwen3.5-9B, 17-minute sample, one run: 10 points, none split, 6 tasks; all groups present, the next meeting on the day finally agreed (Monday, not "tomorrow").
+  Don't add "advice to others is not about the speaker" for a sentence that advises other people: right in 1 of 3 runs with it, 1 of 3 without. Who a piece of advice is for is
+  still sometimes wrong.
 
   Tighten "Action items" by **deliverable** (without this rule: "too many, tasks split too finely"): a video feedback meeting,
   18 minutes, gpt-6.2-sol produced 27 tasks (one video split into 3–7 steps, the same task for 2 people as 2 lines, "send feedback" / "fix per

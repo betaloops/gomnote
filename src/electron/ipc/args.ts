@@ -12,6 +12,7 @@ const id = z.string().min(1).max(200);
 const index = z.number().int().nonnegative();
 const api = z.enum(["anthropic", "openai"]);
 const none = z.tuple([]);
+const sub = z.boolean().optional();
 
 /** Argument schemas; their output type must be exactly the contract's arguments (checked below). */
 export const IPC_ARGS = {
@@ -44,9 +45,9 @@ export const IPC_ARGS = {
   editSummary: z.tuple([
     id,
     z.discriminatedUnion("op", [
-      z.object({ op: z.literal("text"), line: index, was: str, text: str }),
+      z.object({ op: z.literal("text"), line: index, was: str, text: str, sub }),
       z.object({ op: z.literal("delete"), line: index, was: str }),
-      z.object({ op: z.literal("below"), line: index, was: str, text: str }),
+      z.object({ op: z.literal("below"), line: index, was: str, text: str, sub }),
       z.object({ op: z.literal("convert"), line: index, was: str }),
       z.object({
         op: z.literal("move"),
@@ -54,7 +55,7 @@ export const IPC_ARGS = {
         was: str,
         to: z.object({ line: index, was: str, side: z.enum(["before", "after"]) }),
       }),
-      z.object({ op: z.literal("todo"), text: str }),
+      z.object({ op: z.literal("todo"), text: str, sub }),
     ]),
   ]),
   undoSummary: z.tuple([id]),

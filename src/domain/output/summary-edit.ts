@@ -1,24 +1,26 @@
 /**
  * The user edits the summary one line at a time (docs/design/notes.md "Editing the summary"): change the words of a line,
- * delete it, add one, move it, turn a point into an action item or back. Only list lines ("- …", "- [ ] …"); headings and
+ * delete it, add one, move it, put it under the line above, turn a point into an action item or back. Only list lines ("- …", "- [ ] …"); headings and
  * timestamps are not edited. Pure, no I/O.
  */
 import { t as tr } from "../../core/i18n/index.js";
 import { NO_TODOS, TODO_HEADING } from "../summarize/note.js";
 import { OTHER_HEADING } from "../prompts/summary.js";
 
-/** `line`: its number in the summary; `was`: the whole line as the window shows it, so an edit never lands on another one. */
+/** `line`: its number in the summary; `was`: the whole line as the window shows it, so an edit never lands on another one. `sub`: under the
+ * line above, or not any more; not given = as it is. Two levels, as the page and the PDF show. */
 export type SummaryEdit =
-  | { op: "text"; line: number; was: string; text: string }
+  | { op: "text"; line: number; was: string; text: string; sub?: boolean }
+  /** With the lines under it. */
   | { op: "delete"; line: number; was: string }
   /** A new line of the same kind below it. */
-  | { op: "below"; line: number; was: string; text: string }
+  | { op: "below"; line: number; was: string; text: string; sub?: boolean }
   /** Action item ↔ plain point. */
   | { op: "convert"; line: number; was: string }
   /** To another place, next to line `to` and of its kind: a point put among the action items becomes one, and back. */
   | { op: "move"; line: number; was: string; to: { line: number; was: string; side: "before" | "after" } }
   /** A new action item, last in the list. */
-  | { op: "todo"; text: string };
+  | { op: "todo"; text: string; sub?: boolean };
 
 const ITEM_RE = /^(\s*[-*•]\s+)(\[[ xX]\]\s+)?(.*)$/;
 const HEADING_RE = /^#{1,4}\s+(.*)$/;
@@ -62,6 +64,15 @@ export function lineIn(summary: string, e: { line: number; was: string }): strin
   return lines[find(lines, e)]!;
 }
 
+/** The words of the line that line `e` is under; null = it is under none. */
+export function lineOver(summary: string, e: { line: number; was: string }): string | null {
+  const lines = summary.split("\n").map((l) => l.replace(/\r$/, ""));
+  let i = find(lines, e);
+  const own = indent(lines[i]!).length;
+  while (own && isItem(lines[i]!) && indent(lines[i]!).length >= own) i--;
+  return (own && summaryLine(lines[i]!)?.text) || null;
+}
+
 /** The line meant: where it was, or the only one like it when lines moved. A tick changed meanwhile does not matter. */
 function find(lines: string[], e: { line: number; was: string }): number {
   const same = (l: string | undefined) => l !== undefined && isItem(l) && untick(l) === untick(e.was);
@@ -87,7 +98,8 @@ function endOf(lines: string[], h: number): number {
   return to;
 }
 
-function addTodo(lines: string[], text: string): void {
+/** `under`: the lines indented under it. */
+function addTodo(lines: string[], text: string, sub?: boolean, under: string[] = []): void {
   let h = todoHeading(lines);
   if (h < 0) {
     lines.unshift(`## ${TODO_HEADING}`, "");
@@ -96,7 +108,8 @@ function addTodo(lines: string[], text: string): void {
   const { from, to } = section(lines, h);
   const none = lines.findIndex((l, i) => i >= from && i < to && l.trim() === NO_TODOS);
   if (none >= 0) lines.splice(none, 1);
-  lines.splice(endOf(lines, h), 0, `- [ ] ${text}`);
+  const at = endOf(lines, h);
+  lines.splice(at, 0, `${level(lines, at, "- ", sub)}[ ] ${text}`, ...under);
 }
 
 /** Take line `i` (and those up to `count`) out. An action list left empty says so again; another section left empty goes with its heading. */
@@ -114,8 +127,11 @@ function remove(lines: string[], i: number, count = 1): void {
 
 const seconds = (l: string): number[] => [...l.matchAll(TS_RE)].map((m) => Number(m[1] ?? 0) * 3600 + Number(m[2]) * 60 + Number(m[3]));
 
-/** A plain point goes below the point nearest in time (the same stretch of the meeting), else to the end. Returns its section. */
-function addPoint(lines: string[], text: string): string {
+/**
+ * A plain point goes below the point nearest in time (the same stretch of the meeting) and what is under that, else to the
+ * end. Returns its section.
+ */
+function addPoint(lines: string[], text: string, under: string[] = []): string {
   const t = seconds(text)[0];
   const list = todoHeading(lines);
   const own = list < 0 ? { from: 0, to: 0 } : section(lines, list);
@@ -125,7 +141,12 @@ function addPoint(lines: string[], text: string): string {
     for (const s of seconds(l)) if (!best || Math.abs(s - t) < best.far) best = { i, far: Math.abs(s - t) };
   });
   const near = best as { i: number } | null;
-  let at = near ? near.i + 1 : -1;
+  let at = -1;
+  if (near) {
+    let top = near.i;
+    while (indent(lines[top]!) && isItem(lines[top - 1] ?? "")) top--;
+    at = blockEnd(lines, top);
+  }
   if (at < 0) {
     let h = lines.length - 1;
     while (h >= 0 && (h === list || !HEADING_RE.test(lines[h]!))) h--;
@@ -135,7 +156,7 @@ function addPoint(lines: string[], text: string): string {
     }
     at = endOf(lines, h);
   }
-  lines.splice(at, 0, `- ${text}`);
+  lines.splice(at, 0, `- ${text}`, ...under);
   return headingOf(lines, at);
 }
 
@@ -149,6 +170,13 @@ function headingOf(lines: string[], i: number): string {
 }
 
 const indent = (l: string) => /^\s*/.exec(l)![0];
+
+/** `bullet` for line `i`, under the line above it or not. There is no list line above: it cannot be under one. */
+function level(lines: string[], i: number, bullet: string, sub: boolean | undefined): string {
+  const is = indent(bullet).length >= 2;
+  if (sub === undefined || sub === is || (sub && !isItem(lines[i - 1] ?? ""))) return bullet;
+  return (sub ? "  " : "") + bullet.trimStart();
+}
 
 /** End of line `i` with the lines indented under it. */
 function blockEnd(lines: string[], i: number): number {
@@ -186,7 +214,7 @@ export function editSummary(summary: string, e: SummaryEdit): { summary: string;
   const lines = summary.split("\n").map((l) => l.replace(/\r$/, ""));
   const done = (to?: string) => ({ summary: lines.join("\n"), ...(to === undefined ? {} : { to }) });
   if (e.op === "todo") {
-    addTodo(lines, clean(e.text));
+    addTodo(lines, clean(e.text), e.sub);
     return done();
   }
   const i = find(lines, e);
@@ -195,19 +223,25 @@ export function editSummary(summary: string, e: SummaryEdit): { summary: string;
     case "text": {
       // Its timestamps stay, at the end of the line, where the notes have them.
       const stamps = rest.match(TS_RE) ?? [];
-      lines[i] = `${bullet}${box}${[clean(e.text), ...stamps].join(" ")}`;
+      lines[i] = `${level(lines, i, bullet, e.sub)}${box}${[clean(e.text), ...stamps].join(" ")}`;
       return done();
     }
     case "below":
-      lines.splice(i + 1, 0, `${bullet}${box ? "[ ] " : ""}${clean(e.text)}`);
+      lines.splice(i + 1, 0, `${level(lines, i + 1, bullet, e.sub)}${box ? "[ ] " : ""}${clean(e.text)}`);
       return done();
+    // What is under a line explains that line: it goes along, or it would explain the one above.
     case "delete":
-      remove(lines, i);
+      remove(lines, i, blockEnd(lines, i) - i);
       return done();
     case "convert": {
-      remove(lines, i);
-      if (box) return done(addPoint(lines, rest.trim()));
-      addTodo(lines, rest.trim());
+      const end = blockEnd(lines, i);
+      const under = lines.slice(i + 1, end).map((l) => {
+        const [, b, x = "", r] = ITEM_RE.exec(l) as unknown as [string, string, string | undefined, string];
+        return `  ${b.trimStart()}${box ? "" : x}${r}`;
+      });
+      remove(lines, i, end - i);
+      if (box) return done(addPoint(lines, rest.trim(), under));
+      addTodo(lines, rest.trim(), false, under);
       return done(TODO_HEADING);
     }
     case "move":

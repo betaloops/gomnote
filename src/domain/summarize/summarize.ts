@@ -329,9 +329,11 @@ export function restoreMarked(note: MeetingNote, lost: Marked[]): MeetingNote {
     let bestDist = Infinity;
     for (const [si, s] of out.sections.entries())
       for (const [pi, p] of s.points.entries()) {
-        if (p.t === null || Math.abs(p.t - d.t) >= bestDist) continue;
-        best = [si, pi];
-        bestDist = Math.abs(p.t - d.t);
+        for (const { t } of [p, ...(p.details ?? [])]) {
+          if (t === null || Math.abs(t - d.t) >= bestDist) continue;
+          best = [si, pi];
+          bestDist = Math.abs(t - d.t);
+        }
       }
     if (best) out.sections[best[0]]!.points.splice(best[1] + 1, 0, point);
     else {

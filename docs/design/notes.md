@@ -63,7 +63,7 @@ warnings, doubtful-word marks, terms and the folder. Made on the computer with E
   participants **who have a name** (unnamed voices appear only in the transcript). The version being viewed is exported, ticks included.
 - **"Tôi" → the profile's name** as speaker and as owner of an action item (the reader does not know who "Tôi" is), never inside a sentence. No name in
   the profile: "Tôi" stays and the dialog says so.
-- **Timestamps** in the summary link to the segment in the transcript; without the transcript in the file they are left out. My notes are printed as typed, with their bold and italic.
+- **Timestamps** in the summary link to the segment in the transcript; without the transcript in the file they are left out. My notes are printed as typed, with their bold, italic and bullets.
 - **Transcript**: one running paragraph per turn, a time again after 60 s. Not one paragraph per segment: that adds pages and breaks sentences up.
 - **Content and look are separate** (`domain/output/pdf.ts`): `pdfDoc` = what is in it, `PdfTemplate` = paper, margins, font size, accent, logo, header,
   footer, as plain data. There is one template, `defaultPdfTemplate`, with no logo and "Created with <website>" + page number in the footer. The title and the headings are in capitals (CSS only, the text itself is unchanged).
@@ -99,9 +99,11 @@ The list of action items can miss some or have too many, so the user corrects it
 - **Click the words** to edit in place: Enter or leaving the field saves, Escape does not. Emptied = deleted. Selecting text to copy does not open the editor.
   Only the box ticks an item. **Grip before the line** → menu: Edit, Add a line below, Turn into an action item / a plain point, Delete. "Add an action item" ends the list
   (hidden while filtering by person: the new item has no owner yet).
-- Bold and italic: [below](#bold-and-italic).
+- Bold and italic: [below](#bold-and-italic). Tab and Shift+Tab: [Bullets](#bullets).
 - Timestamps are not edited and stay at the end of the line. "Tôi" is shown and edited as the profile's name, saved as "Tôi".
 - Turned into a plain point: goes below the point nearest in time, else to the last group. Turned into an action item: last in the list.
+- What is under a line explains it, so it goes along when the line is deleted or turned into the other kind ("Undo" says how many). "Add a line below" a line that has
+  others under it adds the first of those.
 - Delete and turning a line show "Undo" for 8 s: main keeps the summary from before the last edit and puts it back only if nothing changed since.
 - **An edit names its line by number and by its whole text** (`was`; the tick does not count). Lines moved meanwhile: the only line with that text. None or
   several: an error, and the editor stays open with what was typed. Never another line.
@@ -151,10 +153,30 @@ One field, each Enter a line, not one field per line as in the summary: during a
   The tab names the field, so there the heading is hidden.
 - The grip shows before the line under the mouse (not on an empty line): drag to move, click for "Add to the action items" (when there is a summary) and "Delete".
   Adding keeps the line in the notes: a new summary is made from them.
-- No headings, bullets or "/" menu; "- " stays as typed. A new line starts plain, also after a bold one.
+- No headings or "/" menu. A new line starts plain, also after a bold one; after a bullet it is a bullet.
 - Paste, move, delete and undo make a new text and draw the lines again; the browser cannot undo that, so undo is ours (`S.notesUndo`): 200 steps, what is typed
   within 2 s is one step.
 - Measured (M1): 2000 lines, 22 ms per letter.
+
+## Bullets
+
+Tab and Shift+Tab, in both.
+
+**My notes** (`renderer/app/bullets.ts`, pure; keys in `notes-edit.ts`): Tab turns a line into a bullet, then takes it one level deeper; Shift+Tab goes back, at last to a plain line.
+
+- Stored as `- `, two spaces before it for each level, at most 5 levels. `* ` and `• ` typed or pasted are bullets too and stay as written. "- " typed at the start of a line is one from then on.
+- A bullet is at most one level below the line above it (markdown knows no more). The bullets under a line go along. Several lines selected: all of them.
+- Enter goes on with a bullet of the same level; on an empty one it goes a level up, then ends the list. Backspace before the first word makes the line plain.
+- On the page the "- " is not among the words: it is in `data-bullet` of the line's element. The browser copies that on Enter, and an input method never meets it.
+- Tab does not leave the field any more: Escape does.
+- Printed as bullets in the PDF. Copied to another program, the "- " goes along.
+- Dragging moves one line, not the ones under it.
+
+**Summary** (`indentLine` in `line-edit.ts`; `sub` of an edit): every line is a bullet already. While a line is edited, Tab puts it under the line above, Shift+Tab takes it back.
+
+- Two levels, as the page and the PDF show. The first line of a list has nothing to go under: Tab does nothing.
+- Saved together with the words, so Escape takes back both. The page is not redrawn, the cursor stays. New lines and action items too.
+- Checked in the real window with real key events, also after a composed word. Not tried: a real input method.
 
 ## AI on one line
 
@@ -167,6 +189,7 @@ Two more items in the grip's menu: **Check against the transcript** and **Make i
   transcript has it. No such sentence = "no clear answer", the proposal is not shown. For "not a task" the sentences at the line's own time will do.
 - The reason of "matches" is not shown: Qwen3.5-9B argued against its own verdict there.
 - An owner the model leaves out (or a pronoun) keeps the line's. A line without a time gets that of its sentence. A shorter version that lost a number says which.
+- A line under another one is sent with the words of that one, only to say what it is about.
 - **What is sent**: the line, "My notes" and the transcript, up to 24,000 characters (~25 minutes). A longer meeting: the sentences around the line's times, then those that share
   its rarest words anywhere in the meeting, because a date agreed early may be changed late. The card then says that only parts were read. "Make it shorter" sends the line alone.
 - One question at a time; a new one ends the one before. A tick, or a line moved, does not lose the card; other changes to the line take it away.
