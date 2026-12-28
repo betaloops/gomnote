@@ -139,6 +139,12 @@ export interface Config {
       apiKeyEnv: string;
       timeoutMs: number;
     };
+    /** hosted: the project's own service through the app (adapters/asr/hosted/), for accounts with Pro. Sends audio off the machine. */
+    hosted: {
+      /** A version the server offers: "max", "fast". */
+      model: string;
+      timeoutMs: number;
+    };
     /**
      * soniox: Soniox async API (adapters/asr/soniox/soniox.ts), one request per VAD chunk. Sends audio off the
      * machine; the uploaded file and the transcription are deleted right after each chunk.
@@ -367,9 +373,11 @@ export interface Config {
   update: {
     /**
      * Check latest.json (UPDATE_URL, core/app.ts) for a newer version: at launch, then once a day.
-     * Only tells the user (banner + tray); never downloads or installs. <PREFIX>_UPDATE_URL points it elsewhere (test).
+     * <PREFIX>_UPDATE_URL points it elsewhere (test).
      */
     check: boolean;
+    /** Installed app on macOS: also download the newer version and install it on quit. false = only tell the user, as elsewhere. */
+    install: boolean;
   };
   dataset: {
     /** Off by default: raw / after tầng 3 / final transcripts + audio, aligned by timestamp (CLI `--dataset`). */
@@ -485,6 +493,7 @@ export function defaultConfig(): Config {
       promptText: "",
       beamSize: 5,
       cloud: { baseUrl: "", model: "", apiKeyEnv: "", timeoutMs: 120_000 },
+      hosted: { model: "max", timeoutMs: 180_000 },
       soniox: {
         baseUrl: "https://api.soniox.com/v1",
         model: "stt-async-v6",
@@ -510,7 +519,7 @@ export function defaultConfig(): Config {
       model: "claude-opus-5-6",
       openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-6.2-sol", timeoutMs: 15 * 60_000 },
       claudeCode: { command: "", model: "claude-opus-5-6", timeoutMs: 15 * 60_000 },
-      cloud: { model: "claude-opus-5-6", timeoutMs: 15 * 60_000 },
+      cloud: { model: "max", timeoutMs: 15 * 60_000 },
       local: {
         model: "qwen3.5-9b",
         contextSize: 32768,
@@ -546,7 +555,7 @@ export function defaultConfig(): Config {
     ui: { language: "en" },
     sync: { mine: true, terms: true, templates: true, contacts: true },
     profile: { name: "", about: "" },
-    update: { check: true },
+    update: { check: true, install: true },
     dataset: { enabled: false, copyAudio: true },
   };
 }

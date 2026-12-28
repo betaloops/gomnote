@@ -17,16 +17,13 @@ import os from "node:os";
 import path from "node:path";
 import { z } from "zod";
 import type { Effort, LLMProvider } from "../../../core/llm.js";
-import { RELAY_ENV } from "../cloud/cloud.js";
+import { RELAY_ENV } from "../../../core/cloud.js";
 
 /**
  * Models the app offers, full ids as the Anthropic API names them (`claude --model` takes them as they are), so a note says
- * which model wrote it and the column compares with the same model on the API. Any other through config.
+ * which model wrote it, and it is the same model as on the API. Any other through config.
  */
 export const CLAUDE_CODE_MODELS = ["claude-opus-5-6", "claude-opus-5-5", "claude-sonnet-5-5"];
-/** The one with the "Recommended" label and its own column in Settings → AI models; also the config default. */
-export const CLAUDE_CODE_RECOMMENDED = "claude-opus-5-6";
-
 /** How to install it and sign in (Settings → AI models, when it is not found). */
 export const CLAUDE_CODE_SETUP_URL = "https://code.claude.com/docs/en/setup";
 

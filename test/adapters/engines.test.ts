@@ -28,7 +28,7 @@ describe("ASR engine descriptions", () => {
 
   it("say which engines send audio out", () => {
     const cloud = Object.fromEntries(ASR_ENGINES.map((id) => [id, describeAsr(cfgWith((c) => (c.asr.engine = id))).cloud]));
-    expect(cloud).toEqual({ "whisper-local": false, "openai-compatible": true, soniox: true });
+    expect(cloud).toEqual({ "whisper-local": false, "openai-compatible": true, soniox: true, hosted: true });
   });
 
   it("say whether tầng 1 reaches the engine (Soniox: only with useGlossary), with the reason the run log gives", () => {

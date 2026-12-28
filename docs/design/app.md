@@ -12,7 +12,7 @@ Design notes: how this part works, why, and the measurements we have.
   controllers change it then call `changed()`, the window + tray title follow), `recording.ts` (RecordingSession + sources + live worker), `live.ts`
   (near-live worker: segments, partial text, status), `queue.ts` (queue for creating notes, one session at a time, waits while the live worker holds
   whisper), `cli-runner.ts` (runs the CLI with Electron's Node: `job` / `pipeline` (events on fd 3) / `live`), `meeting-detect.ts`
-  (mic-watch + popup), `ai-settings.ts` (provider, model, engine, Keychain key, `childEnv`), `models.ts` (download/delete/select models) + `model-picks.ts` (models compared per language) + `model-prices.ts` (cost estimate), all for Settings → AI models, + `settings.ts` (writes config.json,
+  (mic-watch + popup), `ai-settings.ts` (provider, model, engine, Keychain key, `childEnv`), `models.ts` (download/delete/select models) + `model-picks.ts` (what the page says about each model, which one is recommended) + `model-prices.ts` (cost estimate), all for Settings → AI models, + `settings.ts` (writes config.json,
   `KeyStore`), `folders.ts`, `prefs.ts` (app-state.json + window size), `startup.ts` (at app launch: starter glossary,
   provider `auto` → `local`, migrations, half-finished "processing"/"recording" sessions), `meetings.ts` (session.json + `<note>.note.json` →
   list/detail, per-meeting edits), `meeting-service.ts` (rules by app state: no edits while recording/processing,
@@ -33,7 +33,7 @@ Design notes: how this part works, why, and the measurements we have.
   only through `setHtml`/`replaceHtml`; `trusted()` only for code-generated markup (icons, `markdown.ts` escapes first, then adds tags).)
   The app window is an **ES module without a bundler** (`<script type="module">`, relative imports `./x.js`, imports nothing outside
   `renderer/`): `app.ts` = entry (calls each module's `install…()` in order, receives events from main, first render), `app/` = one
-  module per view (`home`, `meeting`, `transcript`, `player`, `live`, `settings`, `ai-models`, `key-dialog`, `pdf-dialog`, `onboarding`, `shell`, `profile-menu`, `markdown`, `line-edit`, `line-ask`, `line-drag`, `marks`, `bullets`, `rich`, `notes-edit`, `actions`
+  module per view (`home`, `meeting`, `transcript`, `player`, `live`, `settings`, `ai-models`, `ai-connect`, `pdf-dialog`, `onboarding`, `shell`, `profile-menu`, `markdown`, `line-edit`, `line-ask`, `line-drag`, `marks`, `bullets`, `rich`, `notes-edit`, `actions`
   = every user action) + `state.ts` (shared state = **one object `S`**; no module-level `let` anywhere else) +
   `ui.ts` (`tr`, time formatting, icons, toast) + `search.ts` (every search box ignores case and finds marked Vietnamese typed
   without marks; in the transcript, a query typed with marks finds only those marks, so "gặp" does not bring up "gấp"). Modules only declare; DOM listeners live in `install…()`.
@@ -129,8 +129,7 @@ Pressing stop (button, tray, detection popup) = save notes and stop at once (`re
 ## Onboarding
 
 - Onboarding on first app launch: `app/onboarding.ts` (pure, tested) + the `#onboard` layer in the
-  renderer, 3 steps, short text (no step to pick an AI model or check installed models; models are
-  chosen in Settings): welcome + UI language → **permissions** (Superwhisper-style list: "Allow" → green tick; **Continue stays locked
+  renderer, 4 steps, short text: welcome + UI language → [the AI models](#the-ai-models-step) → **permissions** (Superwhisper-style list: "Allow" → green tick; **Continue stays locked
   until Microphone + System audio recording are granted**; Browser tabs/Automation optional, only when meeting detection is on, only asking about browsers
   that are open) + 1 line reminding about headphones / telling participants
   → name + meeting detection + 2 lines on how to record. Every choice goes through the Settings IPC (saved immediately). Who sees it: `app-state.json.onboarding`
@@ -142,24 +141,71 @@ Pressing stop (button, tray, detection popup) = save notes and stop at once (`re
   nothing); track `ended` = no permission yet (same sign as the `no-system-audio` warning). The first attempt makes macOS ask; later attempts are silent,
   so the app checks by itself when the step opens / when the window regains focus if it has asked before (`app-state.json.systemAudioAsked` or there are
   meetings already). The "granted" branch is tested on a real machine; **the denied branch / first prompt are not tried yet** (needs `tccutil reset`).
-- Onboarding starts downloading the needed models when leaving step 1, and the welcome step states the size up front. **No progress
-  bar in onboarding** (only at the bottom of the sidebar). Details: [models-ram.md](models-ram.md) "Downloading needed models automatically".
+
+### The AI models step
+
+It asks before downloading gigabytes. Two cards, **Speech model** and **Text model**, with the names, icons and words of Settings → AI models, so it is clear what each does,
+where it runs and what has to be downloaded. The app proposes what suits the computer (`modelsSetup`, `app/onboarding.ts`, pure, tested), so someone new only has to press the button.
+Before the permissions, so the download runs while they are granted.
+
+| Computer | Proposed | Button |
+|---|---|---|
+| Total memory ≥ 13 GiB (`LOCAL_LLM_RAM`; a 16 GB computer can report less) | both on this computer | Download 8.8 GB |
+| Less memory | speech model on this computer; the text model card says which model does not fit and the free memory it needs (`ramNeed`, the figure in Settings), and lists Gomnote AI, Claude, Anthropic API, OpenAI API and "Decide later" (preselected: transcript, no summary) | Download 3.1 GB |
+| Not enough disk space for either | says how much is missing | Check again |
+
+- **Total memory, not free**: the proposal must not change with the apps that are open. The free memory is checked before each load ([RAM gate](models-ram.md#ram-gate)).
+  **Not measured yet**: computers with 8 or 12 GB, whisper `large-v3` beside a call on 8 GB included. The chip is not looked at: no measurements to base it on.
+- No smaller local text model for less memory: Qwen3.5-4B was tried and gets decisions and people wrong ([llm.md](llm.md#a-smaller-local-model-qwen35-4b-is-not-good-enough)).
+- **Speech model**: Whisper on this computer on every computer; behind a link "Use Gomnote AI or Soniox instead". With one of them Whisper is not downloaded. The small
+  models every recording needs (30 MB) are not asked about: when they are all that is missing the button is "Continue". With Soniox and no key the step says that the notes wait for it.
+- **Gomnote AI can be chosen here without Pro**, for both models, unlike in Settings (a lock): someone who is about to get it would otherwise download gigabytes for nothing. An (i) beside
+  it opens the shared Pro dialog, here without its sign-in and upgrade buttons: both come after the onboarding, in Settings → Profile. Once chosen, the card says so, and what happens until then: speech = recordings are kept and the notes wait, text =
+  transcript without a summary. It is the state of an account whose Pro ended ([cloud-llm.md](cloud-llm.md#in-the-window)), and works by itself once Pro is there. Not in a build without
+  a server; while the server has no speech model it can be chosen too, and the card says the notes wait.
+- With enough memory the services stay behind a link in the text model card ("Use Gomnote AI, Claude or an API key instead"): choosing one downloads only the speech models. No key is asked for here; until
+  it is connected in Settings, the [stand-in](models-ram.md#the-stand-in) rules apply.
+- **"Later"**, and "Skip" before this step is answered: only those small models are downloaded (`app-state.json.modelsLater`). Recording works, the notes wait, and the home page and the
+  waiting meeting show a bar with "Download".
+- Nothing to ask (models here or on their way, an engine set by hand in config.json): the step says so and goes on.
+- **No progress bar in onboarding** (only at the bottom of the sidebar). Details: [models-ram.md](models-ram.md) "Downloading needed models automatically".
+- To see it as on another computer: `<PREFIX>_RAM_GB=8`, `<PREFIX>_FREE_GB=6` (free disk space).
 
 ## Update notice
-The app **only announces** a new version; it does not download or install it. Self-install needs the app
-signed + notarized (Developer ID, [release.md](release.md)), which we don't have yet.
+Every copy tells the user about a new version; the installed app on macOS also [installs it](#self-update-macos).
 - Source: `https://notes.<APP.domain>/v1/latest.json` (`UPDATE_URL`, `core/app.ts`), answered by `gomnote-cloud` from `src/release.ts` there, not the
   GitHub Releases API (limit of 60 requests/hour/IP without a token, forces the repo to be public). Format:
-  `{"version":"0.2.0","url":"https://gomnote.app/download","notes":"…"}`. `version` x.y.z (leading "v" accepted), `url` **must be https**
+  `{"version":"0.2.0","url":"https://gomnote.app/download","notes":"…","mac":{"url":"https://….zip","bytes":123,"sha256":"…"}}`.
+  `version` x.y.z (leading "v" accepted), `url` **must be https**
   (main opens it with `shell.openExternal`, the link comes from the file, not from the renderer), `notes` optional, ≤ 500 characters. Unknown fields are ignored.
+  `mac` optional, https only; missing or malformed = notice only.
   `https://<APP.domain>/latest.json`, which 0.1.0 asks, redirects there: keep that redirect (`_redirects` in `gomnote-web`).
   A malformed file = no notice. Parsing: `domain/update/release.ts`; fetching: `adapters/update/latest.ts`.
 - The request carries only `User-Agent: Gomnote/<version>`, no cookies, no machine or user id, no account token when signed in.
 - `app/update.ts`: checks 20 s after launch, then every 24 hours. Network errors are only logged. A newer version → `AppState.update` → a bar on the
-  home page (Home, not inside a folder) + a "New version … available" line in the tray menu. "Later" (the × button) saves `app-state.json.updateSkipped`:
+  home page (Home, not inside a folder) + a line in the tray menu. "Later" (the × button) on a notice saves `app-state.json.updateSkipped`:
   that version is not shown again, later versions still are.
-- Off: `"update": { "check": false }` in config.json. Isolated test runs (screenshot, selftest, audio-mock) never check,
-  unless `<PREFIX>_UPDATE_URL` is set (checks right at launch, to screenshot the banner).
+- Off: `"update": { "check": false }` in config.json; `"install": false` keeps the notice only. Isolated test runs (screenshot, selftest, audio-mock) never check,
+  unless `<PREFIX>_UPDATE_URL` is set (checks right at launch, to screenshot the banner), and never install.
+
+### Self-update (macOS)
+- Flow: we download the `.zip` in the background (`adapters/update/download.ts`, resumable, SHA-256 checked, the same downloader as the models) into
+  `<app home>/update/` → hand it to Electron's `autoUpdater` (Squirrel.Mac) through a local `feed.json` with `file://` addresses (`electron/main/self-update.ts`)
+  → "ready" bar with "Restart now" → installed when the app quits, restart or not. No dependency added.
+- Why not let Squirrel download: it cannot pause. Ours stops when a recording starts (the call keeps the bandwidth) and resumes after.
+- **Never cuts off work**: "Restart now" is disabled, and refused in main, while recording, making notes, or with meetings in the queue.
+- While it downloads nothing is shown. "Later" on a ready version hides the bar until the next launch; it is installed on quit anyway.
+- Authenticity: Squirrel refuses an app that does not meet the running app's designated requirement (bundle id + team, [release.md](release.md)), so a
+  compromised server or download page cannot push another app. `ElectronSquirrelPreventDowngrades` in Info.plist: nor an older version.
+- Only an installed copy that may write its own `.app` and the folder it is in. From source, opened inside the .dmg, or without write access: notice only.
+- Any failure falls back to the notice with its download link; the next daily check tries again. Prepared in 3 launches and still the old version
+  (`app-state.json.updateTried`): notice only for that version.
+- Tried on an M1 Pro with the packaged app and a fake 0.2.0 (ad-hoc, with a designated requirement made of the bundle id): restart now (10 s from the click to the new
+  window), install on quit without reopening, a file with another signature refused → notice. Such a test needs `ShipIt` signed without the hardened runtime: ad-hoc has
+  no Team ID, so library validation keeps it from loading its frameworks, and launchd restarts it for ever (`launchctl remove <bundle id>.ShipIt`; its log is in
+  `~/Library/Caches/<bundle id>.ShipIt/`).
+- **Not tried yet**: between two notarized releases, whether the permissions stay, the real download from GitHub.
+- Windows: notice only. Needs a signing certificate first, to know that a downloaded setup is ours.
 
 ### main's stdout can break
 On macOS, `scripts/run-app.sh` hands the tty of the terminal running it to `open` (`--stdout`/`--stderr`). When that terminal closes (or VS Code closes

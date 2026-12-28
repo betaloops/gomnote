@@ -356,6 +356,8 @@ export interface AppState {
   llm: { kind: "anthropic" | "openai" | "local" | "claude-code" | "cloud" | "none"; label: string };
   /** ASR engine the next note uses. */
   asr: AsrView;
+  /** Names of the versions of the project's own models, by id (AiSettingsService.ownModels). */
+  ownModels: Record<"text" | "speech", Record<string, string>>;
   /** Goes up when AiSettings changed without the window asking for it (the account, the server's models). */
   settingsRev: number;
   lastError: string | null;
@@ -374,12 +376,17 @@ export interface AppState {
   onboarding: boolean;
   /** Models being downloaded (or a needed one that failed): sidebar, onboarding, Dock, tray. null = nothing to show. */
   download: DownloadSummary | null;
+  /** Bytes of the models whose download the user put off (home page: a bar with Download); 0 = none. */
+  modelsLater: number;
   /** Why the meetings in `queue` are not processed yet (e.g. waiting for a model download); null = not held. */
   queueWait: string | null;
   /** Suggested terms waiting in the review queue (mục "Thuật ngữ"). */
   termsPending: number;
-  /** A newer version on the website (app/update.ts): home banner + tray line; null = none or put aside. */
-  update: { version: string; notes: string } | null;
+  /**
+   * A newer version (app/update.ts): home banner + tray line; null = none or put aside.
+   * `ready`: downloaded, installed on quit or by "Restart now". Otherwise the user downloads it from the website.
+   */
+  update: { version: string; notes: string; ready: boolean } | null;
   /** null = no server (core/app.ts CLOUD_URL, overridden with an empty one). */
   account: AccountView | null;
   /** null = this build has no server: nothing about Pro is shown. */
@@ -421,8 +428,39 @@ export interface OnboardingInfo {
   audio: SystemAudioAccess;
   /** macOS has asked before (probed once, or meetings exist): probing again shows no question. */
   audioAsked: boolean;
-  /** Bytes still to download for the models this setup needs (0 = all on this computer, or none needed). */
-  modelBytes: number;
+  models: ModelsSetup;
+}
+/** Who writes the summaries when it is not the local LLM. */
+export type SetupService = "cloud" | "claude-code" | "anthropic" | "openai";
+/** The text model of the onboarding: "all" = the local LLM too, "speech" = none yet, or a service. */
+export type SetupPlan = "all" | "speech" | SetupService;
+/** The speech model of the onboarding: on this computer, or a service. */
+export type SetupSpeech = "whisper-local" | "hosted" | "soniox";
+export interface SetupChoice {
+  speech: SetupSpeech;
+  text: SetupPlan;
+}
+/** The "models" step of the onboarding (app/onboarding.ts modelsSetup). */
+export interface ModelsSetup {
+  /** ask = models to download; downloading = they are on their way; ready = nothing to ask. */
+  state: "ask" | "downloading" | "ready";
+  /** Proposed on this computer: "speech" = too little memory for the local LLM. */
+  plan: "all" | "speech";
+  /** The local LLM and the free memory it needs. */
+  textModel: { name: string; ramBytes: number };
+  /** Bytes to download: what every recording needs, Whisper, the local LLM. 0 = here already. */
+  bytes: { base: number; speech: number; text: number };
+  /** Bytes there is disk space for; null = unknown. */
+  room: number | null;
+  /** The speech model chosen already. */
+  speech: SetupSpeech;
+  /** Soniox has its key. */
+  sonioxKey: boolean;
+  /** The server has no speech model of the project's own (yet). */
+  noOwnSpeech: boolean;
+  /** The service chosen already; null = the local LLM. */
+  service: SetupService | null;
+  claudeFound: boolean;
 }
 
 /** Same shapes as src/domain/meeting-detect/prompt.ts. */
@@ -516,12 +554,16 @@ export interface AiSettings {
   apis: Record<ApiProviderId, ApiSettings>;
   local: { model: string; missing: string | null };
   /** The user's own Claude Code (`claude -p`, their Claude plan): `command` null = not found on this machine. */
-  claudeCode: { model: string; models: string[]; recommended: string; command: string | null };
+  claudeCode: { model: string; models: string[]; command: string | null };
+  /** What the text models are good for, by id (app/model-picks.ts). */
+  textModels: Record<string, ModelNote>;
+  /** The chosen service is not connected yet: the model on this computer does its work (AiSettingsService.standIn). */
+  standIn: { asr: boolean; llm: boolean };
   /**
-   * The project's own LLM, for accounts with Pro. `models`: what the server offers, the one in use included. `gone`: the one in
-   * use is not offered any more. Null in a build without a server.
+   * The project's own models, for accounts with Pro. `noSpeech`: the server has no speech recognition (yet). Null in a build
+   * without a server.
    */
-  cloud: { model: string; models: { id: string; name: string }[]; gone: boolean } | null;
+  cloud: { text: OwnModels; speech: OwnModels; noSpeech: boolean } | null;
   /** What the next note will use. */
   effective: AppState["llm"];
   asr: {
@@ -529,8 +571,8 @@ export interface AiSettings {
     /** Language of new meetings; what speech recognition is forced to. */
     language: MeetingLanguage;
     languages: MeetingLanguage[];
-    /** The models compared for that language, best suited first (app/model-picks.ts). */
-    picks: ModelPick[];
+    /** What the speech models are good for in that language, by id (app/model-picks.ts). */
+    models: Record<string, ModelNote>;
     /** Soniox takes the meeting's terms (config asr.soniox.useGlossary) / streams text while recording. */
     sonioxTerms: boolean;
     sonioxRealtime: boolean;
@@ -541,15 +583,20 @@ export interface AiSettings {
     sonioxKey: { source: "app" | "env" | null; hint: string | null };
   };
 }
+/** `model`: the chosen version. `models`: what the server offers, the chosen one included. `gone`: it is not offered any more. */
+export interface OwnModels {
+  model: string;
+  models: { id: string; name: string }[];
+  gone: boolean;
+}
 /** Same as src/core/asr.ts MEETING_LANGUAGES. "vi" = Vietnamese with English terms mixed in. */
 export type MeetingLanguage = "vi" | "en";
 /** One column of the speech model comparison: a Whisper registry id, or Soniox. */
-export interface ModelPick {
-  id: string;
-  engine: "whisper-local" | "soniox";
+export interface ModelNote {
+  /** Display name, for a model the registry does not have. */
+  name?: string;
   recommended: boolean;
-  /** What it is picked for ("Recommended", "Faster"…) and one line about it, in the UI language. */
-  badge: string;
+  /** A few words on what it is good for, in the UI language. */
   blurb: string;
 }
 /** Cài đặt → Model AI (src/app/models.ts). */
@@ -559,12 +606,9 @@ export interface ModelItem {
   /** Display name (registry). */
   name: string;
   kind: ModelKind;
-  /** One line on what it is good for, in the UI language. */
-  blurb: string;
   bytes: number;
   /** Estimated RAM while it runs (0 = negligible). */
   ramBytes: number;
-  license: string;
   recommended: boolean;
   legacy: boolean;
   required: boolean;
@@ -590,11 +634,13 @@ export interface ModelsView {
   /** Configured refs (registry id or a custom path) and their display names. */
   whisper: { ref: string; name: string };
   llm: { ref: string; name: string };
+  /** Chosen, downloading, and in use as soon as they are here. */
+  wanted: { whisper: string | null; llm: string | null };
   /** Downloads wait while a meeting is recorded (bandwidth goes to the call). */
   paused: "recording" | null;
 }
 
-export type AsrEngineId = "whisper-local" | "openai-compatible" | "soniox";
+export type AsrEngineId = "whisper-local" | "openai-compatible" | "soniox" | "hosted";
 
 /** Tentative real-time text of one track ("" = none). */
 export interface LivePartial {

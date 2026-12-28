@@ -113,7 +113,10 @@ program
   .option("--about <text>", "the meeting's context sentence, heads the whisper prompt; with --session: instead of its own")
   .option("-o, --out <file>", "output .md path")
   .option("--config <file>", "JSON config overrides")
-  .option("--engine <id>", "ASR engine adapter: whisper-local | openai-compatible (asr.cloud in --config) | soniox (SONIOX_API_KEY)")
+  .option(
+    "--engine <id>",
+    "ASR engine adapter: whisper-local | openai-compatible (asr.cloud in --config) | soniox (SONIOX_API_KEY) | hosted (only from the app)",
+  )
   .option(
     "--model <id|path>",
     `whisper model: ${MODELS.filter((m) => m.kind === "whisper")
@@ -567,8 +570,10 @@ program
   .requiredOption("--session <dir>", "session folder being recorded")
   .option("--part <n>", "part being recorded (default: the last)")
   .option("--config <file>", "JSON config overrides")
-  .action(async (o: { session: string; part?: string; config?: string }) => {
-    const cfg = forMeetingLanguage(loadConfig(o.config), sessionLanguage(readSession(o.session)));
+  .option("--engine <id>", "ASR engine adapter, as for `run`")
+  .action(async (o: { session: string; part?: string; config?: string; engine?: string }) => {
+    const over: DeepPartial<Config> = o.engine ? { asr: { engine: o.engine as Config["asr"]["engine"] } } : {};
+    const cfg = forMeetingLanguage(loadConfig(o.config, over), sessionLanguage(readSession(o.session)));
     const ac = new AbortController();
     for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => ac.abort());
     // The app closes our stdin when it goes away: never outlive it with whisper loaded.

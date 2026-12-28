@@ -1,6 +1,6 @@
 /** Answers of the project's server, /v1 (docs/design/pro.md). The server follows these; it may add fields, which are ignored. */
 import { z } from "zod";
-import type { CloudModel, CloudSession, CloudUser, Entitlements, SyncChanges, SyncItem, SyncOverview } from "../cloud.js";
+import type { CloudModel, CloudSpeech, CloudSession, CloudUser, Entitlements, SyncChanges, SyncItem, SyncOverview } from "../cloud.js";
 
 const user: z.ZodType<CloudUser> = z.object({ id: z.string().min(1), email: z.string(), name: z.string(), about: z.string() });
 
@@ -70,6 +70,21 @@ export const itemChangedSchema = z.object({ item: syncItem.nullable() });
 
 const cloudModel: z.ZodType<CloudModel> = z.object({ id: z.string().min(1), name: z.string().min(1) });
 export const llmModelsSchema = z.object({ models: z.array(cloudModel) });
+
+const word = z.object({ text: z.string(), start: z.number(), end: z.number(), p: z.number().optional() });
+export const speechSchema: z.ZodType<CloudSpeech> = z.object({
+  segments: z.array(
+    z.object({
+      start: z.number(),
+      end: z.number(),
+      text: z.string(),
+      avgLogprob: z.number().optional(),
+      noSpeechProb: z.number().optional(),
+      words: z.array(word).optional(),
+    }),
+  ),
+  repeatable: z.boolean(),
+});
 
 /** The last line of an LLM answer. Any other line only says that the model is still at work. */
 export const llmLineSchema = z.discriminatedUnion("t", [

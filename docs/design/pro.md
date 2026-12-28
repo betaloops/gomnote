@@ -32,7 +32,7 @@ apps do not update themselves, so a version stays up as long as apps in use call
 | domain | `domain/account/features.ts` | `featureState()`: pure, unit-tested |
 | adapters | `adapters/cloud/client.ts`, `loopback.ts`, `crypto.ts` | HTTP client; the listener that ends a browser sign-in; encryption |
 | app | `app/account.ts`, `app/profile.ts`, `app/sync.ts` ([sync.md](sync.md)) | `AccountService`: sign in/out, saved session, profile sync, entitlements cache. `ProfileService`: the profile in `config.json` |
-| electron | IPC, `renderer/app/account.ts`, `renderer/app/lock.ts`, `renderer/app/profile-menu.ts` | the account card in Settings → Profile; the lock and its dialog (shown in the feature's own pane); email and plan in the sidebar's [profile card](app.md#profile-button) |
+| electron | IPC, `renderer/app/account.ts`, `renderer/app/lock.ts`, `renderer/app/profile-menu.ts` | the account card in Settings → Profile, with the plan; the lock and its dialog (shown in the feature's own pane); email and plan in the sidebar's [profile card](app.md#profile-button) |
 
 `GOMNOTE_CLOUD_URL` overrides `CLOUD_URL` for development (https, or http on this computer only). The usual layer rules apply
 ([architecture.md](../architecture.md#directory-layout)). Recorder, pipeline and CLI do not know about accounts; the CLI reaches
@@ -52,8 +52,8 @@ featureState(id, entitlements | null, now): FeatureState  // null = signed out
 - Each feature has its own end date. One that has passed stays in the list: that is how the app tells `expired` from `locked`.
 - `/v1/auth/token` and `/v1/auth/refresh` answer them next to the user; there is no separate request.
 - The server sends **features, not a plan name**. Plans, trials and promotions then change on the server, without an app release.
-- The profile card names a plan from the features, as text only: "Pro plan" when one is available, else "Pro plan has ended" when one is expired, else
-  "Free plan". Its "Upgrade" / "Renew" opens the lock dialog of the first such feature. With several plans the server has to send a name to show.
+- The profile card and the account card in Settings → Profile name a plan from the features (`plan()` in `renderer/app/lock.ts`), as text only: "Pro plan" when one is available, else "Pro plan has ended" when one is expired, else
+  "Free plan". Its "Upgrade" / "Renew" opens the dialog about the plan. With several plans the server has to send a name to show.
 - `featureState()` is the only place that decides. No `isPro` checks elsewhere; the renderer receives the states in `AppState.features` (null = this build has no server).
 - `FEATURES` lists what a build with a server offers. A feature is not released with `CLOUD_URL` set before it works.
 - Refreshed with the profile (at app start, every hour), after sign-in, and when the window gets focus within an hour after "Upgrade" was clicked.
@@ -76,6 +76,8 @@ Google only. The first sign-in creates the user and their personal workspace; th
 - Every refresh replaces the refresh token. The one before still works for 60 s (the answer may have been lost); reused later, the session ends.
   A session unused for 90 days ends.
 - The server also answers an access token (1 h). The app keeps it in memory only and uses it until the server refuses it (`AccountService.call`).
+  A session has one access token: each refresh ends the one before. So requests at the same time (at launch: models, sync) share one refresh, and one
+  refused because its token was replaced under way goes again with the new one.
 - Sign out: the session is deleted here first, then on the server if it can be reached. Meetings on the device are untouched.
 - Signed out, the app only asks the server for the newest version (["Update notice"](app.md#update-notice)); that request never carries the account.
 - Dev runs (self-test, screenshots) keep their session in memory, never the user's, unless `GOMNOTE_HOME_DIR` is set.
@@ -105,12 +107,16 @@ two belong to the account (`users.name`, `users.about`); `config.json` keeps the
 | State | Control | Click |
 |---|---|---|
 | `available` | normal | runs the feature |
-| `locked` | with a lock | dialog: what it does, "Upgrade", and "I have an account" when signed out |
+| `locked` | with a lock | dialog: the Pro plan, "Upgrade", and "I have an account" when signed out |
 | `expired` | with a lock | dialog: "Renew", and that data on the device is still there |
 
-- "Upgrade" and "Renew" open `UPGRADE_URL` (`https://<APP.domain>/pro?feature=<id>`) in the browser. The app handles no payment data.
+- The dialog is about the Pro plan as a whole, never one feature alone: it lists every id in `FEATURES`, the clicked one first, and says that more will come and that what runs
+  on the device stays free. Opened from the plan ("Upgrade" in the profile), it starts from no feature.
+- "Upgrade" and "Renew" open `UPGRADE_URL` (`https://<APP.domain>/pro?feature=<id>`, without `feature` when opened from the plan) in the browser. The app handles no payment data.
 - The dialog opens only on a click, never on its own, and never plays a sound.
-- One shared lock component and one dialog, given a `FeatureId`; features do not draw their own (`lockButton`, `openLockDialog` in
+- A page of Settings that is a Pro feature as a whole (Sync) also has a lock at the right end of its menu entry, in both states (`lockMark`). A click opens the page as usual.
+  AI models has none: it works without Pro, and the lock is on the service inside it.
+- One shared lock component and one dialog, given a `FeatureId` or "pro"; features do not draw their own (`lockButton`, `openLockDialog` in
   `renderer/app/lock.ts`; a new feature adds its name and what it does to `TEXT` there).
 
 ## Server
@@ -190,7 +196,7 @@ Errors the client treats specially:
 
 | Answer | Client |
 |---|---|
-| 401 | refresh the token once, then show as signed out |
+| 401 | go again with a new token, at most twice; signed out only when the refresh itself answers 401 |
 | 403 `feature_required` | refresh entitlements, show the upgrade dialog |
 | 429 `quota_exceeded` | say which limit and when it resets |
 | network error, 5xx | "try again later"; nothing local changes |

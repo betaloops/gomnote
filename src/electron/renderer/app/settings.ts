@@ -4,7 +4,8 @@ import type { SetPane, Theme } from "./state.js";
 import { EMPTY, html, type Html } from "./html.js";
 import { ICON, LOCALE, tr } from "./ui.js";
 import { viewAccount } from "./account.js";
-import { viewAiModels } from "./ai-models.js";
+import { needsConnecting, viewAiModels } from "./ai-models.js";
+import { lockMark } from "./lock.js";
 import { hasSync, viewSync } from "./sync.js";
 import { viewTerms } from "./terms.js";
 import { tplTitle, tplTools, viewTemplates } from "./tpl-edit.js";
@@ -16,16 +17,20 @@ export function viewSettings(): Html {
     html`<button class="nav-item${S.setPane === p ? " on" : ""}" data-action="setPane" data-p="${p}">${icon}<span class="label">${label}</span>${
       p === "terms" && S.st?.termsPending
         ? html`<span class="badge" title="${tr("{n} suggested terms waiting for review", { n: S.st.termsPending })}">${S.st.termsPending}</span>`
-        : ""
+        : p === "models" && needsConnecting()
+          ? html`<span class="ai-dot" role="img" aria-label="${tr("Needs connecting")}"></span>`
+          : p === "sync"
+            ? lockMark("sync")
+            : ""
     }</button>`;
   return html`<div class="settings">
     <aside class="set-side">
       <div class="side-top drag"></div>
-      <nav class="nav">${nav("profile", ICON.user, tr("Profile"))}${hasSync() ? nav("sync", ICON.sync, tr("Sync")) : ""}${nav("prefs", ICON.gear, tr("Preferences"))}${nav("models", ICON.chip, tr("AI models"))}${nav("terms", ICON.tag, tr("Terms"))}${nav("templates", ICON.note, tr("Summary templates"))}</nav>
+      <nav class="nav">${nav("profile", ICON.user, tr("Profile"))}${nav("prefs", ICON.gear, tr("Preferences"))}${nav("models", ICON.chip, tr("AI models"))}${nav("terms", ICON.tag, tr("Terms"))}${nav("templates", ICON.note, tr("Summary templates"))}${hasSync() ? nav("sync", ICON.sync, tr("Sync")) : ""}</nav>
     </aside>
     <div class="set-main">
       <div class="set-head drag"><button class="back" data-action="back" title="${tr("Back (⌘[)")}" aria-label="${tr("Back")}">${ICON.back}</button><span class="grow">${PANES[S.setPane].title()}</span>${PANES[S.setPane].tools?.() ?? ""}</div>
-      <div class="set-body${S.setPane === "models" ? " wide" : S.setPane === "templates" ? " tpl" : ""}" data-pane="${S.setPane}">${PANES[S.setPane].body()}</div>
+      <div class="set-body${S.setPane === "templates" ? " tpl" : ""}" data-pane="${S.setPane}">${PANES[S.setPane].body()}</div>
     </div>
   </div>`;
 }
@@ -91,9 +96,7 @@ function meetingDetectSec(first = false): Html {
     <div class="sec${first ? "" : " sec-gap"}">${tr("Meeting detection")}</div>
     <div class="group-card">
       <div class="grow-row"><span class="label">${md.web ? tr("Detect Teams, Zoom and Google Meet meetings") : tr("Detect Teams and Zoom meetings")}<small>${tr("A popup in the screen corner asks whether to record, and whether to stop when the meeting ends")}</small></span>
-        <select class="select" id="meetingDetect" aria-label="${tr("Detect meetings")}"${S.webAsking ? " disabled" : ""}>
-          <option value="off"${md.enabled ? "" : " selected"}>${tr("Off")}</option><option value="on"${md.enabled ? " selected" : ""}>${tr("On")}</option>
-        </select></div>
+        <button class="switch" type="button" role="switch" aria-checked="${md.enabled || S.webAsking}" aria-label="${tr("Detect meetings")}" data-action="meetingDetect"${S.webAsking ? " disabled" : ""}><i aria-hidden="true"></i></button></div>
     </div>
     <div class="note${status.bad ? " bad" : ""}">${ICON.info}<span>${status.text}</span></div>
     ${md.enabled && md.webPermission && S.webAsking ? html`<div class="note note-tight">${ICON.info}<span>${tr("Asking for permission to read tabs: macOS may show a dialog for each open browser; choose “Allow”.")}</span></div>` : ""}

@@ -84,15 +84,17 @@ export interface State {
   /** Per cloud service: result of the last check of its key. */
   keyStatus: Partial<Record<KeyOwner, Status>>;
   /** Provider whose model is being typed by hand ("Nhập tên khác…"). */
-  customModel: ApiProviderId | null;
-  /** Result line of the last choice of the notes model. */
-  modelStatus: Status | null;
-  /** Model AI pane: the full list under a comparison is open. */
-  allModels: { asr: boolean; llm: boolean };
-  /** The API key dialog (key-dialog.ts), null = closed. `choice`: the model to switch to once the key works. */
-  keyDlg: { owner: KeyOwner; choice: string | null } | null;
+  customModel: ApiProviderId | "claude-code" | null;
+  /** AI models pane: cards of cloud services the user opened or closed; not in it = open while it needs connecting. */
+  aiCards: Partial<Record<KeyOwner | "claude-code", boolean>>;
+  /** Services whose key is being replaced. */
+  keyEdit: Partial<Record<KeyOwner, boolean>>;
+  /** What went wrong connecting Claude Code. */
+  claudeStatus: Status | null;
+  /** Why the last choice of a speech or text model failed. */
+  aiError: { asr?: string; llm?: string };
   /** The dialog of a locked Pro feature (lock.ts), null = closed. */
-  lockDlg: FeatureId | null;
+  lockDlg: FeatureId | "pro" | null;
   /** The "Export PDF" dialog (pdf-dialog.ts) and its meeting, null = closed. */
   pdfDlg: { id: string } | null;
   /** The dialog that turns sync on or shows its code (sync.ts), null = closed. */
@@ -261,8 +263,12 @@ export interface State {
     asking: string | null;
     /** Browser tab permission (optional), once asked in this onboarding. */
     browsers: BrowserAccess[] | null;
-    /** The model downloads were started from here (Continue on the first step). */
-    dlStarted: boolean;
+    /** The service picked as the text model; null = this computer, or nothing yet when it lacks the memory. */
+    service: SetupService | null;
+    /** The speech model picked; null until `info` is here. */
+    speech: SetupSpeech | null;
+    /** The services are listed, for a model that can run on this computer. */
+    open: { speech: boolean; text: boolean };
   } | null;
   /** Name typed on the last step, kept across re-renders. */
   obName: string | undefined;
@@ -288,9 +294,10 @@ export const S: State = {
   settings: null,
   keyStatus: {},
   customModel: null,
-  modelStatus: null,
-  allModels: { asr: false, llm: false },
-  keyDlg: null,
+  aiCards: {},
+  keyEdit: {},
+  claudeStatus: null,
+  aiError: {},
   lockDlg: null,
   pdfDlg: null,
   syncDlg: null,

@@ -12,7 +12,7 @@ import { $, B, S, WAVE, installState, levels } from "./app/state.js";
 import { installUi, toast } from "./app/ui.js";
 import { renderMain, renderSidebar, tick } from "./app/shell.js";
 import { renderFoot } from "./app/profile-menu.js";
-import { patchModelProgress } from "./app/ai-models.js";
+import { installAiModels, patchModelProgress } from "./app/ai-models.js";
 import { startNew } from "./app/home.js";
 import { cmpTargets, loadCompare, requestStop, stopPlaying } from "./app/meeting.js";
 import { closePlayer, ensurePlayer, master, playerDur, seekPlayer } from "./app/player.js";
@@ -23,11 +23,10 @@ import { installLineEdit } from "./app/line-edit.js";
 import { installNotesEdit } from "./app/notes-edit.js";
 import { installRich } from "./app/rich.js";
 import { go, installActions, loadDetail, loadMeetings } from "./app/actions.js";
-import { installKeyDialog } from "./app/key-dialog.js";
 import { installLockDialog, lockChanged } from "./app/lock.js";
 import { installPdfDialog } from "./app/pdf-dialog.js";
 import { installSync, offerSync, syncChanged } from "./app/sync.js";
-import { installOnboarding, openOnboard, renderOnboard } from "./app/onboarding.js";
+import { installOnboarding, onboardAccountChanged, openOnboard, renderOnboard } from "./app/onboarding.js";
 
 // Listeners and setup of each module, in the order the single script had them.
 installState();
@@ -37,7 +36,7 @@ installLineEdit();
 installRich();
 installNotesEdit();
 installLineDrag();
-installKeyDialog();
+installAiModels();
 installLockDialog();
 installPdfDialog();
 installSync();
@@ -73,6 +72,7 @@ B.on("state", (s) => {
         renderMain(true);
       });
   }
+  if (prev && (prev.features?.llm !== s.features?.llm || prev.account?.state !== s.account?.state)) onboardAccountChanged();
   if (s.onboarding && !S.ob) openOnboard();
   else if (!s.onboarding && S.ob) {
     S.ob = null;

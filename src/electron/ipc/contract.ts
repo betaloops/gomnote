@@ -37,6 +37,7 @@ import type {
   Provider,
   Result,
   Seg,
+  SetupChoice,
   SystemAudioAccess,
   TemplateDraft,
   TermsView,
@@ -158,14 +159,18 @@ export interface IpcMethods {
   testKey: M<[p: ApiProviderId], WithSettings>;
   /** Check a typed key with its service, and save it only if it works. */
   connectKey: M<[p: KeyOwner, k: string], WithSettings>;
+  /** The same with what is in the clipboard. */
+  pasteKey: M<[p: KeyOwner], WithSettings>;
+  /** Where to get a key, in the browser. */
+  openKeySite: M<[p: KeyOwner], void>;
   setModel: M<[p: ApiProviderId, m: string], WithSettings>;
   /** Model `claude --model` takes (config llm.claudeCode.model). */
   setClaudeCodeModel: M<[m: string], WithSettings>;
-  /** Model of the project's own LLM (config llm.cloud.model); refused without Pro. */
-  setCloudModel: M<[m: string], WithSettings>;
+  /** Version of the project's own models (config llm.cloud.model, asr.hosted.model); refused without Pro. */
+  setCloudModel: M<[kind: "text" | "speech", m: string], WithSettings>;
   /** Claude Code's install guide, in the browser. */
   openClaudeCodeSetup: M<[], void>;
-  setAsrEngine: M<[e: "whisper-local" | "soniox"], AiSettings>;
+  setAsrEngine: M<[e: "whisper-local" | "soniox" | "hosted"], AiSettings>;
   /** Language of new meetings (config asr.language). */
   setMeetingLanguage: M<[l: MeetingLanguage], AiSettings>;
   setProfileName: M<[n: string], { ok: boolean; error?: string; name: string }>;
@@ -184,6 +189,8 @@ export interface IpcMethods {
   revealModels: M<[], void>;
   /** Line up the models this setup needs (onboarding; "Try again" after a failure). */
   ensureModels: M<[], ModelsView>;
+  /** Onboarding: what to download (null = what suits this computer), now or later. */
+  setUpModels: M<[choice: SetupChoice | null, start: boolean], ModelsView>;
   // meeting-detection popup window only
   promptAnswer: M<[action: PromptAction], void>;
   /** The popup measured itself: shrink the window to the bar it drew (src/electron/renderer/prompt.ts). */
@@ -197,12 +204,15 @@ export interface IpcMethods {
   finishOnboarding: M<[], void>;
   // newer version (app/update.ts)
   openUpdate: M<[], void>;
+  installUpdate: M<[], void>;
   dismissUpdate: M<[], void>;
   // account (app/account.ts); the outcome is in AppState.account
   signIn: M<[], void>;
   cancelSignIn: M<[], void>;
   signOut: M<[], void>;
-  openUpgrade: M<[feature: FeatureId], void>;
+  openUpgrade: M<[feature: FeatureId | null], void>;
+  /** The privacy page, in the browser. */
+  openPrivacyPage: M<[], void>;
   /** The question after signing in was shown. */
   syncAsked: M<[], void>;
   /** The notice on Home that sync has stopped was closed. */
@@ -298,6 +308,8 @@ export const IPC_CHANNELS = {
   setKey: "settings:setKey",
   testKey: "settings:testKey",
   connectKey: "settings:connectKey",
+  pasteKey: "settings:pasteKey",
+  openKeySite: "settings:openKeySite",
   setModel: "settings:setModel",
   setClaudeCodeModel: "settings:setClaudeCodeModel",
   setCloudModel: "settings:setCloudModel",
@@ -318,6 +330,7 @@ export const IPC_CHANNELS = {
   selectModel: "models:select",
   revealModels: "models:reveal",
   ensureModels: "models:ensure",
+  setUpModels: "models:setUp",
   promptAnswer: "prompt:answer",
   promptSize: "prompt:size",
   onboardingInfo: "onboarding:info",
@@ -327,11 +340,13 @@ export const IPC_CHANNELS = {
   askBrowsers: "onboarding:askBrowsers",
   finishOnboarding: "onboarding:finish",
   openUpdate: "update:open",
+  installUpdate: "update:install",
   dismissUpdate: "update:dismiss",
   signIn: "account:signIn",
   cancelSignIn: "account:cancelSignIn",
   signOut: "account:signOut",
   openUpgrade: "account:openUpgrade",
+  openPrivacyPage: "account:openPrivacyPage",
   syncAsked: "sync:asked",
   syncDismiss: "sync:dismiss",
   setSyncKind: "sync:setKind",

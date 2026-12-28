@@ -66,8 +66,8 @@ rebuilding for Electron's ABI; for 16kHz mono WASM is more than enough). Electro
   [docs/design/speakers.md](docs/design/speakers.md)).
 - Account/login/sync, Notion/Slack integration. The only exception: Pro features the project owner has decided on, built on the framework in
   [docs/design/pro.md](docs/design/pro.md).
-- Auto-update. Only **notify of a new version** (read `https://notes.gomnote.app/v1/latest.json`, banner + tray line); the user downloads and installs it.
-  See "Update notice" in [docs/design/app.md](docs/design/app.md).
+- Auto-update on Windows or from source: only **notify of a new version** (read `https://notes.gomnote.app/v1/latest.json`, banner + tray line). The installed app on
+  macOS updates itself, never during a recording or while notes are made. See "Update notice" and "Self-update" in [docs/design/app.md](docs/design/app.md).
 - GPU fallback, RTF measurement, automatic model downgrade.
 - Fancy UI. App = tray icon + window (sidebar with the meeting list + details on the right). No account, no sync, no
   notes editor, no editing of the transcript. Only the "My notes" box (auto-saved, each Enter a line to drag or delete) and editing the summary
@@ -178,7 +178,8 @@ GOMNOTE_SCREENSHOT=/tmp/a.png GOMNOTE_SCREENSHOT_VIEW=<settings[:models|terms|te
 # add GOMNOTE_SCREENSHOT_CLICK='[data-action="more"];[data-action="resummarizeMenu"]' to click (open a menu) before the screenshot
 # add GOMNOTE_SCREENSHOT_SCALE=2 for a Retina 2x image (2240×1440) whatever the display (README screenshots: docs/screenshots/)
 GOMNOTE_SELFTEST=10 GOMNOTE_RECORDINGS_DIR=/tmp/x ./scripts/run-app.sh  # record 10s then quit; isolated, doesn't touch the running app
-GOMNOTE_SCREENSHOT=/tmp/o.png GOMNOTE_SCREENSHOT_VIEW=onboarding:<1-3|welcome|permissions|you> GOMNOTE_RECORDINGS_DIR=… ./scripts/run-app.sh  # screenshot 1 onboarding step
+GOMNOTE_SCREENSHOT=/tmp/o.png GOMNOTE_SCREENSHOT_VIEW=onboarding:<1-4|welcome|models|permissions|you> GOMNOTE_RECORDINGS_DIR=… ./scripts/run-app.sh  # screenshot 1 onboarding step
+# add GOMNOTE_RAM_GB=8 / GOMNOTE_FREE_GB=6 (free disk) to see what the "models" step proposes on another computer (GOMNOTE_MODELS_DIR=<empty folder>: no models yet)
 ./scripts/first-run.sh [folder]       # open the app as on a new machine (separate app home/recordings/notes, runs alongside the real app) → real onboarding
 GOMNOTE_UPDATE_URL=http://127.0.0.1:8765/latest.json GOMNOTE_SCREENSHOT=/tmp/h.png GOMNOTE_RECORDINGS_DIR=… ./scripts/run-app.sh  # try the "new version" banner with a fake latest.json
 GOMNOTE_ONBOARDING=1 ./scripts/run-app.sh   # force onboarding on real data (or menu Gomnote → Welcome guide…)
@@ -203,7 +204,7 @@ npm run typecheck                     # src (main + renderer) and test (tsconfig
 npm run lint                          # Biome lint, warning = FAIL
 npm run format                        # Biome format (140 columns, CSS not formatted); CI checks with format:check
                                       # CI (.github/workflows/ci.yml, by hand only): typecheck + lint + format:check + test + licenses
-npm run release                       # release/*.dmg, Developer ID + notarized (needs an Apple Developer account); -- --adhoc to only try the packaging. docs/design/release.md
+npm run release                       # release/*.dmg + .zip (self-update), Developer ID + notarized (needs an Apple Developer account); -- --adhoc to only try the packaging. docs/design/release.md
                                       # Windows: release/*-x64-setup.exe (NSIS), needs a code signing certificate; -- --unsigned without one
 npm run licenses                      # generate LICENSES.txt, FAIL if a license is outside the whitelist
 ```
@@ -239,7 +240,7 @@ and record new decisions/measurements **in that file**, not here. Docs describe 
 | App layer, Electron, IPC, renderer, i18n, onboarding, folders | [docs/design/app.md](docs/design/app.md) |
 | Release build (.dmg, Windows installer), signing, permissions across updates | [docs/design/release.md](docs/design/release.md) |
 | Pro features: account, entitlements, lock | [docs/design/pro.md](docs/design/pro.md) |
-| Gomnote AI: our own LLM for Pro, through our server | [docs/design/cloud-llm.md](docs/design/cloud-llm.md) |
+| Gomnote AI: our own speech and text models for Pro, through our server | [docs/design/cloud-llm.md](docs/design/cloud-llm.md) |
 | Sync between a user's computers (built, in use on two computers; load test on Cloudflare before release) | [docs/design/sync.md](docs/design/sync.md) |
 | My notes, versions, comparison, action items, player, audio and PDF export | [docs/design/notes.md](docs/design/notes.md) |
 

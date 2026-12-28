@@ -40,21 +40,40 @@ export function viewSync(): Html {
     ...(on && feature === "available" ? onRows(sync.status) : []),
     // Without Pro too: what is on the server can always be deleted.
     ...(feature !== "locked" && (on || sync.data)
-      ? [
-          row(
-            tr("Synced data"),
-            tr("What your computers have synced is on the server, encrypted."),
-            html`<button class="btn" data-action="syncDeleteAll"${S.syncPc.busy ? html` disabled` : ""}>${tr("Delete…")}</button>`,
-          ),
-        ]
+      ? [dataRow(html`<button class="btn" data-action="syncDeleteAll"${S.syncPc.busy ? html` disabled` : ""}>${tr("Delete…")}</button>`)]
       : []),
   ];
+  const locked = feature !== "available";
   return html`${top === EMPTY ? "" : html`<div class="group-card">${top}</div>`}${on ? computersCard(sync.status, sync.computers) : ""}${
-    on || feature === "available" ? whatSyncs(sync) : ""
+    locked ? lockedPreview(sync, on, rows.length > 0) : whatSyncs(sync)
   }${
     rows.length ? html`<div class="group-card">${rows}</div>` : ""
   }<div class="note">${ICON.info}<span>${tr("Everything that syncs is encrypted on this computer before it is sent. We cannot read any of it. Your name and “About you and your work” are stored with your account instead, where our server can read them.")}</span></div>`;
 }
+
+/**
+ * Without access to the feature: the sections it would have, dimmed and out of reach (`inert`: no click, no focus). What still
+ * works then (this computer's list, deleting the synced data) is drawn by viewSync as usual, and left out here.
+ */
+function lockedPreview(sync: SyncView, hasComputers: boolean, hasData: boolean): Html {
+  const show = html`<button class="btn" disabled>${tr("Show")}</button>`;
+  return html`<div class="sync-locked" inert>
+    ${
+      hasComputers
+        ? ""
+        : html`<div class="sec">${tr("Your computers")}</div>
+    <div class="group-card"><div class="grow-row"><span class="pc-dot idle" aria-hidden="true"></span><span class="label">${tr("This computer")}<small>${tr("Sync is off on this computer.")}</small></span></div></div>`
+    }
+    ${whatSyncs(sync)}
+    <div class="group-card">${codeRow(show)}${row(tr("Recently deleted"), tr("Deleted meetings can be brought back for 30 days"), show)}${
+      hasData ? "" : dataRow(html`<button class="btn" disabled>${tr("Delete…")}</button>`)
+    }</div>
+  </div>`;
+}
+
+const codeRow = (control: Html) =>
+  row(tr("Recovery code"), tr("Enter it on another computer to set up sync there. Keep it where only you can read it."), control);
+const dataRow = (control: Html) => row(tr("Synced data"), tr("What your computers have synced is on the server, encrypted."), control);
 
 // ───────────────────────── what syncs ─────────────────────────
 
@@ -182,13 +201,7 @@ export function renderSideSync(): void {
 }
 
 function onRows(status: SyncStatus | null): Html[] {
-  const rows = [
-    row(
-      tr("Recovery code"),
-      tr("Enter it on another computer to set up sync there. Keep it where only you can read it."),
-      html`<button class="btn" data-action="showSyncCode">${tr("Show")}</button>`,
-    ),
-  ];
+  const rows = [codeRow(html`<button class="btn" data-action="showSyncCode">${tr("Show")}</button>`)];
   if (status?.excluded || status?.libraryExcluded)
     rows.push(
       row(

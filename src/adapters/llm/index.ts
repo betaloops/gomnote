@@ -6,10 +6,11 @@ import { modelGate } from "../models/ram.js";
 import fs from "node:fs";
 import path from "node:path";
 import type { Config } from "../../core/config.js";
-import { findModel } from "../models/registry.js";
+import { findModel, modelName } from "../models/registry.js";
 import { AnthropicProvider } from "./anthropic/anthropic.js";
 import { API_PROVIDER_IDS, API_PROVIDERS, apiModel, setApiModel, type ApiProviderId } from "./apis.js";
-import { CloudLlmProvider, cloudLabel, RELAY_ENV } from "./cloud/cloud.js";
+import { RELAY_ENV } from "../../core/cloud.js";
+import { CloudLlmProvider, cloudLabel } from "./cloud/cloud.js";
 import { ClaudeCodeProvider, findClaude } from "./claude-code/claude-code.js";
 import { LlamaLocalProvider } from "./llama-local/llama-local.js";
 import { chatModels, listModels, OpenAICompatProvider } from "./openai/openai.js";
@@ -33,8 +34,7 @@ function localModelPath(cfg: Config): string {
 /** Why the local model cannot run (null = ready). */
 export function localMissing(cfg: Config): string | null {
   if (!fs.existsSync(cfg.paths.llamaServer)) return tr("llama-server is not built (npm run setup:llama)");
-  if (!fs.existsSync(localModelPath(cfg)))
-    return tr("the model {model} is not downloaded (npm run cli -- models pull {model})", { model: cfg.llm.local.model });
+  if (!fs.existsSync(localModelPath(cfg))) return tr("the model {model} is not downloaded", { model: modelName(cfg.llm.local.model) });
   return null;
 }
 
@@ -92,7 +92,8 @@ export function resolveLlm(cfg: Config, env: NodeJS.ProcessEnv = process.env): L
     if (withKey) return { kind: withKey, label: apiModel(cfg, withKey) };
   }
   const missing = localMissing(cfg);
-  if (p === "local" && missing) throw new Error(tr("llm.provider=local but {reason}", { reason: missing }));
+  // Not a throw either: a computer may have only the speech model (app/onboarding.ts, plan "speech").
+  if (p === "local" && missing) return { kind: "none", reason: missing };
   if (missing) return { kind: "none", reason: tr("no API key, and {reason}", { reason: missing }) };
   return { kind: "local", label: `local:${cfg.llm.local.model}`, modelPath: localModelPath(cfg) };
 }

@@ -1,4 +1,7 @@
 /** The project's own server (docs/design/pro.md): optional, and nothing here is called while signed out. */
+import { APP } from "./app.js";
+import type { AsrSegment } from "./asr.js";
+
 /** Settings → Profile. "" = not set. */
 export interface Profile {
   name: string;
@@ -82,10 +85,37 @@ export interface PartWrite {
   writeId: string;
 }
 
-/** A model of the project's own LLM, as the server offers it. */
+/**
+ * A version of the project's own models, as the server offers it ("max", "fast"). Which model of which company is behind it is the
+ * server's business and may change any day: the app shows the name and says that outside services are used, not which.
+ */
 export interface CloudModel {
   id: string;
   name: string;
+}
+
+/** Two kinds of them: for the summary and the proofreading, and for speech recognition. */
+export type OwnKind = "text" | "speech";
+
+/** The name while the server has not said it (offline, in the CLI). Any other id: a note made when notes named the model itself. */
+export function ownModelName(kind: OwnKind, id: string): string {
+  const version = { max: "Max", fast: "Fast" }[id];
+  return version ? `${APP.name}${kind === "speech" ? " Voice" : ""} ${version}` : `${APP.name} AI`;
+}
+
+/** Address of the app's relay (adapters/cloud/llm-relay.ts), its secret included. Set by the app for its own children only. */
+export const RELAY_ENV = `${APP.envPrefix}_LLM_RELAY`;
+
+/** One piece of a meeting, transcribed. `repeatable`: the same audio gives the same text again. */
+export interface CloudSpeech {
+  segments: AsrSegment[];
+  repeatable: boolean;
+}
+
+/** The body of a multipart request, with its Content-Type (which names the boundary). */
+export interface CloudForm {
+  type: string;
+  body: Uint8Array;
 }
 
 export type ItemOp = "delete" | "restore" | "keep" | "release";
@@ -116,8 +146,12 @@ export interface CloudClient {
   putPart(accessToken: string, w: PartWrite, content: Uint8Array): Promise<{ revision: number; seq: number }>;
   /** `seen`: the latest `seq` of the meeting known here; `conflict` when it was changed since. null = the server never had it. */
   changeItem(accessToken: string, o: { item: string; op: ItemOp; epoch: string; seen: number }): Promise<SyncItem | null>;
-  /** The default one first. */
+  /** The recommended one first. */
   llmModels(accessToken: string): Promise<CloudModel[]>;
   /** One request to the project's own LLM (JSON, docs/design/cloud-llm.md); the answer comes as JSON lines (schema/cloud.ts llmLineSchema). */
   completeLlm(accessToken: string, request: string, signal: AbortSignal): Promise<ReadableStream<Uint8Array>>;
+  /** The recommended one first; none = the server has no speech recognition (an older one, or no key set). */
+  speechModels(accessToken: string): Promise<CloudModel[]>;
+  /** A form with one piece of audio, passed on as it is; the answer is CloudSpeech (schema/cloud.ts speechSchema). */
+  transcribe(accessToken: string, form: CloudForm, signal: AbortSignal): Promise<unknown>;
 }

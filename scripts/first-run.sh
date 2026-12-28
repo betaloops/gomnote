@@ -2,7 +2,7 @@
 # Open the app as on a brand-new Mac, beside the one you use: its own app home (config, glossary,
 # folders, keys, app-state.json), recordings and notes in a throw-away folder. The onboarding shows
 # because there is no config.json yet. Models are the real app home's and vendor/ builds the repo's, so the
-# "On this Mac" checks are real (point <PREFIX>_MODELS_DIR at an empty folder to see them all missing).
+# onboarding has nothing to download (point <PREFIX>_MODELS_DIR at an empty folder to see it ask; <PREFIX>_RAM_GB, <PREFIX>_FREE_GB: another computer).
 #
 #   ./scripts/first-run.sh            # new folder each time
 #   ./scripts/first-run.sh /tmp/fresh # reuse it: quit halfway → onboarding again; finished → not

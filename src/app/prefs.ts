@@ -20,8 +20,14 @@ export interface Prefs {
   systemAudioAsked?: boolean;
   /** Models whose download the user cancelled: not started again by themselves (app/models.ts). */
   modelsHeld?: string[];
+  /** The user put off downloading the models the setup needs (onboarding): nothing downloads by itself until they press Download (app/models.ts). */
+  modelsLater?: boolean;
+  /** Models chosen before they were downloaded: they take over when they are here (app/models.ts). */
+  modelsWanted?: { whisper?: string; llm?: string };
   /** The newer version the user put aside ("Để sau"): not shown again; a later one is (app/update.ts). */
   updateSkipped?: string;
+  /** The version the app last prepared to install itself, and in how many launches: still not installed = stop trying (app/update.ts). */
+  updateTried?: { version: string; times: number };
   /** The account that was asked whether to turn sync on (app/sync.ts): asked once. */
   syncAsked?: string;
   /** The session ended while sync was on, and the user has neither signed in nor closed the notice since (app/sync.ts). */

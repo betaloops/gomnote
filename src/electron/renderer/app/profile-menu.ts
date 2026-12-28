@@ -5,7 +5,7 @@
 import { $, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
 import { closeMenu, showMenu } from "./actions.js";
-import { featureText } from "./lock.js";
+import { featureText, ownModelText, plan, planButton } from "./lock.js";
 import { renderSideSync } from "./sync.js";
 import { ICON, downloadTitle, etaText, initials, tr } from "./ui.js";
 
@@ -27,31 +27,20 @@ function llmText(): string {
   if (!llm || llm.kind === "none") return tr("No AI summary model");
   if (llm.kind === "local") return tr("{model} · on-device", { model: llm.label });
   if (llm.kind === "claude-code") return `${llm.label.replace(/^claude-code:/, "")} · Claude Code`;
-  if (llm.kind === "cloud") return `${llm.label.replace(/^[^:]*:/, "")} · ${featureText("llm").name}`;
+  if (llm.kind === "cloud") return ownModelText("text", llm.label);
   return `${llm.label} · API`;
-}
-
-/** Text only: the server sends features, not a plan. What a feature may do is still asked of `S.st.features` one by one. */
-function plan(): { state: FeatureState; ids: FeatureId[] } | null {
-  const all = Object.entries(S.st?.features ?? {}) as [FeatureId, FeatureState][];
-  const state = (["available", "expired", "locked"] as const).find((s) => all.some(([, x]) => x === s));
-  return state ? { state, ids: all.filter(([, x]) => x === state).map(([id]) => id) } : null;
 }
 
 function planCard(): Html {
   const p = plan();
   if (!p) return EMPTY;
-  const [title, sub] =
+  const sub =
     p.state === "available"
-      ? [tr("Pro plan"), p.ids.map((id) => featureText(id).name).join(", ")]
+      ? p.features.map((id) => featureText(id).name).join(", ")
       : p.state === "expired"
-        ? [tr("Pro plan has ended"), tr("Everything on this computer is still here")]
-        : [tr("Free plan"), tr("Record and summarize")];
-  const cta =
-    p.state === "available"
-      ? EMPTY
-      : html`<button class="btn" data-action="openLock" data-k="${p.ids[0]}">${p.state === "expired" ? tr("Renew") : tr("Upgrade")}</button>`;
-  return html`<div class="pm-plan ${p.state}"><span class="pm-text"><b>${title}</b><small>${sub}</small></span>${cta}</div>`;
+        ? tr("Everything on this computer is still here")
+        : tr("Record and summarize");
+  return html`<div class="pm-plan ${p.state}"><span class="pm-text"><b>${p.title}</b><small>${sub}</small></span>${planButton()}</div>`;
 }
 
 function card(): Html {

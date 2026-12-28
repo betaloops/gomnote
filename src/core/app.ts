@@ -31,6 +31,9 @@ export const UPDATE_URL = `${CLOUD_URL}/v1/latest.json`;
 /** Where "Upgrade" goes: the website sells, the app handles no payment. `?feature=<id>` says what was locked. */
 export const UPGRADE_URL = `https://${APP.domain}/pro`;
 
+/** What leaves the computer, and every company that may get it. The app itself does not name the ones behind the project's own models. */
+export const PRIVACY_URL = `https://${APP.domain}/privacy`;
+
 export function env(name: string): string | undefined {
   return process.env[`${APP.envPrefix}_${name}`];
 }

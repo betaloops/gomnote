@@ -18,7 +18,7 @@ import {
   type IpcMainEvent,
   type IpcMainInvokeEvent,
 } from "electron";
-import { APP, UPGRADE_URL } from "../../core/app.js";
+import { APP, PRIVACY_URL, UPGRADE_URL } from "../../core/app.js";
 import type { Profile } from "../../core/cloud.js";
 import type { Config } from "../../core/config.js";
 import { dictOf, isLangPref, lang, t } from "../../core/i18n/index.js";
@@ -26,19 +26,23 @@ import { isPromptAction } from "../../domain/meeting-detect/prompt.js";
 import type { RecorderMessage } from "../../core/recorder.js";
 import { SessionRepo } from "../../adapters/storage/sessions.js";
 import { createFolder, isFolderId, renameFolder } from "../../domain/folders/folders.js";
+import type { SetupSpeech } from "../ipc/views.js";
 import { REC_CHANNEL, type IpcMethod } from "../ipc/contract.js";
 import { handleIpc, installContractChannel, type Handler } from "../ipc/main.js";
 import { isMeetingId, meetingDir } from "../../app/meetings.js";
 import type { LineAssistant } from "../../app/line-ask.js";
 import type { MeetingService } from "../../app/meeting-service.js";
 import { writeMeetingDetect, writeSyncKind, writeUiLanguage } from "../../app/settings.js";
+import { API_PROVIDERS } from "../../adapters/llm/apis.js";
 import { CLAUDE_CODE_SETUP_URL } from "../../adapters/llm/claude-code/claude-code.js";
 import type { AccountService } from "../../app/account.js";
 import type { SyncService } from "../../app/sync.js";
 import type { SyncEngine } from "../../app/sync-engine.js";
 import type { AiSettingsService } from "../../app/ai-settings.js";
 import type { CloudLlm } from "../../app/cloud-llm.js";
-import type { ModelManager } from "../../app/models.js";
+import { type ModelManager, neededModels } from "../../app/models.js";
+import { modelsSetup, planProvider } from "../../app/onboarding.js";
+import { DISK_MARGIN } from "../../adapters/download.js";
 import type { MeetingDetectController } from "../../app/meeting-detect.js";
 import type { FolderService } from "../../app/folders.js";
 import type { TemplateService } from "../../app/templates.js";
@@ -94,6 +98,8 @@ export interface IpcContext {
   onboarding: {
     probeSystemAudio: () => Promise<"granted" | "denied" | "unknown">;
     systemAudio: () => "granted" | "denied" | "unknown";
+    /** Memory of this computer, bytes. */
+    totalRam: number;
   };
   audioMock: boolean;
   isolated: boolean;
@@ -151,15 +157,23 @@ export function installIpc(c: IpcContext): void {
     void c.cloudLlm?.load(); // what it brings comes with state.settingsRev
     return c.ai.settings();
   });
-  handle("setProvider", (p) => c.ai.setProvider(p));
+  handle("setProvider", (p) => {
+    c.models.forget("llm"); // chosen instead of the model on its way
+    return c.ai.setProvider(p);
+  });
   handle("setKey", (p, raw) => c.ai.setKey(p, raw));
   handle("setModel", (p, raw) => c.ai.setModel(p, raw));
-  handle("setCloudModel", (raw) => c.ai.setCloudModel(raw));
+  handle("setCloudModel", (kind, raw) => c.ai.setCloudModel(kind, raw));
   handle("setClaudeCodeModel", (raw) => c.ai.setClaudeCodeModel(raw));
   handle("openClaudeCodeSetup", () => shell.openExternal(CLAUDE_CODE_SETUP_URL));
   handle("connectKey", (p, raw) => c.ai.connectKey(p, raw));
+  handle("pasteKey", async (p) => c.ai.pasteKey(p, await clipboard.readText()));
+  handle("openKeySite", (p) => shell.openExternal(`https://${p === "soniox" ? "console.soniox.com" : API_PROVIDERS[p].console}`));
   handle("testKey", (p) => c.ai.testKey(p));
-  handle("setAsrEngine", (e) => c.ai.setAsrEngine(e));
+  handle("setAsrEngine", (e) => {
+    c.models.forget("whisper");
+    return c.ai.setAsrEngine(e);
+  });
   handle("setMeetingLanguage", (l) => c.ai.setMeetingLanguage(l));
   handle("setSonioxKey", (raw) => c.ai.setSonioxKey(raw));
   handle("testSonioxKey", () => c.ai.testSonioxKey());
@@ -170,7 +184,21 @@ export function installIpc(c: IpcContext): void {
   handle("cancelDownload", (id) => c.models.cancel(id));
   handle("deleteModel", (id) => c.models.remove(id));
   // Dev runs (screenshots…) never start the real multi-GB download.
-  handle("ensureModels", () => (c.isolated ? c.models.list() : c.models.ensure()));
+  handle("ensureModels", () => (c.isolated ? c.models.list() : c.models.accept()));
+  handle("setUpModels", (choice, start) => {
+    if (c.isolated) return c.models.list();
+    if (choice && choice.speech !== cfg.asr.engine) {
+      c.models.forget("whisper");
+      c.ai.setAsrEngine(choice.speech, { beforePro: true });
+    }
+    const provider = choice && planProvider(choice.text, cfg.llm.provider);
+    if (provider && provider !== cfg.llm.provider) {
+      c.models.forget("llm");
+      c.ai.setProvider(provider, { beforePro: true });
+    }
+    const o = { localLlm: (choice?.text ?? setup().plan) !== "speech" };
+    return start ? c.models.begin(o) : c.models.postpone(o);
+  });
   handle("selectModel", (kind, id) => ({ ...c.models.select(kind, id), settings: c.ai.settings() }));
   handle("revealModels", async () => {
     fs.mkdirSync(cfg.paths.modelsDir, { recursive: true });
@@ -208,12 +236,37 @@ export function installIpc(c: IpcContext): void {
     const s = systemPreferences.getMediaAccessStatus("microphone");
     return process.platform === "win32" && s !== "denied" && s !== "restricted" ? "granted" : s;
   };
+  /** What the "models" step proposes on this computer. */
+  const setup = () => {
+    const p = cfg.llm.provider;
+    const chosen = cfg.asr.engine;
+    const s = c.ai.settings();
+    const pending = (engine: SetupSpeech, localLlm = false) =>
+      c.models.pendingBytes(neededModels({ ...cfg, asr: { ...cfg.asr, engine } }, { localLlm }));
+    const base = pending("soniox");
+    const withSpeech = pending("whisper-local");
+    const models = c.models.list();
+    return modelsSetup({
+      totalRam: c.onboarding.totalRam,
+      freeDisk: models.freeBytes,
+      textModel: { name: models.llm.name, ramBytes: models.items.find((i) => i.id === models.llm.ref)?.ramBytes ?? 0 },
+      diskMargin: DISK_MARGIN,
+      bytes: { base, speech: withSpeech - base, text: pending("whisper-local", true) - withSpeech },
+      downloading: c.models.downloadingLarge(),
+      settled: c.models.settled() || chosen === "openai-compatible",
+      speech: chosen === "openai-compatible" ? "whisper-local" : chosen,
+      service: p === "local" || p === "auto" ? null : p,
+      sonioxKey: s.asr.sonioxKey.source !== null,
+      noOwnSpeech: !!s.cloud?.noSpeech,
+      claudeFound: s.claudeCode.command !== null,
+    });
+  };
   handle("onboardingInfo", () => ({
     mic: c.audioMock ? "granted" : micAccess(),
     audio: c.audioMock ? "granted" : c.onboarding.systemAudio(),
     // Meetings exist = recorded before = macOS has asked already.
     audioAsked: !!c.prefs.read().systemAudioAsked || new SessionRepo(root()).list().length > 0,
-    modelBytes: c.models.pendingBytes(),
+    models: setup(),
   }));
   handle("probeSystemAudio", () => c.onboarding.probeSystemAudio());
   handle("askBrowsers", () => c.detect.browserAccess());
@@ -249,14 +302,16 @@ export function installIpc(c: IpcContext): void {
     const r = c.update.available;
     if (r) await shell.openExternal(r.url);
   });
+  handle("installUpdate", () => c.update.restart());
   handle("dismissUpdate", () => c.update.dismiss());
   handle("signIn", () => c.account?.signIn());
   handle("cancelSignIn", () => c.account?.cancelSignIn());
   handle("signOut", () => c.account?.signOut());
   handle("openUpgrade", async (feature) => {
     c.account?.upgradeOpened();
-    await shell.openExternal(`${UPGRADE_URL}?feature=${feature}`);
+    await shell.openExternal(feature ? `${UPGRADE_URL}?feature=${feature}` : UPGRADE_URL);
   });
+  handle("openPrivacyPage", () => shell.openExternal(PRIVACY_URL));
   const sync = () => {
     if (!c.sync) throw new Error("no server in this build");
     return c.sync;
@@ -345,7 +400,7 @@ export function installIpc(c: IpcContext): void {
     c.prefs.write({ onboarding: "done" });
     state.onboarding = false;
     store.changed();
-    if (!c.isolated) c.models.ensure(); // skipped before the step that starts them: start now
+    if (!c.isolated) c.models.ensure(); // what the "models" step agreed to; put off or skipped there = only the small ones
   });
 
   // ── recording ──

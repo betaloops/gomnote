@@ -75,6 +75,7 @@ import { TermService } from "../app/terms.js";
 import { LiveTermSuggester, livePrompt, livePromptSent } from "../app/live-terms.js";
 import { LiveContextGuesser, liveLlm } from "../app/live-context.js";
 import { appUserModelId } from "./main/installed.js";
+import { selfUpdate } from "./main/self-update.js";
 import { installIpc } from "./main/ipc-handlers.js";
 import { forMeetingLanguage } from "../domain/lang/meeting-language.js";
 import { LineAssistant } from "../app/line-ask.js";
@@ -106,6 +107,9 @@ const selftestSec = Number(env("SELFTEST") ?? 0);
 const screenshot = env("SCREENSHOT"); // dev: <png path>; view from <PREFIX>_SCREENSHOT_VIEW
 // audio-mock (CLAUDE.md, additional architecture decision #1): play a file instead of the devices.
 const audioMock = env("AUDIO_MOCK");
+// Try the onboarding of another computer: <PREFIX>_RAM_GB, <PREFIX>_FREE_GB (free disk space). Only what it proposes changes.
+const fakeRamGb = Number(env("RAM_GB") ?? 0);
+const fakeDiskGb = Number(env("FREE_GB") ?? 0);
 const isolated = selftestSec > 0 || !!screenshot || !!audioMock;
 // Onboarding shown whatever app-state.json says: <PREFIX>_ONBOARDING=1, or a screenshot of it.
 const onboardingForced = env("ONBOARDING") === "1" || (!!screenshot && parseOnboardingView(env("SCREENSHOT_VIEW") ?? "") !== null);
@@ -131,6 +135,7 @@ const store = new Store({
   queue: [],
   llm: { kind: "none", label: "" }, // set below, once the settings service exists
   asr: { cloud: false, name: "" },
+  ownModels: { text: {}, speech: {} },
   settingsRev: 0,
   lastError: null,
   profileName: cfg.profile.name,
@@ -148,6 +153,7 @@ const store = new Store({
   },
   onboarding: false,
   download: null,
+  modelsLater: 0,
   queueWait: null,
   termsPending: 0,
   update: null,
@@ -157,19 +163,26 @@ const store = new Store({
 });
 const state = store.state;
 
-/** Newer version (app/update.ts): tells, never installs. <PREFIX>_UPDATE_URL: another latest.json (test). */
+/** Newer version (app/update.ts). <PREFIX>_UPDATE_URL: another latest.json (test). */
 const update = new UpdateService({
   current: app.getVersion(),
   fetch: () => fetchLatest(env("UPDATE_URL") ?? UPDATE_URL, { version: app.getVersion() }),
   prefs,
-  onChange: (r) => {
-    state.update = r && { version: r.version, notes: r.notes };
+  self:
+    cfg.update.install && !isolated
+      ? selfUpdate({ dir: homeFile("update"), current: app.getVersion(), leaving: () => leaving(), quit: () => app.quit(), log })
+      : null,
+  recording: () => !!state.recording || !!state.busy,
+  working: () => !!(state.recording || state.busy || state.processing || state.queue.length),
+  onChange: (r, ready) => {
+    state.update = r && { version: r.version, notes: r.notes, ready };
     store.changed();
   },
   log,
 });
+store.subscribe(() => update.appChanged());
 
-/** The project's own LLM; set in createCloud. */
+/** The project's own models; set in createCloud. */
 let cloudLlm: CloudLlm | null = null;
 
 const ai = new AiSettingsService({
@@ -181,15 +194,17 @@ const ai = new AiSettingsService({
   env: process.env,
   lang,
   cloudLlm: () => cloudLlm,
-  changed: ({ llm, asr }) => {
+  changed: ({ llm, asr, ownModels }) => {
     state.llm = llm;
     state.asr = asr;
+    state.ownModels = ownModels;
     store.changed();
     autoDownload(); // e.g. switched to the local LLM, or to whisper on this computer
   },
 });
 state.llm = ai.llmInfo();
 state.asr = ai.asrView();
+state.ownModels = ai.ownModels();
 
 /** Cài đặt → Hồ sơ; signed in, kept the same as the account's. */
 const profile = new ProfileService({ cfg, configFile: userConfig, store });
@@ -357,17 +372,24 @@ const models = new ModelManager({
   },
   settingsChanged: () => ai.refresh(),
   needed: () => neededModels(cfg, { localLlm: ai.usesLocalLlm() }),
+  later: { read: () => !!prefs.read().modelsLater, write: (on) => prefs.write({ modelsLater: on }) },
+  ...(fakeDiskGb ? { freeBytes: () => fakeDiskGb * 1e9 } : {}),
   held: { read: () => prefs.read().modelsHeld ?? [], write: (ids) => prefs.write({ modelsHeld: ids }) },
+  wanted: { read: () => prefs.read().modelsWanted ?? {}, write: (w) => prefs.write({ modelsWanted: w }) },
+  use: (kind) => void (kind === "whisper" ? ai.setAsrEngine("whisper-local") : ai.setProvider("local")),
+  cloud: (kind) => (kind === "whisper" ? cfg.asr.engine !== "whisper-local" && !ai.standIn().asr : !ai.usesLocalLlm() && !ai.standIn().llm),
   log,
 });
 
 /**
- * The models this setup needs download by themselves once the onboarding is over (app/models.ts ensure).
+ * The models this setup needs download by themselves once the onboarding is over, unless put off there (app/models.ts ensure).
  * Off until launch is done (and always in dev runs: a screenshot must not start a 9 GB download).
  */
 let autoDownloads = false;
 function autoDownload(): void {
-  if (autoDownloads && !state.onboarding) models.ensure();
+  if (!autoDownloads || state.onboarding) return;
+  models.ensure();
+  downloadChanged(); // the settings change how much was put off
 }
 
 /** What the sidebar, the onboarding, the Dock and the tray show. Pushed only when its coarse view changes. */
@@ -376,7 +398,10 @@ let hadDownload = false;
 function downloadChanged(): void {
   const d = models.summary();
   state.download = d;
-  const key = d ? `${d.state}|${d.pct}|${d.current}|${d.left}|${d.etaSec === null ? "" : Math.ceil(d.etaSec / 60)}|${d.error ?? ""}` : "";
+  state.modelsLater = models.laterBytes();
+  const key =
+    `${state.modelsLater}|` +
+    (d ? `${d.state}|${d.pct}|${d.current}|${d.left}|${d.etaSec === null ? "" : Math.ceil(d.etaSec / 60)}|${d.error ?? ""}` : "");
   if (key === downloadKey) return;
   downloadKey = key;
   // Line done and every needed model here: say so once (silent, quy tắc #2).
@@ -386,10 +411,20 @@ function downloadChanged(): void {
   store.changed();
 }
 
+/** Models of what runs now: those of the choice, or of the local model standing in for a service that is not connected. */
+const modelsRunning = () => neededModels(ai.running(), { localLlm: ai.usesLocalLlm(ai.running()) });
+
 /** The notes queue waits for a model of the next note still downloading (shown on the waiting meetings). */
 function queueWait(): string | null {
-  const names = models.pendingNeeded();
-  return names.length ? t("waiting for {models} to download", { models: names.join(", ") }) : null;
+  const ids = modelsRunning();
+  const names = models.pendingNeeded(ids);
+  if (names.length) return t("waiting for {models} to download", { models: names.join(", ") });
+  if (models.laterBytes()) return t("waiting for the AI models, not downloaded yet");
+  // A stand-in is never downloaded by itself: the user chose a cloud service, and may connect it any moment.
+  const chosen = neededModels(cfg, { localLlm: ai.usesLocalLlm() });
+  return models.missingNeeded(ids.filter((id) => !chosen.includes(id))).length
+    ? t("waiting: connect the chosen service or download a model in Settings → AI models")
+    : null;
 }
 const promptWindow = new PromptWindow(here);
 let captureWin: BrowserWindow | null = null;
@@ -417,6 +452,7 @@ const cli = new CliRunner({
   configFile: () => (fs.existsSync(userConfig) ? userConfig : undefined),
   templatesFile: () => (fs.existsSync(templatesFile()) ? templatesFile() : undefined),
   childEnv: () => ai.childEnv(),
+  flags: (command) => ai.cliFlags(command),
   plainEnv: () => ({ ...process.env, [`${APP.envPrefix}_UI_LANG`]: lang() }),
   log,
 });
@@ -425,7 +461,7 @@ const live = new LiveWorker({
   store,
   enabled: () => cfg.live.enabled,
   // The transcript during the meeting needs speech recognition on this computer (downloads wait while recording).
-  missingModels: () => models.missingNeeded(neededModels(cfg, { localLlm: false })).length > 0,
+  missingModels: () => models.missingNeeded(neededModels(ai.running(), { localLlm: false })).length > 0,
   spawn: (dir, part, h) => cli.live(dir, part, h),
   sendSegments: (s) => {
     send("live", s);
@@ -517,7 +553,7 @@ const recording = new RecordingController({
 });
 
 /** Config of the meeting being recorded: its language is the one it started with, whatever is chosen since. */
-const meetingCfg = () => forMeetingLanguage(cfg, recording.session?.language);
+const meetingCfg = () => forMeetingLanguage(ai.running(), recording.session?.language);
 
 const liveTerms = new LiveTermSuggester({
   store,
@@ -535,8 +571,8 @@ const liveContext = new LiveContextGuesser({
   session: () => recording.session,
   glossaryFiles: () => cfg.paths.glossaryFiles,
   lexiconFiles: () => cfg.paths.lexiconFiles,
-  enabled: () => (!meetingCfg().live.autoContext ? "disabled" : livePromptSent(cfg) ? "on" : "no-prompt"),
-  llm: () => liveLlm(cfg, ai.childEnv()),
+  enabled: () => (!meetingCfg().live.autoContext ? "disabled" : livePromptSent(meetingCfg()) ? "on" : "no-prompt"),
+  llm: () => liveLlm(ai.running(), ai.childEnv()),
   folder: () => {
     const id = recording.session?.folder;
     return store.state.folders.find((f) => f.id === id)?.name ?? "";
@@ -574,7 +610,7 @@ const meetings = new MeetingService({
   },
 });
 
-const lines = new LineAssistant({ root, store, config: () => cfg, env: () => ai.childEnv(), log });
+const lines = new LineAssistant({ root, store, config: () => ai.running(), env: () => ai.childEnv(), log });
 
 // ───────────────────────── tray, menus ─────────────────────────
 
@@ -639,7 +675,8 @@ const menuActions: MenuActions = {
   openRecordings: () => void openDir(root()),
   update: () => {
     const r = update.available;
-    if (r) void shell.openExternal(r.url);
+    if (state.update?.ready) update.restart();
+    else if (r) void shell.openExternal(r.url);
   },
 };
 
@@ -865,6 +902,14 @@ async function takeScreenshot(file: string): Promise<void> {
 
 // ───────────────────────── app ─────────────────────────
 
+/** Quitting for good, nothing is being recorded: windows may close, helpers stop. */
+function leaving(): void {
+  quitting = true;
+  void lines.cancel();
+  detect.stop();
+  cloud?.engine.stop();
+}
+
 // audio-mock must never write fake meetings among the user's real ones.
 if (audioMock && !env("RECORDINGS_DIR")) {
   console.error(`${APP.envPrefix}_AUDIO_MOCK needs ${APP.envPrefix}_RECORDINGS_DIR (a disposable folder).`);
@@ -924,10 +969,7 @@ if (!app.requestSingleInstanceLock()) {
       void recording.stop({ process: false }).finally(() => app.quit());
       return;
     }
-    quitting = true;
-    void lines.cancel();
-    detect.stop();
-    cloud?.engine.stop();
+    leaving();
   });
 
   void app.whenReady().then(async () => {
@@ -978,7 +1020,7 @@ if (!app.requestSingleInstanceLock()) {
       send,
       meetingsChanged,
       languageChanged,
-      onboarding: { probeSystemAudio, systemAudio: () => systemAudio },
+      onboarding: { probeSystemAudio, systemAudio: () => systemAudio, totalRam: fakeRamGb ? fakeRamGb * 2 ** 30 : os.totalmem() },
       audioMock: !!audioMock,
       isolated,
       log,
@@ -1012,6 +1054,7 @@ if (!app.requestSingleInstanceLock()) {
       new Promise<void>((r) => captureWin!.webContents.once("did-finish-load", () => r())),
       new Promise<void>((r) => win.webContents.once("did-finish-load", () => r())),
     ]);
+    downloadChanged();
     store.changed();
     log(`${APP.name} ready; recordings: ${root()}; notes: ${cfg.paths.outputDir}`);
     log(`llm: ${state.llm.kind} (${state.llm.label})`);
@@ -1023,7 +1066,7 @@ if (!app.requestSingleInstanceLock()) {
     if (selftestSec > 0) return selftest();
     if (cfg.meetingDetect.enabled) detect.start();
     autoDownloads = !isolated;
-    autoDownload(); // not while the onboarding shows: it starts them itself (ensureModels), or finishing does
+    autoDownload(); // not while the onboarding shows: its "models" step asks first
     recoverInterrupted(root(), log);
     await recoverCrashed();
   });

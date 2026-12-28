@@ -13,8 +13,11 @@
  *                      segments (OpenAI-style). Sends audio off the machine.
  *   soniox             Soniox async API (vi + en hints, glossary as context terms).
  *                      Sends audio off the machine.
+ *   hosted             the project's own service, for accounts with Pro (docs/design/cloud-llm.md).
+ *                      Sends audio off the machine.
  */
 import type { Config } from "../../core/config.js";
+import { ownModelName } from "../../core/cloud.js";
 import { modelLabel } from "../models/registry.js";
 import { ASR_ENGINES, type AsrSegment, type AsrEngine, type AsrSessionContext, type AsrEngineId, type AsrInfo } from "../../core/asr.js";
 
@@ -99,6 +102,12 @@ export const ASR_ENGINE_DEFS: Record<AsrEngineId, AsrEngineDef> = {
     },
     create: async (cfg, ctx) => (await import("./soniox/soniox.js")).SonioxEngine.fromConfig(cfg, ctx),
     realtime: (cfg) => cfg.asr.soniox.realtime,
+  },
+  hosted: {
+    describe: (cfg) => ({ cloud: true, name: ownModelName("speech", cfg.asr.hosted.model) }),
+    // Always sent; the server drops it when the model behind the version does better without.
+    promptUse: () => ({ sent: true }),
+    create: async (cfg) => (await import("./hosted/hosted.js")).HostedEngine.fromConfig(cfg),
   },
 };
 

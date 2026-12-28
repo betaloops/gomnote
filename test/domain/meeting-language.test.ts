@@ -3,10 +3,10 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { findModel } from "../../src/adapters/models/registry.js";
+import { MODELS } from "../../src/adapters/models/registry.js";
 import { RecordingSession } from "../../src/adapters/recorder/session.js";
 import { readSession } from "../../src/adapters/storage/sessions.js";
-import { speechPicks } from "../../src/app/model-picks.js";
+import { speechModels } from "../../src/app/model-picks.js";
 import { MEETING_LANGUAGES } from "../../src/core/asr.js";
 import { loadConfig } from "../../src/core/config.js";
 import { forMeetingLanguage, sessionLanguage } from "../../src/domain/lang/meeting-language.js";
@@ -61,13 +61,13 @@ describe("English meeting prompts", () => {
   });
 });
 
-describe("speechPicks", () => {
-  it("three existing models per language, one recommended", () => {
+describe("speechModels", () => {
+  it("every whisper model has a line, one of them recommended per language", () => {
+    const whisper = MODELS.filter((m) => m.kind === "whisper").map((m) => m.id);
     for (const l of MEETING_LANGUAGES) {
-      const picks = speechPicks(l);
-      expect(picks).toHaveLength(3);
-      expect(picks.filter((p) => p.recommended)).toHaveLength(1);
-      for (const p of picks) if (p.engine === "whisper-local") expect(findModel(p.id)?.kind).toBe("whisper");
+      const notes = speechModels(l, { realtime: true, useGlossary: false });
+      expect(Object.keys(notes).sort()).toEqual([...whisper, "soniox", "max", "fast"].sort());
+      expect(whisper.filter((id) => notes[id]?.recommended)).toHaveLength(1);
     }
   });
 });

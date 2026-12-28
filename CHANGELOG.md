@@ -15,8 +15,8 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
   - Works offline. Edits made on two computers are merged; two edits of the same place in "My notes" are both kept.
   - "Keep only on this computer" leaves a meeting out. Deleted meetings can be restored for 30 days (notes, not the recording).
   - Settings → Sync lists your computers and when each last synced. From there: remove a computer, make a new recovery code, turn sync off, delete the synced data.
-- Gomnote AI (Pro): Claude and GPT models for proofreading and summaries without an API key, chosen in Settings → AI models. The text goes through our server to
-  Anthropic or OpenAI; the server keeps none of it, only how much was used. Recordings are never sent.
+- Gomnote AI (Pro): speech recognition, proofreading and summaries in the cloud without an API key, chosen in Settings → AI models. Each comes as Max (recommended) and Fast.
+  The text, or the audio when it is the speech model, goes through our server to outside AI services; the server keeps none of it, only how much was used.
 - Export a meeting as a PDF: summary, transcript, "My notes".
 - Edit the summary line by line: click the words to change them; the grip before a line deletes it, adds one below, or turns a point into an action item and back. Drag the grip to
   move a line, also between sections. "Undo" after deleting or moving. A summary you edited is kept when you summarize again.
@@ -31,9 +31,21 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
   - An installer for the current user, no administrator needed. Updating or uninstalling keeps recordings, notes and models.
   - The app has its own executable, with Gomnote's name, icon and version in the taskbar, Task Manager, notifications and About.
   - Shortcuts use Ctrl, and texts name Windows' own places (Windows Settings, Recycle Bin, the icon near the clock).
-- Profile button at the bottom of the sidebar, with profile, plan and settings.
+- Profile button at the bottom of the sidebar, with profile, plan and settings. The plan is also in Settings → Profile.
+- The installed app on macOS updates itself: it downloads a new version in the background, never during a recording, and installs it when you quit or click "Restart now".
 
 ### Changed
+- The welcome guide asks before downloading the AI models, and says how much. "Later" puts them off: recording works, and the notes are made once the models are here. Only two small ones (30 MB) always download by themselves.
+  - With a Claude plan or an API key, only the speech models are downloaded (3.1 GB instead of 8.8 GB).
+  - Speech recognition can be Soniox or Gomnote AI instead: then Whisper is not downloaded. Gomnote AI can also write the summaries. It needs Pro; the guide says how to get it.
+  - On a computer with less than 16 GB of memory it proposes the speech models only. It also says when the disk is too full.
+- Local summary model chosen but not downloaded: the meeting still gets its transcript, instead of an error.
+- Settings → AI models is one short page: a Speech model and a Text model, each with a service and a model to pick, and one line about it.
+  - A choice takes effect at once. The key can come later; until then the model on your computer does the work, and the page says so.
+  - Only the services you use are listed. The key is pasted on the page, without a dialog.
+  - "Claude" uses your Claude plan through Claude Code; "Anthropic API" uses an API key, billed by use.
+  - A model that is not on your computer downloads when you choose it and takes over when it is ready.
+  - Removing a key keeps your choice.
 - The Anthropic API uses Claude Opus 5.6 by default; Haiku 5.5 is no longer offered.
 - The check for a new version asks `https://notes.gomnote.app/v1/latest.json`. The old address leads there, so 0.1.0 still gets the notice.
 - An action item is ticked by its box only; a click on its words edits them.

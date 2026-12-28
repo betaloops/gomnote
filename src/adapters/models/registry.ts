@@ -5,14 +5,9 @@
  * from the publisher and verified by SHA-256. Any model whose license is not
  * on the whitelist is refused, including custom ones loaded via a manifest.
  */
-import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { pipeline } from "node:stream/promises";
-import { Readable, Transform } from "node:stream";
-import { t } from "../../core/i18n/index.js";
-import { HttpError } from "../../core/errors.js";
-import { replaceFile } from "../storage/replace.js";
+import { downloadFile, type DownloadOptions } from "../download.js";
 
 const ALLOWED_MODEL_LICENSES = ["MIT", "Apache-2.0", "BSD-2-Clause", "BSD-3-Clause", "CC-BY-4.0"] as const;
 
@@ -196,92 +191,12 @@ export function modelName(ref: string): string {
   return findModel(ref)?.name ?? modelLabel(ref);
 }
 
-async function sha256File(p: string, hash = crypto.createHash("sha256")): Promise<crypto.Hash> {
-  for await (const chunk of fs.createReadStream(p)) hash.update(chunk as Buffer);
-  return hash;
-}
-
-/** Disk space left on top of a download, so the Mac is not filled to the last byte. */
-const DISK_MARGIN = 500 * 1024 * 1024;
-
-export interface PullOptions {
-  log?: (m: string) => void;
-  /** Bytes on disk so far (resumed part included) of `total`. Called per network chunk. */
-  onProgress?: (done: number, total: number) => void;
-  /** Abort keeps `<file>.part`: the next pull resumes it. */
-  signal?: AbortSignal;
-  fetch?: typeof fetch;
-  /** Free bytes on the models' volume. Default: statfs. */
-  freeBytes?: (dir: string) => number;
-}
-
-export function freeDiskBytes(dir: string): number {
-  const s = fs.statfsSync(dir);
-  return s.bavail * s.bsize;
-}
-
-const gb = (b: number) => `${(b / 1e9).toFixed(1)} GB`;
-
-/**
- * Download a registry model into modelsDir and verify its SHA-256, hashing while it streams (no second
- * pass over gigabytes). A `.part` left by an interrupted pull is resumed with an HTTP Range request; a
- * server that ignores Range sends the whole file again. The file appears under its real name only once
- * verified, so "the file exists" means "the model is usable".
- */
-export async function pullModel(id: string, modelsDir: string, o: PullOptions = {}): Promise<string> {
-  const log = o.log ?? console.error;
+/** Download a registry model into modelsDir and verify it (adapters/download.ts): "the file exists" means "the model is usable". */
+export async function pullModel(id: string, modelsDir: string, o: DownloadOptions = {}): Promise<string> {
   const entry = findModel(id);
   if (!entry) throw new Error(`Unknown model "${id}". Known: ${MODELS.map((m) => m.id).join(", ")}`);
   assertLicenseAllowed(entry);
-  fs.mkdirSync(modelsDir, { recursive: true });
   const dest = path.join(modelsDir, entry.file);
-  if (fs.existsSync(dest) && (await sha256File(dest)).digest("hex") === entry.sha256) {
-    log(`${id}: already present and verified.`);
-    return dest;
-  }
-  const tmp = `${dest}.part`;
-  let have = fs.existsSync(tmp) ? fs.statSync(tmp).size : 0;
-  if (have >= entry.bytes) {
-    fs.rmSync(tmp, { force: true }); // complete but never verified (or larger): start over
-    have = 0;
-  }
-  const free = (o.freeBytes ?? freeDiskBytes)(modelsDir);
-  if (entry.bytes - have + DISK_MARGIN > free) {
-    throw new Error(
-      t("Not enough disk space for {model}: it needs {need} more and {free} is free.", {
-        model: entry.name,
-        need: gb(entry.bytes - have + DISK_MARGIN),
-        free: gb(free),
-      }),
-    );
-  }
-  log(`${id}: downloading ${(entry.bytes / 1e9).toFixed(2)} GB from ${entry.url}${have ? ` (resuming at ${gb(have)})` : ""}`);
-  const res = await (o.fetch ?? fetch)(entry.url, { headers: have ? { Range: `bytes=${have}-` } : {}, signal: o.signal });
-  if (!res.ok || !res.body) throw new HttpError(res.status, t("Download failed: HTTP {status}", { status: res.status }));
-  if (have && res.status !== 206) have = 0; // Range ignored: the body is the whole file
-  const hash = have ? await sha256File(tmp) : crypto.createHash("sha256");
-  let done = have;
-  o.onProgress?.(done, entry.bytes);
-  const count = new Transform({
-    transform(chunk: Buffer, _enc, cb) {
-      hash.update(chunk);
-      done += chunk.length;
-      o.onProgress?.(done, entry.bytes);
-      cb(null, chunk);
-    },
-  });
-  await pipeline(
-    Readable.fromWeb(res.body as import("node:stream/web").ReadableStream),
-    count,
-    fs.createWriteStream(tmp, { flags: have ? "a" : "w" }),
-    { signal: o.signal },
-  );
-  const got = hash.digest("hex");
-  if (got !== entry.sha256) {
-    fs.rmSync(tmp, { force: true });
-    throw new Error(t("{model}: the downloaded file is damaged (SHA-256 mismatch). Try again.", { model: entry.name }));
-  }
-  replaceFile(tmp, dest);
-  log(`${id}: verified → ${dest}`);
+  await downloadFile(entry, dest, o);
   return dest;
 }

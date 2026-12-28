@@ -35,7 +35,7 @@ import { lineAction, settleLine } from "./line-edit.js";
 import { noteAction } from "./notes-edit.js";
 import { liveTermAct, pickAbout, setLiveFolder } from "./live.js";
 import { loadSettings } from "./settings.js";
-import { closeKeyDialog, connectKey, keyOf, openKeyDialog, ownerName, removeKeyText } from "./key-dialog.js";
+import { aiAct } from "./ai-models.js";
 import { closeLockDialog, openLockDialog } from "./lock.js";
 import { closePdfDialog, exportPdf, openPdfDialog } from "./pdf-dialog.js";
 import {
@@ -52,7 +52,7 @@ import {
   syncStep,
   turnOffSync,
 } from "./sync.js";
-import { obAct } from "./onboarding.js";
+import { obAct, toggleMeetingDetect } from "./onboarding.js";
 import { toggleProfileMenu } from "./profile-menu.js";
 import { addTermFrom, filterTerms, loadTerms, termsAct } from "./terms.js";
 import { leaveTpl, tplAct, tplTyped } from "./tpl-edit.js";
@@ -86,51 +86,6 @@ export async function loadDetail(): Promise<void> {
   if (!d) S.route = { view: "home" };
 }
 
-/** A local model becomes the choice: `ref` already chosen = nothing to write. */
-async function pickLocal(kind: "whisper" | "llm", ref: string): Promise<string | null> {
-  if (ref === (kind === "whisper" ? S.models?.whisper.ref : S.models?.llm.ref)) return null;
-  const r = await B.selectModel(kind, ref);
-  S.models = r.models;
-  S.settings = r.settings;
-  return r.ok ? null : (r.error ?? tr("Could not save."));
-}
-
-/**
- * Cài đặt → Model AI, "Use": `whisper:<ref>`, `soniox` (speech) or `local:<ref>`, `api:<provider>:<model>`, `cc:<model>` (notes).
- * Sets the engine / provider and its model together. A cloud model without a key asks for it first: nothing changes
- * until the key works (key-dialog.ts calls back here with the same choice).
- */
-async function chooseAi(v: string): Promise<void> {
-  const [kind, rest = ""] = v.split(/:(.*)/s);
-  const speech = kind === "whisper" || kind === "soniox";
-  const owner = kind === "soniox" ? "soniox" : kind === "api" ? (rest.split(":")[0] as ApiProviderId) : null;
-  if (owner && S.settings && !keyOf(S.settings, owner).source) return openKeyDialog(owner, v);
-  S.modelStatus = null;
-  S.modelsStatus = null;
-  S.customModel = null;
-  let error: string | null = null;
-  if (kind === "whisper" || kind === "local") {
-    error = await pickLocal(kind === "whisper" ? "whisper" : "llm", rest);
-    if (!error) S.settings = speech ? await B.setAsrEngine("whisper-local") : await B.setProvider("local");
-  } else if (kind === "soniox") S.settings = await B.setAsrEngine("soniox");
-  else if (kind === "api") {
-    const [p, model = ""] = rest.split(/:(.*)/s) as [ApiProviderId, string];
-    const r = await B.setModel(p, model);
-    S.settings = r.ok ? await B.setProvider(p) : r.settings;
-    if (!r.ok) error = r.error ?? tr("Could not save.");
-  } else if (kind === "cloud") {
-    const r = await B.setCloudModel(rest);
-    S.settings = r.ok ? await B.setProvider("cloud") : r.settings;
-    if (!r.ok) error = r.error ?? tr("Could not save.");
-  } else if (kind === "cc") {
-    const r = await B.setClaudeCodeModel(rest);
-    S.settings = r.ok ? await B.setProvider("claude-code") : r.settings;
-    if (!r.ok) error = r.error ?? tr("Could not save.");
-  }
-  if (error) S[speech ? "modelsStatus" : "modelStatus"] = { kind: "bad", text: error };
-  renderMain(true);
-}
-
 export async function go(r: Route, o: { tab?: Tab } = {}): Promise<void> {
   const changed = JSON.stringify(r) !== JSON.stringify(S.route);
   if (changed && (r.view === "settings" || r.view === "meeting")) S.before = S.route;
@@ -143,8 +98,11 @@ export async function go(r: Route, o: { tab?: Tab } = {}): Promise<void> {
     if (r.view !== "meeting" || S.detail?.id !== r.id) S.detail = null;
     S.tab = o.tab ?? "summary";
     S.keyStatus = {};
+    S.keyEdit = {};
     S.customModel = null;
-    S.modelStatus = null;
+    S.aiCards = {};
+    S.aiError = {};
+    S.claudeStatus = null;
     S.modelsStatus = null;
     S.txQuery = null;
     S.activeAt = null;
@@ -163,14 +121,15 @@ export async function go(r: Route, o: { tab?: Tab } = {}): Promise<void> {
 
 export function closeMenu(): void {
   $("#menu")!.hidden = true;
-  $("#profileBtn")!.setAttribute("aria-expanded", "false");
+  for (const b of document.querySelectorAll('#profileBtn, .ai-pick[aria-expanded="true"]')) b.setAttribute("aria-expanded", "false");
 }
 
-/** Below the anchor, right edges lined up (`left`: left edges); `above`: over it, left edges lined up (the profile button). */
-export function showMenu(anchor: HTMLElement, items: HtmlValue[], o: { above?: boolean; left?: boolean } = {}): void {
+/** Below the anchor, right edges lined up (`left`: left edges), at least `min` px wide; `above`: over it, left edges lined up (the profile button). */
+export function showMenu(anchor: HTMLElement, items: HtmlValue[], o: { above?: boolean; left?: boolean; min?: number } = {}): void {
   const m = $("#menu")!;
   setHtml(m, html`${items}`);
   m.hidden = false;
+  m.style.minWidth = o.min ? `${o.min}px` : "";
   $("#profileBtn")!.setAttribute("aria-expanded", String(anchor.id === "profileBtn"));
   const r = anchor.getBoundingClientRect();
   if (o.above) {
@@ -325,6 +284,7 @@ export async function back(): Promise<void> {
 }
 
 export async function act(action: string, el: HTMLElement): Promise<void> {
+  if (action.startsWith("ai") && (await aiAct(action, el))) return;
   if (action.startsWith("ob") && (await obAct(action, el))) return;
   if (action.startsWith("term") && (await termsAct(action, el))) return;
   if (action.startsWith("tpl") && (await tplAct(action, el))) return;
@@ -353,6 +313,8 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return;
     case "openUpdate":
       return B.openUpdate();
+    case "installUpdate":
+      return B.installUpdate();
     case "dismissUpdate":
       return B.dismissUpdate();
     case "signIn":
@@ -369,7 +331,7 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return go({ view: "settings" });
     case "openLock":
       closeMenu();
-      return openLockDialog(el.dataset.k as FeatureId);
+      return openLockDialog(el.dataset.k as FeatureId | "pro");
     case "closeLock":
       return closeLockDialog();
     case "lockSignIn":
@@ -377,12 +339,18 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return B.signIn();
     case "openUpgrade":
       closeLockDialog();
-      return B.openUpgrade(el.dataset.k as FeatureId);
+      return B.openUpgrade(el.dataset.k === "pro" ? null : (el.dataset.k as FeatureId));
+    case "openPrivacyPage":
+      return B.openPrivacyPage();
     case "syncPane":
       S.setPane = "sync";
       return go({ view: "settings" });
     case "syncDismiss":
       return B.syncDismiss();
+    case "meetingDetect":
+      await toggleMeetingDetect(renderMain);
+      $('[data-action="meetingDetect"]')?.focus();
+      return;
     case "syncKind":
       return setSyncKind(el.dataset.kind as SyncKind);
     case "openSync":
@@ -819,34 +787,11 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
         : { kind: "bad", text: r.error ?? tr("Could not delete.") };
       return renderMain();
     }
-    case "chooseAi":
-      return chooseAi(el.dataset.v!);
-    case "toggleAllModels": {
-      const task = el.dataset.task as "asr" | "llm";
-      S.allModels[task] = !S.allModels[task];
-      S.customModel = null;
-      return renderMain();
-    }
-    case "openKey":
-      return openKeyDialog(el.dataset.k as KeyOwner, null);
     case "closePdf":
       closePdfDialog();
       return;
     case "exportPdf":
       await exportPdf();
-      return;
-    case "closeKey":
-      return closeKeyDialog();
-    case "connectKey": {
-      const r = await connectKey();
-      if (!r) return; // refused (said in the dialog), or closed meanwhile
-      if (r.choice) return chooseAi(r.choice);
-      return renderMain();
-    }
-    case "customModel":
-      S.customModel = el.dataset.p as ApiProviderId;
-      renderMain();
-      $<HTMLInputElement>("#customModel")?.focus();
       return;
     case "openClaudeCodeSetup":
       return void B.openClaudeCodeSetup();
@@ -857,46 +802,6 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       pref.set("theme", S.theme);
       applyTheme();
       return renderMain();
-    case "removeKey": {
-      const k = el.dataset.k as KeyOwner;
-      if (!confirm(removeKeyText(k))) return;
-      const r = k === "soniox" ? await B.setSonioxKey(null) : await B.setKey(k, null);
-      S.settings = r.settings;
-      S.keyStatus[k] = r.ok
-        ? { kind: "ok", text: tr("Key removed from the app.") }
-        : { kind: "bad", text: r.error ?? tr("Could not save.") };
-      return renderMain();
-    }
-    case "saveModel": {
-      const p = el.dataset.p as ApiProviderId;
-      const input = $<HTMLInputElement>("#customModel");
-      const v = input?.value ?? "";
-      if (!v.trim()) {
-        input?.focus();
-        return;
-      }
-      const r = await B.setModel(p, v);
-      S.settings = r.ok ? await B.setProvider(p) : r.settings;
-      if (r.ok) S.customModel = null;
-      S.modelStatus = r.ok
-        ? { kind: "ok", text: tr("Chose {model}.", { model: v.trim() }) }
-        : { kind: "bad", text: r.error ?? tr("Could not save.") };
-      return renderMain(true);
-    }
-    case "testKey": {
-      const k = el.dataset.k as KeyOwner;
-      S.keyStatus[k] = { kind: "busy", text: tr("Checking the key with {name}…", { name: ownerName(k) }) };
-      renderMain();
-      let r: Result;
-      if (k === "soniox") r = await B.testSonioxKey();
-      else {
-        const x = await B.testKey(k);
-        S.settings = x.settings;
-        r = x;
-      }
-      S.keyStatus[k] = r.ok ? { kind: "ok", text: tr("The key works.") } : { kind: "bad", text: r.error ?? tr("The key does not work.") };
-      return renderMain();
-    }
   }
 }
 
@@ -940,6 +845,7 @@ export function installActions(): void {
         "tplMenu",
         "tplNew",
         "profileMenu",
+        "aiMenu",
       ].includes(el.dataset.action!)
     )
       closeMenu();
@@ -959,26 +865,6 @@ export function installActions(): void {
     if (t.id === "uiLang") {
       // Main reloads this window in the new language (back on Cài đặt) when the language changes.
       void flushNotes().then(() => B.setLanguage(t.value as LangPref));
-      return;
-    }
-    if (t.id === "meetingDetect") {
-      S.webAsking = t.value === "on";
-      renderMain();
-      void B.setMeetingDetect(t.value === "on")
-        .then((m) => {
-          if (S.st) S.st.meetingDetect = m;
-        })
-        .finally(() => {
-          S.webAsking = false;
-          renderMain();
-        });
-      return;
-    }
-    if (t.id === "meetingLanguage") {
-      void B.setMeetingLanguage(t.value as MeetingLanguage).then((r) => {
-        S.settings = r;
-        renderMain(true);
-      });
       return;
     }
   });
@@ -1038,11 +924,11 @@ export function installActions(): void {
       t.textContent = selFolder()?.name ?? "";
       t.blur();
     }
-    if (t.id === "keyInput" && e.key === "Enter") void act("connectKey", t);
-    if (t.id === "customModel" && e.key === "Enter") {
-      const btn = document.querySelector<HTMLElement>(`button[data-action="saveModel"]`);
-      if (btn) void act("saveModel", btn);
+    if (t instanceof HTMLInputElement && t.dataset.key && t.value.trim() && e.key === "Enter") {
+      const btn = document.querySelector<HTMLElement>(`button[data-action="aiKeyGo"][data-k="${t.dataset.key}"]`);
+      if (btn) void act("aiKeyGo", btn);
     }
+    if (t.id === "customModel" && e.key === "Enter") void act("aiCustomSave", t);
     if (t.id === "txSearch" && e.key === "Escape") void act("txSearchClose", t);
     if (t.dataset.speaker && e.key === "Enter") {
       const btn = document.querySelector<HTMLElement>(`button[data-action="nameSpeaker"][data-sp="${CSS.escape(t.dataset.speaker)}"]`);

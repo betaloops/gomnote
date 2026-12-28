@@ -6,7 +6,7 @@
  * when a field is added, removed or retyped on one side only.
  *
  * config.json is not versioned (the app writes single keys into it, settings.ts): a field that changes
- * meaning gets an idempotent rewrite of the raw file, run on every load (CONFIG_FIXES; none yet).
+ * meaning gets an idempotent rewrite of the raw file, run on every load (CONFIG_FIXES).
  */
 import { z } from "zod";
 import type { Config } from "../config.js";
@@ -76,6 +76,7 @@ export const ConfigSchema = z.object({
       apiKeyEnv: z.string(),
       timeoutMs: ms,
     }),
+    hosted: z.object({ model: z.string(), timeoutMs: ms }),
     soniox: z.object({
       baseUrl: z.string(),
       model: z.string(),
@@ -154,7 +155,7 @@ export const ConfigSchema = z.object({
   ui: z.object({ language: z.enum(["vi", "en", "system"]) }),
   sync: z.object({ mine: z.boolean(), terms: z.boolean(), templates: z.boolean(), contacts: z.boolean() }),
   profile: z.object({ name: z.string(), about: z.string() }),
-  update: z.object({ check: z.boolean() }),
+  update: z.object({ check: z.boolean(), install: z.boolean() }),
   dataset: z.object({ enabled: z.boolean(), copyAudio: z.boolean() }),
 });
 
@@ -178,7 +179,17 @@ export interface ConfigFix {
   apply(raw: Record<string, unknown>): void;
 }
 
-export const CONFIG_FIXES: ConfigFix[] = [];
+const isObject = (v: unknown): v is Record<string, unknown> => !!v && typeof v === "object" && !Array.isArray(v);
+
+export const CONFIG_FIXES: ConfigFix[] = [
+  {
+    what: "llm.cloud.model named a model of a provider before the project's own models had versions: back to the default one",
+    apply: ({ llm }) => {
+      const cloud = isObject(llm) ? llm.cloud : undefined;
+      if (isObject(cloud) && /^(claude|gpt)-/.test(String(cloud.model))) delete cloud.model;
+    },
+  },
+];
 
 /** Apply CONFIG_FIXES to a parsed config.json (mutates and returns it). */
 export function fixConfigFile(raw: Record<string, unknown>): Record<string, unknown> {

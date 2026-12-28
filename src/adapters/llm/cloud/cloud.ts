@@ -1,18 +1,16 @@
 /**
- * The project's own LLM (llm.provider "cloud", docs/design/cloud-llm.md): the server asks Anthropic or OpenAI with the
- * project's keys, for accounts with Pro. This process has no account: it asks the app over the relay on 127.0.0.1 named in
+ * The project's own LLM (llm.provider "cloud", docs/design/cloud-llm.md): the server asks the
+ * model behind the chosen version with the project's keys, for accounts with Pro. This process has no account: it asks the app over the relay on 127.0.0.1 named in
  * RELAY_ENV (adapters/cloud/llm-relay.ts), and the app adds the account's token.
  */
 import { z } from "zod";
 import { APP } from "../../../core/app.js";
-import { HttpError } from "../../../core/errors.js";
+import { ownModelName } from "../../../core/cloud.js";
 import { t as tr } from "../../../core/i18n/index.js";
 import type { Effort, LLMProvider } from "../../../core/llm.js";
 import { cloudErrorSchema, llmLineSchema } from "../../../core/schema/cloud.js";
+import { cloudFailure, FinalError } from "../../cloud/failure.js";
 import { parseJsonReply } from "../sse.js";
-
-/** Address of the relay, its secret included. Set by the app for its own children only. */
-export const RELAY_ENV = `${APP.envPrefix}_LLM_RELAY`;
 
 const PREFIX = `${APP.id}:`;
 /** In the note, so "Summarize again" knows this version from the one the user's own key made. */
@@ -35,9 +33,6 @@ interface Answer {
   text: string;
   stop: string;
 }
-
-/** Trying again changes nothing. */
-class FinalError extends Error {}
 
 export class CloudLlmProvider implements LLMProvider {
   readonly name = "cloud";
@@ -106,18 +101,10 @@ export class CloudLlmProvider implements LLMProvider {
   }
 
   private failure(status: number, code: string): Error {
-    const name = APP.name;
-    if (code === "feature_required") return new FinalError(tr("your account does not include {name} AI (Pro)", { name }));
-    if (status === 401) return new FinalError(tr("you are signed out of your {name} account", { name }));
-    if (code === "model_unavailable") return new FinalError(tr("{name} no longer offers the model {model}", { name, model: this.o.model }));
-    // The month's amount is used up, of this account or of all: later attempts say the same.
-    if (code === "quota_exceeded")
-      return new FinalError(tr("your account has reached this month's limit of {name} AI; it works again next month", { name }));
-    if (code === "llm_paused") return new FinalError(tr("{name} AI is paused for everyone until next month", { name }));
-    if (code === "too_large") return new FinalError(tr("the meeting is too long for {name} AI", { name }));
-    if (code === "offline") return new HttpError(status, tr("could not reach {name}", { name }));
-    const text = `${name}: ${tr("the model did not answer")} (${code || `HTTP ${status}`})`;
-    return status === 429 || status >= 500 ? new HttpError(status, text) : new FinalError(text);
+    return cloudFailure(status, code, {
+      model: ownModelName("text", this.o.model),
+      tooLong: tr("the meeting is too long for {name} AI", { name: APP.name }),
+    });
   }
 
   async json<T extends z.ZodType>(req: { system: string; user: string; schema: T; effort: Effort }): Promise<z.infer<T>> {

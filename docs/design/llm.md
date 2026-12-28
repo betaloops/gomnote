@@ -1,6 +1,6 @@
 # LLM: refine and summary
 
-Providers (Anthropic, OpenAI, local llama.cpp, Claude Code), summary prompt, quality measurements. Our own LLM for Pro: [cloud-llm.md](cloud-llm.md).
+Providers (Anthropic, OpenAI, local llama.cpp, Claude Code), summary prompt, quality measurements. Our own models for Pro: [cloud-llm.md](cloud-llm.md).
 
 Design notes: how this area works, why, and the measurements we have.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
@@ -111,7 +111,7 @@ Design notes: how this area works, why, and the measurements we have.
 ## Claude Code (`claude -p`)
 
 `adapters/llm/claude-code/claude-code.ts`, `llm.provider: "claude-code"`, config `llm.claudeCode` (`command` "" = look for it, `model` = what
-`claude --model` takes, default `claude-opus-5-6`, which has the "Recommended" column in Settings (`CLAUDE_CODE_RECOMMENDED`; another one in use shows in the list below): full ids as the Anthropic API names them, so the note and the Settings column name the same model as the API column; aliases work too, `timeoutMs`). Uses the user's own Claude Code and Claude plan: no key in the app.
+`claude --model` takes, default `claude-opus-5-6`: full ids as the Anthropic API names them, so the note and Settings name the same model as with the API; aliases work too, `timeoutMs`). Uses the user's own Claude Code and Claude plan: no key in the app.
 `auto` never picks it. Runs off this machine, so live-context may use it while recording (`isRemoteLlm`); tầng 4 on, summary in 1 pass, like the APIs.
 
 - One `claude -p --output-format json` process per call; the user prompt on **stdin** (never on the command line), `--system-prompt` = ours,
@@ -125,8 +125,8 @@ Design notes: how this area works, why, and the measurements we have.
   `/opt/homebrew/bin`, `/usr/local/bin`, `~/.npm-global/bin` and every nvm version are looked at, and the **newest** install wins (version read
   from the file name of the native installer or the npm package.json, without running it). Seen: a stale 2.0.32 in /opt/homebrew besides
   2.1.273 under nvm; first-found would have picked the old one. An old CLI that does not know a flag → the error says `claude update`.
-- Not found: the Settings column says "Not installed" with a "How to install…" button (`CLAUDE_CODE_SETUP_URL`, opened in the browser), and is
-  never "In use" even when it is the chosen provider; the line under the table then says the next notes will have no summary.
+- In Settings it is the service "Claude", apart from "Anthropic API". Not found: the card says so with a "How to install" button (`CLAUDE_CODE_SETUP_URL`,
+  opened in the browser); if it was in use, the local model [stands in](models-ram.md#the-stand-in).
 - Measured on M1, Claude Code 2.1.273, `sonnet`: a call has ~2–4 s of overhead (process start + first token); summary of a 5-minute meeting
   (8.5k characters) at effort high 58 s; live-context guess 4.6 s. Summary quality not compared with the Anthropic API on the lab yet.
 
@@ -215,6 +215,24 @@ with the rule "one item = one deliverable" — e.g. it merges "finish X" + "send
 **F1 not scored yet** on the lab's answer set — these two meetings have no answer key. To do in the lab: score "Action items" of
 Qwen3.5-9B with thinking on/off on a set with answers, and check whether the missing timestamps are a systematic flaw of the no-thinking version.
 To turn thinking on: `llm.local.thinking: true`; the budget and fallback pass from the section above apply.
+
+## A smaller local model: Qwen3.5-4B is not good enough
+
+Tried for computers with 8 GB, where the RAM gate refuses the 9B (about 7.3 GiB free needed at 32k; the 4B about 4.6). Q4_K_M from unsloth, 2.7 GB, Apache-2.0.
+M1 16 GB, `summarize`, 12k context for both, three meetings (17, 18 and 24 minutes; two of them run twice per model), read against the transcripts by hand, no answer key:
+
+| | 9B | 4B |
+|---|---|---|
+| Time, 17–18 minutes, one pass | 87–106 s | 40–48 s |
+| Time, 24 minutes, three parts | 380–481 s | 176–189 s |
+| Who does what (18 minutes) | the lead and the helper of the main task right in 2 of 2 | wrong in 2 of 2: a third person named as the helper |
+| Urgent task (18 minutes) | there in 2 of 2 | missing in 2 of 2 |
+| Main topics (17 minutes) | all | one missing |
+| A decision, or who does a task, turned around | in 2 of 5 runs | in 4 of 5 runs, e.g. "use this material" → "leave it out" |
+
+The 4B also wrote amounts with a unit nobody said (both runs of the 24-minute meeting). Its text reads as well as the 9B's, so the reader has no hint that it is wrong: worse than no summary.
+**Not added**; on 8 GB the text model stays a service or "Decide later" ([app.md](app.md#the-ai-models-step)). The 9B is not free of these mistakes either.
+Not measured: the 4B's memory in use, its speed on a computer with 8 GB, the 4B with thinking on.
 
 ## Summary templates
 

@@ -11,6 +11,7 @@ const str = z.string().max(1_000_000);
 const id = z.string().min(1).max(200);
 const index = z.number().int().nonnegative();
 const api = z.enum(["anthropic", "openai"]);
+const keyOwner = z.union([api, z.literal("soniox")]);
 const none = z.tuple([]);
 const sub = z.boolean().optional();
 
@@ -102,14 +103,16 @@ export const IPC_ARGS = {
   copy: z.tuple([str]),
   getSettings: none,
   setProvider: z.tuple([z.enum(["auto", "anthropic", "openai", "local", "claude-code", "cloud"])]),
-  setCloudModel: z.tuple([str]),
+  setCloudModel: z.tuple([z.enum(["text", "speech"]), str]),
   setClaudeCodeModel: z.tuple([str]),
   openClaudeCodeSetup: none,
   setKey: z.tuple([api, str.nullable()]),
   testKey: z.tuple([api]),
-  connectKey: z.tuple([z.union([api, z.literal("soniox")]), str]),
+  connectKey: z.tuple([keyOwner, str]),
+  pasteKey: z.tuple([keyOwner]),
+  openKeySite: z.tuple([keyOwner]),
   setModel: z.tuple([api, str]),
-  setAsrEngine: z.tuple([z.enum(["whisper-local", "soniox"])]),
+  setAsrEngine: z.tuple([z.enum(["whisper-local", "soniox", "hosted"])]),
   setMeetingLanguage: z.tuple([z.enum(["vi", "en"])]),
   setProfileName: z.tuple([str]),
   setProfileAbout: z.tuple([str]),
@@ -125,6 +128,15 @@ export const IPC_ARGS = {
   selectModel: z.tuple([z.enum(["whisper", "llm"]), id]),
   revealModels: none,
   ensureModels: none,
+  setUpModels: z.tuple([
+    z
+      .strictObject({
+        speech: z.enum(["whisper-local", "hosted", "soniox"]),
+        text: z.enum(["all", "speech", "cloud", "claude-code", "anthropic", "openai"]),
+      })
+      .nullable(),
+    z.boolean(),
+  ]),
   promptAnswer: z.tuple([z.enum(["record", "dismiss", "stop", "continue"])]),
   promptSize: z.tuple([z.number().int().positive().max(2000), z.number().int().positive().max(600)]),
   onboardingInfo: none,
@@ -134,11 +146,13 @@ export const IPC_ARGS = {
   askBrowsers: none,
   finishOnboarding: none,
   openUpdate: none,
+  installUpdate: none,
   dismissUpdate: none,
   signIn: none,
   cancelSignIn: none,
   signOut: none,
-  openUpgrade: z.tuple([z.enum(FEATURES)]),
+  openUpgrade: z.tuple([z.enum(FEATURES).nullable()]),
+  openPrivacyPage: none,
   syncAsked: none,
   syncDismiss: none,
   setSyncKind: z.tuple([z.enum(SYNC_KINDS), z.boolean()]),

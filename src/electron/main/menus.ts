@@ -35,7 +35,7 @@ export interface MenuActions {
   welcome: () => void;
   openNotes: () => void;
   openRecordings: () => void;
-  /** Open the newer version's page (app/update.ts). */
+  /** The newer version (app/update.ts): restart into it when it is ready, else open its page. */
   update: () => void;
 }
 
@@ -57,7 +57,15 @@ export function trayMenuTemplate(s: AppState, a: MenuActions): MenuItemConstruct
   const r = s.recording;
   const dl: MenuItemConstructorOptions[] = s.download ? [{ label: downloadLine(s.download), click: a.models }] : [];
   const up: MenuItemConstructorOptions[] = s.update
-    ? [{ label: t("New version {version} available…", { version: s.update.version }), click: a.update }]
+    ? [
+        s.update.ready
+          ? {
+              label: t("Restart to update to {version}", { version: s.update.version }),
+              enabled: !(s.recording || s.busy || s.processing || s.queue.length),
+              click: a.update,
+            }
+          : { label: t("New version {version} available…", { version: s.update.version }), click: a.update },
+      ]
     : [];
   return [
     { label: t("Open {app}", { app: APP.name }), click: a.show },

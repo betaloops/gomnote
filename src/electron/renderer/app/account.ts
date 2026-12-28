@@ -1,10 +1,23 @@
 /**
- * The account card at the top of Settings → Profile: the optional account on the project's server (src/app/account.ts).
+ * The account card at the top of Settings → Profile: the optional account on the project's server (src/app/account.ts) and its plan.
  * Only in builds with a server. Signed in, the profile below it is the account's.
  */
 import { S } from "./state.js";
 import { EMPTY, html, type Html } from "./html.js";
+import { featureText, plan, planButton } from "./lock.js";
 import { ICON, tr } from "./ui.js";
+
+function planRow(): Html {
+  const p = plan();
+  if (!p) return EMPTY;
+  const sub =
+    p.state === "available"
+      ? tr("Includes: {features}", { features: p.features.map((id) => featureText(id).name).join(", ") })
+      : p.state === "expired"
+        ? tr("Everything on this computer is still here")
+        : tr("Everything that runs on your computer is free");
+  return html`<div class="grow-row"><span class="label">${p.title}<small>${sub}</small></span>${planButton("btn primary")}</div>`;
+}
 
 export function viewAccount(): Html {
   const a = S.st?.account;
@@ -17,7 +30,7 @@ export function viewAccount(): Html {
         : html`<span class="label">${tr("Not signed in")}<small>${tr("The first sign-in creates your account")}</small></span><button class="btn primary" data-action="signIn">${tr("Continue with Google")}</button>`;
   return html`
     <div class="sec">${tr("Account")}</div>
-    <div class="group-card"><div class="grow-row">${row}</div></div>
+    <div class="group-card"><div class="grow-row">${row}</div>${planRow()}</div>
     ${a.error ? html`<div class="note bad">${ICON.info}<span>${a.error}</span></div>` : ""}
     <div class="note${a.error ? " note-tight" : ""}">${ICON.info}<span>${
       a.state === "signed-in"

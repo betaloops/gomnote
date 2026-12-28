@@ -13,6 +13,7 @@ import { viewSettings } from "./settings.js";
 import { termsKey } from "./terms.js";
 import { tplKey } from "./tpl-edit.js";
 import { contactsKey, viewContacts } from "./contacts.js";
+import { ownModelText } from "./lock.js";
 import { renderFoot } from "./profile-menu.js";
 
 // ───────────────────────── shell + sidebar ─────────────────────────
@@ -95,16 +96,16 @@ function viewKey(): string {
   if (S.route.view === "contacts")
     return `contacts:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.recording?.paused ?? ""}:${S.st?.busy ?? ""}:${contactsKey()}`;
   if (S.route.view === "settings")
-    return `settings:${S.setPane}:${JSON.stringify(S.st?.account ?? null)}:${JSON.stringify(S.st?.features ?? null)}:${JSON.stringify(S.st?.sync ?? null)}:${S.theme}:${JSON.stringify(S.profileStatus)}:${S.st?.profileName ?? ""}:${JSON.stringify(S.aboutStatus)}:${S.st?.profileAbout ?? ""}:${JSON.stringify(S.settings)}:${JSON.stringify(S.keyStatus)}:${S.customModel}:${JSON.stringify(S.modelStatus)}:${JSON.stringify(S.st?.meetingDetect ?? null)}:${S.webAsking}:${modelsKey()}:${S.setPane === "terms" ? termsKey() : ""}:${S.setPane === "templates" ? tplKey() : ""}:${S.setPane === "sync" ? syncPaneKey() : ""}:${S.st?.termsPending ?? 0}`;
+    return `settings:${S.setPane}:${JSON.stringify(S.st?.account ?? null)}:${JSON.stringify(S.st?.features ?? null)}:${JSON.stringify(S.st?.sync ?? null)}:${S.theme}:${JSON.stringify(S.profileStatus)}:${S.st?.profileName ?? ""}:${JSON.stringify(S.aboutStatus)}:${S.st?.profileAbout ?? ""}:${JSON.stringify(S.settings)}:${JSON.stringify(S.st?.meetingDetect ?? null)}:${S.webAsking}:${modelsKey()}:${S.setPane === "terms" ? termsKey() : ""}:${S.setPane === "templates" ? tplKey() : ""}:${S.setPane === "sync" ? syncPaneKey() : ""}:${S.st?.termsPending ?? 0}`;
   if (S.route.view === "home")
-    return `home:${S.st?.update?.version ?? ""}:${S.st?.sync?.stopped ? `${S.st.sync.stopped}/${S.st.account?.state}` : ""}:${S.folderSel}:${JSON.stringify(folders())}:${S.query}:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.recording?.paused ?? ""}:${S.st?.processing?.id ?? ""}:${S.st?.queue.join() ?? ""}:${S.meetings
+    return `home:${S.st?.modelsLater ?? 0}:${S.st?.update ? `${S.st.update.version}/${S.st.update.ready}/${S.st.busy ?? ""}` : ""}:${S.st?.sync?.stopped ? `${S.st.sync.stopped}/${S.st.account?.state}` : ""}:${S.folderSel}:${JSON.stringify(folders())}:${S.query}:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.recording?.paused ?? ""}:${S.st?.processing?.id ?? ""}:${S.st?.queue.join() ?? ""}:${S.meetings
       .map(
         (m) =>
           `${m.id}/${m.status}/${m.title}/${m.hasNote}/${m.todos?.done ?? ""}/${m.todos?.total ?? ""}/${m.folder}/${m.sync}/${m.localOnly}`,
       )
       .join("|")}`;
   const s = S.detail ? statusOf(S.detail) : "loading";
-  return `m:${S.route.id}:${s}:${S.tab}:${S.todoWho}:${S.detail?.folder}:${S.detail?.template}:${JSON.stringify(S.detail?.templateSuggest ?? null)}:${JSON.stringify(S.st?.templates ?? [])}:${JSON.stringify(folders())}:${S.st?.profileName ?? ""}:${S.detail?.title}:${S.detail?.summary ?? ""}:${S.detail?.segments.length ?? 0}:${JSON.stringify(S.detail?.speakers ?? [])}:${
+  return `m:${S.route.id}:${s}:${s === "queued" ? (S.st?.modelsLater ?? 0) : ""}:${S.tab}:${S.todoWho}:${S.detail?.folder}:${S.detail?.template}:${JSON.stringify(S.detail?.templateSuggest ?? null)}:${JSON.stringify(S.st?.templates ?? [])}:${JSON.stringify(folders())}:${S.st?.profileName ?? ""}:${S.detail?.title}:${S.detail?.summary ?? ""}:${S.detail?.segments.length ?? 0}:${JSON.stringify(S.detail?.speakers ?? [])}:${
     S.st?.recording?.paused ?? ""
   }:${S.st?.recording?.warnings.join(",") ?? ""}:${S.st?.busy ?? ""}:${S.detail?.status}:${liveKey()}:${S.playing?.key ?? ""}:${S.runOpen === S.route.id}:${S.detail?.run?.endedAt ?? ""}:${JSON.stringify(S.detail?.context ?? null)}:${S.detail ? syncKey(S.detail) : ""}`;
 }
@@ -124,6 +125,7 @@ export function asrModelText(label: string): string {
   const [id, rest = ""] = label.split(/:(.*)/s);
   if (id === "whisper-local") return tr("Whisper {model} (on-device)", { model: rest });
   if (id === "soniox") return tr("{name} (cloud)", { name: `Soniox ${rest}` });
+  if (id === "hosted") return tr("{name} (cloud)", { name: ownModelText("speech", label) });
   if (id === "openai-compatible") return tr("{name} (cloud)", { name: rest });
   return label;
 }
@@ -211,10 +213,10 @@ export function renderMain(force = false): void {
   patchMain();
 }
 
-const DRAFTS = ["#profileName", "#profileAbout"];
+const DRAFTS = ["#profileName", "#profileAbout", "#key-soniox", "#key-anthropic", "#key-openai", "#customModel"];
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
-/** Settings → Profile: text typed but not saved outlives a re-render (the account's answer can come at any time). */
+/** Settings: text typed but not saved outlives a re-render (the account's answer or a download can come at any time). */
 function keepDrafts(): () => void {
   const kept = DRAFTS.flatMap((id) => {
     const f = $<Field>(id);

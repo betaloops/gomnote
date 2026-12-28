@@ -28,7 +28,7 @@ export interface AsrEngine {
   stop(): Promise<void>;
   /**
    * Same audio → same text, temperature ignored: the loop/hallucination retry (known pitfall #3/#4)
-   * would only pay for the same answer twice, so it is skipped.
+   * would only pay for the same answer twice, so it is skipped. Read after a chunk: an engine may learn it with the first answer.
    */
   readonly deterministic?: boolean;
 }
@@ -44,7 +44,7 @@ export interface AsrSessionContext {
 export const MEETING_LANGUAGES = ["vi", "en"] as const;
 export type MeetingLanguage = (typeof MEETING_LANGUAGES)[number];
 
-export const ASR_ENGINES = ["whisper-local", "openai-compatible", "soniox"] as const;
+export const ASR_ENGINES = ["whisper-local", "openai-compatible", "soniox", "hosted"] as const;
 
 export type AsrEngineId = (typeof ASR_ENGINES)[number];
 

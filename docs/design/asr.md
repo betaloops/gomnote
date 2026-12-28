@@ -7,7 +7,7 @@ Design notes: how this area works, why, and the measurements we have.
 
 ## Engines
 
-- `src/adapters/asr/` interface `AsrEngine` + adapters `whisper-local` / `openai-compatible` / `soniox`; `src/domain/asr/` hallucination filter, confidence; the ASR loop is in `src/pipeline/transcribe.ts`.
+- `src/adapters/asr/` interface `AsrEngine` + adapters `whisper-local` / `openai-compatible` / `soniox` / `hosted` (Gomnote AI, for Pro: [cloud-llm.md](cloud-llm.md)); `src/domain/asr/` hallucination filter, confidence; the ASR loop is in `src/pipeline/transcribe.ts`.
   The rest of the code knows an engine only through `ASR_ENGINE_DEFS` (adapters/asr/engine.ts): name/cloud (`describe`), whether layer 1 reaches
   the engine (`promptUse`), its own log line, the real-time runner while recording (`realtime`). Do **not** write `asr.engine === "<id>"` outside `src/adapters/asr/`
   (the app's Settings are the exception: which engine to offer the user is a product question). Adding an engine = adapter + id in `ASR_ENGINES`

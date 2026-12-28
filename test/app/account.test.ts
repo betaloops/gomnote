@@ -7,6 +7,7 @@ import { cloudOrigin, HttpCloudClient } from "../../src/adapters/cloud/client.js
 import { listenForCallback } from "../../src/adapters/cloud/loopback.js";
 import { AccountService, MemorySlot } from "../../src/app/account.js";
 import type { Entitlements, Profile } from "../../src/core/cloud.js";
+import { HttpError } from "../../src/core/errors.js";
 import type { AccountView } from "../../src/electron/ipc/views.js";
 
 const USER = { id: "u1", email: "an@example.com", name: "An", about: "" };
@@ -410,6 +411,82 @@ describe("requests of a feature", () => {
     await ask(s);
     expect(bearer(s).slice(2)).toEqual(["Bearer a1", "Bearer a2"]);
     expect(s.calls.filter((c) => c.path === "/v1/auth/refresh")).toHaveLength(1);
+  });
+
+  /** Like the server: a session has one access token, each refresh ends the one before. */
+  const oneToken = async () => {
+    let valid = "";
+    let n = 0;
+    const s = await setup();
+    const slow = () => new Promise((r) => setTimeout(r, 5));
+    const refreshes = () => n;
+    const client = {
+      refresh: async () => {
+        await slow();
+        valid = `t${++n}`;
+        const accessToken = valid;
+        await slow();
+        return { accessToken, refreshToken: `r${n}`, user: USER, entitlements: { features: [] } };
+      },
+    } as unknown as HttpCloudClient;
+    const slot = new MemorySlot();
+    slot.set(JSON.stringify({ origin: s.origin, refreshToken: "r0", user: USER }));
+    const start = (onChange: () => void) =>
+      new AccountService({
+        client,
+        origin: s.origin,
+        slot,
+        profile: { value: { name: "", about: "" }, set: () => {} },
+        listen: listenForCallback,
+        openBrowser: async () => {},
+        onChange,
+        log: () => {},
+      });
+    const request = async (t: string) => {
+      await slow();
+      if (t !== valid) throw new HttpError(401, "unauthorized: Sign in first");
+      return t;
+    };
+    return { start, request, refreshes };
+  };
+
+  it("several at launch share one refresh, none is refused", async () => {
+    const s = await oneToken();
+    let asked: Promise<string[]> | null = null;
+    const a = s.start(() => {
+      asked ??= Promise.all([a.call(s.request), Promise.resolve().then(() => a.call(s.request)), a.call(s.request)]);
+    });
+    await a.restore();
+    expect(await asked).toEqual(["t1", "t1", "t1"]);
+    expect(s.refreshes()).toBe(1);
+  });
+
+  it("refused because a sync replaced the token under way: goes again with the new one", async () => {
+    const s = await oneToken();
+    const a = s.start(() => {});
+    await a.restore();
+    const used: string[] = [];
+    const r = await a.call(async (t) => {
+      used.push(t);
+      if (used.length < 3) await a.sync(); // also while it goes again
+      return s.request(t);
+    });
+    expect(used).toEqual(["t1", "t2", "t3"]);
+    expect(r).toBe("t3");
+    expect(s.refreshes()).toBe(3);
+  });
+
+  it("always refused: gives up", async () => {
+    const s = await oneToken();
+    const a = s.start(() => {});
+    await a.restore();
+    let n = 0;
+    const refused = a.call(async () => {
+      n++;
+      throw new HttpError(401, "x");
+    });
+    await expect(refused).rejects.toMatchObject({ status: 401 });
+    expect(n).toBe(3);
   });
 
   it("signed out: no contact; offline: fails, still signed in", async () => {

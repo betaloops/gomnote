@@ -11,24 +11,35 @@ Design notes: how this part works, why, and the measurements so far.
 
 ## The AI models screen (Settings → AI models)
 
-`renderer/app/ai-models.ts`. One block per task, both built the same way: the best suited models side by side, "Show {n} more models" below with
-only the models that are not in the comparison.
-- **Speech recognition**: the meeting language is chosen first (`asr.language`, [ADR 0004](../decisions/0004-language-vi-hard.md)), then its three models are compared
-  (`src/app/model-picks.ts`). `vi`: Large v3 (recommended), Turbo, Soniox. `en`: Turbo (recommended), Large v3, Soniox; the `en` order follows
-  what OpenAI publishes, **not measured yet**. Changing the language never changes the chosen model.
-- **Proofreading and summary**: the local model, then each API with its current model, Claude Code, and [Gomnote AI](cloud-llm.md#in-the-window) (Pro, else with a lock). Does not depend on the language.
-- Rows only state what we know (where it runs, delay, terms, RAM, cost estimate). No accuracy row: Soniox vs. whisper is not measured.
-- "Use" sets engine/provider and model at once. The local models in the comparison are deleted there too. A model in use that is none of the columns is
-  named on the "Show more" line.
-- The list has the rest: other API models, "Enter another name…", a custom model from config.json while it is in use.
-- **A cloud model without a key** has "Use…": it opens a dialog (`key-dialog.ts`) that says what will be sent and billed, and which model stays in use
-  without a key. The key is checked with the service first and saved only if it works (`AiSettingsService.connectKey`), then the model is switched. Cancel,
-  Esc or a wrong key change nothing; a wrong key never replaces a good one. So a key cannot be added offline (a cloud model would not run anyway).
-- **API keys**: always visible, one row per service with its state ("✓ …a1b2" / "No key yet"), check, replace, remove. Removing the key of the service in use
-  switches back to the local model. At launch nothing is switched (an unreadable Keychain must not rewrite config.json): a chosen cloud model without a key shows a warning
-  with both ways out.
-- Wording: where a model runs is "On-device" / "Cloud" (vi: "Trên thiết bị" / "Đám mây") in labels; sentences say "this computer" / "trên máy".
-- **Components and storage**: the required models (VAD, CAM++), disk space, the models folder.
+`renderer/app/ai-models.ts` (the page, its menus), `renderer/app/ai-connect.ts` (keys, Claude Code). One page, one block per task:
+**Speech model** and **Text model**. The names are general on purpose (more than proofreading and summaries can use the text model later) and stay
+English in the Vietnamese window. Each block has two dropdowns, the service and its model, and one line about the model: what it is good at, then its price or memory.
+
+- **Speech model**: the meeting language is at the right of the title (`asr.language`, [ADR 0004](../decisions/0004-language-vi-hard.md)). It only moves the
+  "Recommended" mark (`speechModels`, `src/app/model-picks.ts`: `vi` Large v3, `en` Turbo; `en` follows what OpenAI publishes, **not measured yet**) and never
+  changes the chosen model. Services: Gomnote AI ([cloud-llm.md](cloud-llm.md#in-the-window)), Whisper, Soniox.
+- **Text model**: Gomnote AI first ([cloud-llm.md](cloud-llm.md#in-the-window)), Qwen, Claude, Anthropic API, OpenAI API. Its model menu also has "Enter another name…"
+  for the last three, and a custom model from config.json while it is in use.
+- The page only states what we know. No accuracy of Soniox or Gomnote AI against whisper: not measured.
+- **Choosing takes effect at once and never asks for a key.** The key can come later; what runs until then is the [stand-in](#the-stand-in).
+- **Service cards**: only for the services that are connected and the one in use, never a list of all. Open by itself when it still has to be
+  connected, else one line with its state. An amber dot on "AI models" in the settings menu says the same (`needsConnecting`).
+- **Keys**: "Paste" reads the clipboard in the main process (`pasteKey`). The key is checked with the service first and saved only if it works
+  (`AiSettingsService.connectKey`): a wrong key never replaces a good one, and a key cannot be added offline. Removing the key keeps the choice.
+- **Claude and Anthropic API are two services**, although the same company and the same models: one is the user's Claude plan through the Claude Code on this
+  computer (`claude-code`), the other an API key billed by use (`anthropic`). So the choice says how it is paid. Claude has nothing to connect: its card shows
+  only while it is chosen, says whether Claude Code was found, and how to install it. Whether it is signed in is not checked. Neither ever takes over from the other.
+- **Models on this computer**: the downloaded models with size and delete, disk space, the models folder. The required ones (VAD, CAM++) download
+  unseen and only show when that failed, named by what they do.
+
+### The stand-in
+
+A service that is chosen but not connected (no key, Claude Code not found) is replaced by the local model until it is: `AiSettingsService.standIn()`.
+- config.json keeps the choice. `running()` is the config with the stand-in, for what the app process runs itself; CLI children read config.json, so they get
+  `cliFlags()` (`--engine whisper-local`, `--llm local`).
+- The page says which local model is used meanwhile. That model is **never downloaded by itself**: the user chose a cloud service. When it is missing, the page offers
+  the download, recording works as usual, and the notes wait (`queueWait` in `electron/main.ts`) until the service is connected or the model is here.
+- Gomnote AI without Pro: only as the speech model. As the text model it has no stand-in: those notes have no summary and say why ([cloud-llm.md](cloud-llm.md#in-the-window)).
 
 ### Cost estimate
 
@@ -56,19 +67,27 @@ Behind it:
   `models` event at most 4 times per second, the renderer only patches `<progress>` (no page rebuild; CSP blocks `style=""`).
 - Deletion is **blocked** when the model is currently chosen (choose another model first), loaded by a running job
   (`run/model.lock` records the file name), or is a required component. Deleted for good, not to the Trash (the point is to free space).
-- Choosing a model: `asr.model` / `llm.local.model` in config.json, applies from the next recording / notes.
+- Choosing a model (`select`): `asr.model` / `llm.local.model` in config.json, applies from the next recording / notes. One that is not on this computer is
+  downloaded. While what is in use works, it stays in use and the new one is only **wanted** (`app-state.json.modelsWanted`, kept across launches); it takes over
+  when the download is done. Nothing in use works → it becomes the choice at once. Choosing something else meanwhile drops it (`forget`).
 - Files in the models folder that are not in the registry (custom models): not listed; chosen via config.
 
 ## Downloading needed models automatically
 
-After onboarding the default is local models, so the app downloads the models it needs by itself (the user doesn't have to run
+Once the user agreed in the onboarding ([the AI models step](app.md#the-ai-models-step)), the app downloads the models it needs by itself (nobody has to run
 `npm run cli -- models pull`), shows progress in several places, and doesn't block the user.
 - **What, in which order** (`neededModels`, pure, tested): required components (VAD, CAM++, ~30 MB total) → the chosen whisper
   (if `asr.engine = whisper-local`) → local LLM (if `llm.provider = local`, or `auto` with no API key:
   `AiSettingsService.usesLocalLlm`). The transcript comes earliest; the LLM is only needed after the meeting. Custom models (paths) are not downloaded.
-- **When** (`ModelManager.ensure`): clicking "Continue" at onboarding step 1 (downloads while permissions are granted); finishing/skipping
-  onboarding; every app launch; when AI settings change (e.g. switching to the local LLM). Test mode (screenshot, selftest,
-  audio-mock) **never** downloads on its own. The onboarding welcome step states the size up front (`OnboardingInfo.modelBytes`).
+- **When** (`ModelManager.ensure`): "Download" in the onboarding (`begin`; downloads while permissions are granted); every app launch; when AI settings change (e.g. switching to the local LLM). Test mode (screenshot, selftest,
+  audio-mock) **never** downloads on its own.
+- **Put off** ("Later" or "Skip" in the onboarding: `postpone`, `app-state.json.modelsLater`) → `ensure` starts only the small ones, `AppState.modelsLater` has the size of the rest, and notes wait
+  (`queueWait`). It ends with "Download" on the home page (`accept`), or with a model downloaded in Settings: the models every meeting needs come along, the local LLM only
+  if it is the one asked for.
+- **The small ones are silent** (`required`, 30 MB together): never asked about, not put off by "Later", no progress line, cannot be stopped. A network failure is retried unseen (a waiting
+  meeting says what it waits for); any other failure shows in the sidebar and in Settings, and "Download" there brings only that one.
+- **Without the local LLM** (a computer with little memory): it stays the chosen text model but counts as stopped by the user (`modelsHeld`). Notes then have a transcript and
+  no summary, and say why: a missing local model is a reason (`resolveLlm`), not an error, because it is found out after the speech recognition.
 - **User cancels** a model that is downloading/waiting → recorded in `app-state.json.modelsHeld`, not downloaded again automatically (even on later launches)
   until "Download" is clicked.
 - **Paused while recording**: downloading several GB alongside Teams/Zoom makes the call stutter. `store` has `recording` → `pause`

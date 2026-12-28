@@ -25,6 +25,8 @@ export interface CliOptions {
   templatesFile?: () => string | undefined;
   /** Environment with API keys (pipeline, live worker). */
   childEnv: () => NodeJS.ProcessEnv;
+  /** Flags over config.json: the local model while the chosen service is not connected (AiSettingsService.cliFlags). */
+  flags?: (command: "run" | "live") => string[];
   /** Environment without keys (short jobs): process env + UI language. */
   plainEnv: () => NodeJS.ProcessEnv;
   log: (m: string) => void;
@@ -87,6 +89,7 @@ export class CliRunner {
       if (o.template) flag.push("--template", o.template);
       const own = this.o.templatesFile?.();
       if (o.template && own) flag.push("--templates", own);
+      flag.push(...(this.o.flags?.("run") ?? []));
       const args = this.withConfig([this.o.cliEntry, "run", "--session", dir, "-o", note, ...flag]);
       this.o.log(`pipeline: ${args.slice(1).join(" ")}`);
       const child = spawn(this.o.execPath, args, {
@@ -116,7 +119,7 @@ export class CliRunner {
    * closes when the app goes away, so the worker never outlives it.
    */
   live(dir: string, part: number, h: { onEvent: (e: LiveEvent) => void; onExit: (child: ChildProcess) => void }): ChildProcess {
-    const args = this.withConfig([this.o.cliEntry, "live", "--session", dir, "--part", String(part)]);
+    const args = this.withConfig([this.o.cliEntry, "live", "--session", dir, "--part", String(part), ...(this.o.flags?.("live") ?? [])]);
     const logFile = fs.createWriteStream(path.join(dir, "live.log"), { flags: "a" });
     const child = spawn(this.o.execPath, args, {
       env: { ...this.o.childEnv(), ELECTRON_RUN_AS_NODE: "1" },

@@ -8,6 +8,7 @@ import {
   dayLabel,
   folderOf,
   folderTemplate,
+  gb,
   hhmm,
   minutes,
   pct,
@@ -78,7 +79,7 @@ export function viewHome(): Html {
   if (q) list = list.filter((m) => fold(m.title).includes(q) || fold(folderOf(m)?.name ?? "").includes(q));
   const f = selFolder();
   const title = f ? folderHead(f) : html`<h1 class="h1">${S.folderSel === "" ? tr("Unfiled") : tr("Meetings")}</h1>`;
-  const head = html`${title}${f || S.folderSel !== null ? "" : html`${syncStoppedBar()}${updateBar()}${homeStats()}`}`;
+  const head = html`${title}${f || S.folderSel !== null ? "" : html`${modelsLaterBar()}${syncStoppedBar()}${updateBar()}${homeStats()}`}`;
   if (f && !S.meetings.some((m) => m.folder === f.id)) {
     return html`<div class="page home">${head}<div class="list-empty"><h2>${tr("Empty folder")}</h2>
       <p>${tr("New recordings started here go into this folder. To move an existing meeting, open it and click the folder name under its title.")}</p>
@@ -116,12 +117,29 @@ export function viewHome(): Html {
   return html`<div class="page home">${head}${groups}</div>`;
 }
 
-/** A newer version on the website (app/update.ts): open its page, or put it aside. Never installs. */
+/** The downloads were put off in the onboarding: no notes until they are here (home page, and a meeting waiting for them). */
+export function modelsLaterBar(): Html {
+  const bytes = S.st?.modelsLater;
+  if (!bytes) return EMPTY;
+  return html`<div class="tpl-note tpl-suggest" role="status">${ICON.info}<span class="grow">${tr("Creating notes needs the AI models ({size}). You can already record; the notes are made once they are downloaded.", { size: gb(bytes) })}</span><button class="btn primary" data-action="ensureModels">${tr("Download")}</button></div>`;
+}
+
+/** A newer version (app/update.ts): downloaded already = restart into it; otherwise open its page. Or put it aside. */
 function updateBar(): Html {
   const u = S.st?.update;
   if (!u) return EMPTY;
-  const text = tr("{app} {version} is out.", { app: S.st!.appName, version: u.version });
-  return html`<div class="tpl-note tpl-suggest update-bar">${ICON.info}<span class="grow">${text}${u.notes ? ` ${u.notes}` : ""}</span><button class="btn" data-action="openUpdate">${tr("Download")}</button><button class="btn icon" data-action="dismissUpdate" title="${tr("Later")}" aria-label="${tr("Later")}">${ICON.close}</button></div>`;
+  const v = { app: S.st!.appName, version: u.version };
+  // Main refuses too (app/update.ts restart).
+  const working = !!(S.st!.recording || S.st!.busy || S.st!.processing || S.st!.queue.length);
+  const text = !u.ready
+    ? tr("{app} {version} is out.", v)
+    : working
+      ? tr("{app} {version} is ready. You can restart once the current meeting and its notes are done.", v)
+      : tr("{app} {version} is ready. It is installed when you quit, or restart now.", v);
+  const button = u.ready
+    ? html`<button class="btn" data-action="installUpdate" ${working ? "disabled" : ""}>${tr("Restart now")}</button>`
+    : html`<button class="btn" data-action="openUpdate">${tr("Download")}</button>`;
+  return html`<div class="tpl-note tpl-suggest update-bar">${ICON.info}<span class="grow">${text}${u.notes ? ` ${u.notes}` : ""}</span>${button}<button class="btn icon" data-action="dismissUpdate" title="${tr("Later")}" aria-label="${tr("Later")}">${ICON.close}</button></div>`;
 }
 
 /** Stats strip above the full list: meetings, time recorded, open action items. */

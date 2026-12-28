@@ -9,7 +9,7 @@ Design notes: how this part works, why, and the measurements so far.
 ## Commands
 
 ```bash
-npm run release                 # release/<Name>-<version>-arm64.dmg, signed + notarized
+npm run release                 # release/<Name>-<version>-arm64.dmg, signed + notarized, and the .zip for the self-update
 npm run release -- --adhoc      # …-adhoc.dmg: no Apple account, to try the packaging. Not to hand out
 ```
 On macOS: `scripts/release.sh` (on Windows the same command makes the [Windows installer](#windows-installer)). The version is the one in `package.json`. Without a certificate it stops; it never falls back to ad-hoc on its own.
@@ -68,7 +68,7 @@ The app is notarized and stapled first, then the dmg: the app opens offline afte
 
 - Tried, ad-hoc build copied out of the dmg into a folder with spaces, M1 with macOS 26: onboarding, audio-mock recording, pipeline with large-v3-turbo,
   speakers and the local LLM; the signature stays valid after use. dmg 154 MB, app 424 MB.
-- **Not tried yet**: Developer ID signature and notarization (no account), real mic + system audio from the release bundle, permissions kept after a real
+- Developer ID signature and notarization: 0.1.0 built that way. **Not tried yet**: real mic + system audio from the release bundle, permissions kept after a real
   update, a Mac without dev tools, macOS 14/15.
 
 ## Windows installer
@@ -104,5 +104,6 @@ Tried on Windows: an unsigned build, made and installed on the development PC.
 1. Bump `version` in `package.json`, move "Unreleased" in CHANGELOG.md.
 2. `npm run release`, on macOS and on Windows.
 3. Install it on a second Mac and record a short call.
-4. Upload both files.
-5. Only then change `src/release.ts` in `gomnote-cloud` and deploy it (format: "Update notice" in [app.md](app.md)): it is what tells users.
+4. Upload the .dmg, the .zip and the Windows setup to a GitHub release tagged `v<version>`. The .zip keeps its name: the address `npm run release` printed depends on it.
+5. Only then change `src/release.ts` in `gomnote-cloud` and deploy it (format: "Update notice" in [app.md](app.md)), with the `mac` block `npm run release` printed:
+   it is what tells users, and what installed Macs [install by themselves](app.md#self-update-macos). A bad release reaches everyone within a day: do step 3 first.

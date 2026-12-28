@@ -3,11 +3,15 @@
  * choosing the whisper model and the local LLM. Downloads run in this process, one at a time; the others
  * wait in line. A stopped download keeps its `.part` and the next one resumes it (registry.ts pullModel).
  *
- * The models the setup needs download by themselves (ensure()): after the onboarding, at
- * launch, when the settings change. Small ones first, then whisper, then the local LLM. While a meeting
+ * The models the setup needs download by themselves (ensure()) once the user agreed to it in the onboarding (begin()): at
+ * launch, when the settings change. Put off there (postpone()): they wait until Download is pressed. Small ones first, then whisper, then the local LLM.
+ * The small ones every recording needs (`required`, 30 MB together) are never asked about nor put off, and show only when they fail. While a meeting
  * is recorded the download waits (pause/resume): the call keeps the bandwidth. A lost network is
  * retried by itself; a model the user cancels is "held" (app-state.json) and left alone until they
  * press Download. summary() is the one progress line the rest of the app shows.
+ *
+ * Choosing a model that is not on this computer downloads it. As long as what is in use works, that stays in use and
+ * the new one takes over when it is there (`wanted`, kept in app-state.json); otherwise it is the choice at once.
  *
  * Deleting is refused for a model that is chosen (choose another first), loaded by a running job (the
  * RAM lock names it), or needed by every run (VAD, speaker embedding). Deleted files are removed, not put
@@ -19,7 +23,8 @@ import type { Config } from "../core/config.js";
 import { t } from "../core/i18n/index.js";
 import { asrModels } from "../adapters/asr/engine.js";
 import { heldModel, ramNeed } from "../adapters/models/ram.js";
-import { findModel, freeDiskBytes, MODELS, modelName, pullModel, type ModelEntry } from "../adapters/models/registry.js";
+import { freeDiskBytes } from "../adapters/download.js";
+import { findModel, MODELS, modelName, pullModel, type ModelEntry } from "../adapters/models/registry.js";
 import { HttpError } from "../core/errors.js";
 import type { DownloadSummary, ModelItem, ModelsView, Result } from "../electron/ipc/views.js";
 import { writeLocalModel } from "./settings.js";
@@ -32,10 +37,18 @@ export interface ModelsDeps {
   changed: (v: ModelsView) => void;
   /** A model was installed or chosen: what the next note uses may have changed. */
   settingsChanged: () => void;
+  /** A model was chosen: its task runs on this computer from now on (engine / provider). */
+  use?: (kind: ChoosableKind) => void;
+  /** This task runs on a cloud service now, and that works. */
+  cloud?: (kind: ChoosableKind) => boolean;
+  /** Models that take over once downloaded (app-state.json). */
+  wanted?: { read: () => Wanted; write: (w: Wanted) => void };
   /** Registry ids this setup needs, in download order (neededModels). */
   needed?: () => string[];
   /** Models the user stopped on purpose (app-state.json): ensure() leaves them alone until Download is pressed. */
   held?: { read: () => string[]; write: (ids: string[]) => void };
+  /** The user put the downloads off (app-state.json): ensure() starts nothing until begin(), accept() or a Download button. */
+  later?: { read: () => boolean; write: (on: boolean) => void };
   log?: (m: string) => void;
   /** Tests: the download itself, the free disk space, the clock, the waits before a retry. */
   pull?: typeof pullModel;
@@ -45,6 +58,7 @@ export interface ModelsDeps {
 }
 
 export type ChoosableKind = "whisper" | "llm";
+export type Wanted = Partial<Record<ChoosableKind, string>>;
 type WithModels = Result & { models: ModelsView };
 
 /** Progress pushes at most this often (a download reports every network chunk). */
@@ -80,24 +94,8 @@ export function retryableDownloadError(e: unknown): boolean {
   return /fetch failed|terminated|socket|other side closed|network/i.test(err.message ?? "");
 }
 
-function blurb(id: string): string {
-  switch (id) {
-    case "large-v3":
-      return t("Best accuracy for Vietnamese mixed with English.");
-    case "large-v3-turbo":
-      return t("About twice as fast and half the size; a little less accurate.");
-    case "small":
-      return t("Small and fast, for quick tests; makes many more mistakes.");
-    case "qwen3.5-9b":
-      return t("Proofreading and summaries on this computer, nothing sent out.");
-    case "silero-vad":
-      return t("Finds where people speak. Every recording needs it.");
-    case "campplus":
-      return t("Tells speakers apart and recognizes saved voices.");
-    default:
-      return "";
-  }
-}
+/** Needed by every recording and light: downloads by itself, without a word (30 MB together). */
+const isSmall = (id: string): boolean => !!findModel(id)?.required;
 
 function sizeOf(p: string): number {
   try {
@@ -129,10 +127,13 @@ export class ModelManager {
   private samples: { t: number; b: number }[] = [];
   private lastPush = 0;
   private pushTimer: ReturnType<typeof setTimeout> | null = null;
+  private readonly wanted: Wanted;
   /** Resolves when the current download (and the line behind it) is done or paused. Tests wait on it. */
   idle: Promise<void> = Promise.resolve();
 
-  constructor(private readonly d: ModelsDeps) {}
+  constructor(private readonly d: ModelsDeps) {
+    this.wanted = { ...d.wanted?.read() };
+  }
 
   private get cfg(): Config {
     return this.d.cfg;
@@ -175,10 +176,8 @@ export class ModelManager {
         id: m.id,
         name: m.name,
         kind: m.kind,
-        blurb: blurb(m.id),
         bytes: m.bytes,
         ramBytes: ramNeed(m, { contextSize: this.cfg.llm.local.contextSize }),
-        license: m.license,
         recommended: !!m.recommended,
         legacy: !!m.legacy,
         required: !!m.required,
@@ -204,6 +203,7 @@ export class ModelManager {
       freeBytes,
       whisper: { ref: this.cfg.asr.model, name: modelName(this.cfg.asr.model) },
       llm: { ref: this.cfg.llm.local.model, name: modelName(this.cfg.llm.local.model) },
+      wanted: { whisper: this.wanted.whisper ?? null, llm: this.wanted.llm ?? null },
       paused: this.pausedBy,
     };
   }
@@ -224,12 +224,18 @@ export class ModelManager {
     while (this.samples.length > 2 && t - this.samples[1]!.t > SPEED_WINDOW_MS) this.samples.shift();
   }
 
+  /** What to download by itself: the models this setup needs, then the ones chosen to take over. */
+  private lineup(): string[] {
+    return [...new Set([...(this.d.needed?.() ?? []), ...Object.values(this.wanted)])];
+  }
+
   /** Overall progress for the sidebar, the onboarding, the Dock and the tray; null = nothing to show. */
   summary(): DownloadSummary | null {
     const head = this.active?.id ?? this.queue[0];
+    if (head && [head, ...this.queue].every(isSmall)) return null;
     if (!head) {
       // Line empty: show a needed model that failed (disk full, damaged file…) until it is dealt with.
-      const failed = (this.d.needed?.() ?? []).find((id) => this.errors.has(id) && !this.installed(id));
+      const failed = this.lineup().find((id) => this.errors.has(id) && !this.installed(id));
       const m = failed ? findModel(failed) : undefined;
       if (!m) return null;
       const part = Math.min(m.bytes, sizeOf(`${this.file(m)}.part`));
@@ -272,8 +278,8 @@ export class ModelManager {
    * paused, retrying): the processing queue waits for them. A missing model not in line does not hold it
    * (the run fails and says which model is missing, as before).
    */
-  pendingNeeded(): string[] {
-    return (this.d.needed?.() ?? []).filter((id) => this.inLine(id)).map(modelName);
+  pendingNeeded(ids = this.d.needed?.() ?? []): string[] {
+    return ids.filter((id) => this.inLine(id)).map(modelName);
   }
 
   /** Needed models missing from this computer (in line or not). */
@@ -281,12 +287,67 @@ export class ModelManager {
     return ids.filter((id) => !this.installed(id));
   }
 
-  /** Bytes still to download for the needed models (stopped parts subtracted). */
-  pendingBytes(): number {
-    return this.missingNeeded().reduce((sum, id) => {
+  /** Bytes still to download for these models (stopped parts subtracted). */
+  pendingBytes(ids = this.d.needed?.() ?? []): number {
+    return this.missingNeeded(ids).reduce((sum, id) => {
       const m = findModel(id)!;
       return sum + Math.max(0, m.bytes - sizeOf(`${this.file(m)}.part`));
     }, 0);
+  }
+
+  /** What the user is asked about: the large models this setup needs that are missing and not stopped by the user. */
+  private wantedNow(): string[] {
+    const held = this.held();
+    return this.missingNeeded().filter((id) => !held.includes(id) && !isSmall(id));
+  }
+
+  /** A large model this setup needs is in the download line. */
+  downloadingLarge(): boolean {
+    return (this.d.needed?.() ?? []).some((id) => !isSmall(id) && this.inLine(id));
+  }
+
+  /** Bytes the user put off downloading; 0 = nothing was put off. */
+  laterBytes(): number {
+    return this.postponed() ? this.pendingBytes(this.wantedNow()) : 0;
+  }
+
+  postponed(): boolean {
+    return !!this.d.later?.read();
+  }
+
+  /** Nothing left to ask about: every large model needed is here, or the user stopped it. */
+  settled(): boolean {
+    return !this.wantedNow().length;
+  }
+
+  /** The user agreed to download what this setup needs. `localLlm` false: without the local LLM, even if it is the one chosen. */
+  begin(o: { localLlm: boolean }): ModelsView {
+    this.hold(o.localLlm);
+    return this.accept();
+  }
+
+  /** The same, leaving the models the user stopped alone. */
+  accept(): ModelsView {
+    if (this.postponed()) this.d.later?.write(false);
+    const v = this.ensure();
+    this.push();
+    return v;
+  }
+
+  /** "Not now" in the onboarding: the small ones download all the same. Downloads already running go on. */
+  postpone(o: { localLlm: boolean }): ModelsView {
+    if (!this.downloadingLarge() && !this.settled()) {
+      this.hold(o.localLlm);
+      if (!this.settled()) this.d.later?.write(true);
+    }
+    const v = this.ensure();
+    this.push();
+    return v;
+  }
+
+  private hold(localLlm: boolean): void {
+    const llm = this.cfg.llm.local.model;
+    for (const id of this.d.needed?.() ?? []) this.setHeld(id, id === llm && !localLlm);
   }
 
   private push(): void {
@@ -339,6 +400,8 @@ export class ModelManager {
   /** Start (or line up) a download the user asked for. Already installed, downloading or waiting: nothing changes. */
   download(id: unknown): ModelsView {
     const m = this.entry(id);
+    // The downloads were put off, and now one is asked for: what every meeting needs comes along, the LLM only if it is the one.
+    if (this.postponed() && !isSmall(m.id)) this.begin({ localLlm: m.kind === "llm" });
     this.setHeld(m.id, false);
     if (this.retry?.id === m.id) this.retry.at = this.now(); // pressed while waiting to retry: now
     this.errors.delete(m.id);
@@ -351,14 +414,21 @@ export class ModelManager {
 
   /**
    * Line up the models this setup needs (after the onboarding, at launch, when the settings change),
-   * in order. Models the user stopped are left alone; a failed one is tried again.
+   * in order. Models the user stopped are left alone; a failed one is tried again. Put off = only the small ones.
    */
-  ensure(ids = this.d.needed?.() ?? []): ModelsView {
+  ensure(ids = this.lineup()): ModelsView {
+    // Put there by something else meanwhile (the CLI): takes over now.
+    for (const kind of ["whisper", "llm"] as const) {
+      const id = this.wanted[kind];
+      if (id && this.installed(id)) this.choose(kind, id);
+    }
+    if (this.postponed() && this.settled()) this.d.later?.write(false); // the settings changed, or the CLI downloaded them
+    const putOff = this.postponed();
     const held = this.held();
     let added = false;
     for (const id of ids) {
       const m = findModel(id);
-      if (!m || held.includes(id) || this.inLine(id) || fs.existsSync(this.file(m))) continue;
+      if (!m || (!isSmall(id) && (putOff || held.includes(id))) || this.inLine(id) || fs.existsSync(this.file(m))) continue;
       this.enqueue(m);
       added = true;
     }
@@ -433,6 +503,7 @@ export class ModelManager {
         this.batch.finished += findModel(id)?.bytes ?? 0;
         if (this.retry?.id === id) this.retry = null;
         this.errors.delete(id);
+        for (const kind of ["whisper", "llm"] as const) if (this.wanted[kind] === id) this.choose(kind, id);
         this.d.settingsChanged();
       } catch (e) {
         if (!ctrl.signal.aborted) {
@@ -463,6 +534,14 @@ export class ModelManager {
   /** Stop a download (its part stays, the next download resumes it) or take it out of the line. */
   cancel(id: unknown): ModelsView {
     const m = this.entry(id);
+    for (const kind of ["whisper", "llm"] as const) if (this.wanted[kind] === m.id) this.want(kind, null);
+    if (this.drop(m)) this.setHeld(m.id, true);
+    this.push();
+    return this.list();
+  }
+
+  /** Out of the download line; its part stays. False: it was not in it. */
+  private drop(m: ModelEntry): boolean {
     const i = this.queue.indexOf(m.id);
     const was = i >= 0 || this.active?.id === m.id;
     if (i >= 0) this.queue.splice(i, 1);
@@ -472,12 +551,34 @@ export class ModelManager {
       this.errors.delete(m.id);
       this.wake?.();
     }
-    if (was) {
-      this.batch.total -= m.bytes;
-      this.setHeld(m.id, true);
-    }
+    if (was) this.batch.total -= m.bytes;
+    return was;
+  }
+
+  private want(kind: ChoosableKind, id: string | null): void {
+    if (id) this.wanted[kind] = id;
+    else delete this.wanted[kind];
+    this.d.wanted?.write({ ...this.wanted });
+  }
+
+  /** Something else was chosen for this task: a model on its way to take over is not wanted any more. */
+  forget(kind: ChoosableKind): void {
+    const id = this.wanted[kind];
+    if (!id) return;
+    this.want(kind, null);
+    this.dropUnneeded(id);
     this.push();
-    return this.list();
+  }
+
+  private dropUnneeded(id: string): void {
+    const m = findModel(id);
+    if (m && !this.lineup().includes(id)) this.drop(m);
+  }
+
+  /** What does this task now can run: a cloud service that is connected, or a model on this computer. */
+  private works(kind: ChoosableKind): boolean {
+    const ref = kind === "whisper" ? this.cfg.asr.model : this.cfg.llm.local.model;
+    return !!this.d.cloud?.(kind) || !findModel(ref) || this.installed(ref);
   }
 
   remove(id: unknown): WithModels {
@@ -497,17 +598,29 @@ export class ModelManager {
     return { ok: true, models };
   }
 
-  /** Choose the whisper model or the local LLM: config.json, from the next recording / note on. */
+  /** Choose the whisper model or the local LLM, from the next recording / note on. Not on this computer: downloaded first. */
   select(kind: ChoosableKind, id: unknown): WithModels {
     const m = this.entry(id);
     if (m.kind !== kind) throw new Error("wrong model kind");
-    if (!fs.existsSync(this.file(m))) return { ok: false, error: t("Download {model} first.", { model: m.name }), models: this.list() };
-    writeLocalModel(this.d.configFile, kind, m.id);
-    if (kind === "whisper") this.cfg.asr.model = m.id;
-    else this.cfg.llm.local.model = m.id;
+    const before = this.wanted[kind];
+    if (!this.installed(m.id) && this.works(kind)) this.want(kind, m.id);
+    else this.choose(kind, m.id);
+    if (before && before !== m.id) this.dropUnneeded(before);
+    if (!this.installed(m.id)) this.download(m.id);
     this.d.settingsChanged();
     const models = this.list();
     this.d.changed(models);
     return { ok: true, models };
+  }
+
+  /** config.json, the running config, and the task moves to this computer. */
+  private choose(kind: ChoosableKind, id: string): void {
+    if (this.wanted[kind]) this.want(kind, null);
+    const before = kind === "whisper" ? this.cfg.asr.model : this.cfg.llm.local.model;
+    writeLocalModel(this.d.configFile, kind, id);
+    if (kind === "whisper") this.cfg.asr.model = id;
+    else this.cfg.llm.local.model = id;
+    this.d.use?.(kind);
+    if (before !== id) this.dropUnneeded(before);
   }
 }

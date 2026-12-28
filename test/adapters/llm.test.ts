@@ -54,9 +54,13 @@ describe("resolveLlm", () => {
     expect(resolveLlm(c, { OPENAI_API_KEY: "o", ANTHROPIC_API_KEY: "a" })).toEqual({ kind: "openai", label: "gpt-6-luna" });
     expect(resolveLlm(c, { ANTHROPIC_API_KEY: "a" })).toEqual({ kind: "none", reason: "OPENAI_API_KEY is not set" });
   });
-  it("explicit local with nothing installed throws", () => {
+  it("explicit local with nothing installed → none, with the reason (transcript survives)", () => {
     const c = { ...cfg, paths: { ...cfg.paths, llamaServer: "/nonexistent" }, llm: { ...cfg.llm, provider: "local" as const } };
-    expect(() => resolveLlm(c, {})).toThrow(/setup:llama/);
+    expect(resolveLlm(c, {})).toEqual({ kind: "none", reason: expect.stringMatching(/setup:llama/) });
+    fs.mkdirSync(path.join(tmp, "empty"), { recursive: true });
+    fs.writeFileSync(path.join(tmp, "llama"), "");
+    const noModel = { ...c, paths: { ...c.paths, llamaServer: path.join(tmp, "llama"), modelsDir: path.join(tmp, "empty") } };
+    expect(resolveLlm(noModel, {})).toEqual({ kind: "none", reason: "the model Qwen3.5 9B is not downloaded" });
   });
 });
 

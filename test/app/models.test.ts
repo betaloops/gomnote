@@ -9,9 +9,10 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { defaultConfig, loadConfig, type Config } from "../../src/core/config.js";
-import { ModelManager, neededModels, retryableDownloadError, type ModelsDeps } from "../../src/app/models.js";
+import { ModelManager, neededModels, retryableDownloadError, type ModelsDeps, type Wanted } from "../../src/app/models.js";
 import { HttpError } from "../../src/core/errors.js";
-import { findModel, type PullOptions } from "../../src/adapters/models/registry.js";
+import type { DownloadOptions } from "../../src/adapters/download.js";
+import { findModel } from "../../src/adapters/models/registry.js";
 import type { ModelsView } from "../../src/electron/ipc/views.js";
 
 let tmp = "";
@@ -19,7 +20,7 @@ let cfg: Config;
 let pushed: ModelsView[];
 let settingsChanged: number;
 /** Fake downloads: each pull waits until the test settles it. */
-let pulls: { id: string; o: PullOptions; done: () => void; fail: (e: Error) => void }[];
+let pulls: { id: string; o: DownloadOptions; done: () => void; fail: (e: Error) => void }[];
 
 const file = (id: string) => path.join(cfg.paths.modelsDir, findModel(id)!.file);
 const install = (id: string) => {
@@ -139,11 +140,10 @@ describe("ModelManager", () => {
     expect(fs.existsSync(`${file("large-v3-turbo")}.part`)).toBe(false);
   });
 
-  it("choosing writes config.json and applies to the running config; a missing model is refused", () => {
+  it("choosing writes config.json and applies to the running config", () => {
     install("large-v3");
     install("large-v3-turbo");
     const m = manager();
-    expect(m.select("whisper", "small")).toMatchObject({ ok: false, error: expect.stringMatching(/Download Whisper Small first/) });
     expect(() => m.select("llm", "large-v3-turbo")).toThrow(/kind/);
     const r = m.select("whisper", "large-v3-turbo");
     expect(r.ok).toBe(true);
@@ -152,6 +152,70 @@ describe("ModelManager", () => {
     expect(item(r.models, "large-v3-turbo").selected).toBe(true);
     // The model chosen before is no longer protected.
     expect(m.remove("large-v3").ok).toBe(true);
+  });
+
+  describe("choosing a model that is not on this computer", () => {
+    const setup = (extra: Partial<ModelsDeps> = {}) => {
+      let wanted: Wanted = {};
+      const used: string[] = [];
+      const m = manager({
+        needed: () => [cfg.asr.model],
+        wanted: { read: () => wanted, write: (w) => (wanted = w) },
+        use: (kind) => used.push(kind),
+        ...extra,
+      });
+      return { m, used, wanted: () => wanted };
+    };
+
+    it("downloads it, keeps the one in use until then, and switches by itself", async () => {
+      install("large-v3");
+      const { m, used, wanted } = setup();
+      const v = m.select("whisper", "large-v3-turbo").models;
+      expect(v.wanted).toEqual({ whisper: "large-v3-turbo", llm: null });
+      expect(item(v, "large-v3").selected).toBe(true);
+      expect([wanted(), used]).toEqual([{ whisper: "large-v3-turbo" }, []]);
+      pulls[0]!.done();
+      await m.idle;
+      expect(cfg.asr.model).toBe("large-v3-turbo");
+      expect(loadConfig(path.join(tmp, "config.json")).asr.model).toBe("large-v3-turbo");
+      expect([m.list().wanted.whisper, wanted(), used]).toEqual([null, {}, ["whisper"]]);
+    });
+
+    it("goes on after a restart; cancelled or replaced by another choice, it does not take over", async () => {
+      install("large-v3");
+      const { m, wanted } = setup();
+      m.select("whisper", "large-v3-turbo");
+      const again = setup({ wanted: { read: wanted, write: () => {} } }).m;
+      expect(again.ensure().wanted.whisper).toBe("large-v3-turbo");
+      expect(item(again.list(), "large-v3-turbo").state).toBe("downloading");
+      again.cancel("large-v3-turbo");
+      expect(again.list().wanted.whisper).toBeNull();
+
+      m.select("whisper", "small"); // changed their mind: only that one is still downloaded
+      await tick();
+      expect(m.list().wanted.whisper).toBe("small");
+      expect(item(m.list(), "large-v3-turbo").state).toBe("missing");
+      m.forget("whisper"); // a cloud service was chosen
+      await m.idle;
+      expect([m.list().wanted.whisper, item(m.list(), "small").state, cfg.asr.model]).toEqual([null, "missing", "large-v3"]);
+    });
+
+    it("is the choice at once when what is chosen cannot run either; a connected cloud service can", async () => {
+      const { m, used } = setup();
+      m.ensure();
+      expect(item(m.list(), "large-v3").state).toBe("downloading");
+      m.select("whisper", "large-v3-turbo");
+      await tick();
+      expect([cfg.asr.model, used, m.list().wanted.whisper]).toEqual(["large-v3-turbo", ["whisper"], null]);
+      expect(
+        m
+          .list()
+          .items.filter((i) => i.state !== "missing")
+          .map((i) => i.id),
+      ).toEqual(["large-v3-turbo"]);
+      const cloud = setup({ cloud: () => true }).m;
+      expect(cloud.select("llm", "qwen3.5-9b").models.wanted.llm).toBe("qwen3.5-9b");
+    });
   });
 });
 
@@ -188,6 +252,97 @@ describe("automatic model downloads", () => {
     // Download pressed: no longer held.
     m.download("qwen3.5-9b");
     expect(held).toEqual([]);
+  });
+
+  describe("put off in the onboarding", () => {
+    let held: string[];
+    let later: boolean;
+    const asked = () =>
+      manager({
+        needed: () => LOCAL,
+        held: { read: () => held, write: (ids) => (held = ids) },
+        later: { read: () => later, write: (on) => (later = on) },
+      });
+    const bytes = (ids: string[]) => ids.reduce((n, id) => n + findModel(id)!.bytes, 0);
+    beforeEach(() => {
+      held = [];
+      later = false;
+    });
+
+    it("downloads only the small ones, unseen, also on the next launch, until Download on the home page", async () => {
+      const m = asked();
+      m.postpone({ localLlm: true });
+      expect(m.laterBytes()).toBe(bytes(LOCAL.slice(2)));
+      expect(m.pendingNeeded()).toEqual(["Silero VAD", "CAM++ (speaker voices)"]);
+      expect([m.summary(), m.downloadingLarge()]).toEqual([null, false]);
+      m.postpone({ localLlm: true }); // back a step, and "Later" again
+      expect(later).toBe(true);
+      pulls[0]!.done();
+      await tick();
+      pulls[1]!.done();
+      await m.idle;
+      expect(pulls.map((p) => p.id)).toEqual(["silero-vad", "campplus"]);
+      expect(
+        asked()
+          .ensure()
+          .items.filter((i) => i.state === "downloading" || i.state === "queued"),
+      ).toEqual([]);
+      expect(later).toBe(true);
+      m.accept();
+      expect(pulls.map((p) => p.id)).toEqual(["silero-vad", "campplus", "large-v3"]);
+      expect(m.pendingNeeded()).toHaveLength(2);
+      expect(later).toBe(false);
+      expect(m.laterBytes()).toBe(0);
+    });
+
+    it("without the local LLM: offers and downloads only the rest", () => {
+      const m = asked();
+      m.postpone({ localLlm: false });
+      expect(m.laterBytes()).toBe(bytes(["large-v3"]));
+      m.accept();
+      expect(m.pendingNeeded()).not.toContain("Qwen3.5 9B");
+      expect(m.pendingNeeded()).toHaveLength(3);
+      // Changed their mind: everything on this computer.
+      m.begin({ localLlm: true });
+      expect(m.pendingNeeded()).toContain("Qwen3.5 9B");
+      expect(held).toEqual([]);
+    });
+
+    it("one model downloaded from Settings brings what every meeting needs", () => {
+      const m = asked();
+      m.postpone({ localLlm: true });
+      m.download("large-v3");
+      expect(later).toBe(false);
+      expect(m.pendingNeeded()).toEqual(["Silero VAD", "CAM++ (speaker voices)", "Whisper Large v3"]);
+    });
+
+    it("a small one that failed is shown, and Download brings only that one", async () => {
+      const m = asked();
+      m.postpone({ localLlm: true });
+      pulls[0]!.fail(new Error("damaged"));
+      await tick();
+      pulls[1]!.done();
+      await m.idle;
+      expect(m.summary()).toMatchObject({ state: "failed", current: "Silero VAD" });
+      m.download("silero-vad");
+      expect(m.pendingNeeded()).toEqual(["Silero VAD"]);
+      expect(later).toBe(true);
+    });
+
+    it("does not stop downloads already running, nor bring back a model the user stopped", () => {
+      const m = asked();
+      m.ensure();
+      m.postpone({ localLlm: true });
+      expect(later).toBe(false);
+      expect(m.pendingNeeded()).toHaveLength(4);
+      for (const id of LOCAL.slice(0, 3)) install(id);
+      held = ["qwen3.5-9b"];
+      const settled = asked();
+      expect(settled.settled()).toBe(true);
+      settled.postpone({ localLlm: true });
+      expect(later).toBe(false);
+      expect(held).toEqual(["qwen3.5-9b"]);
+    });
   });
 
   it("pauses while recording (the part stays, no error) and resumes the same model first", async () => {

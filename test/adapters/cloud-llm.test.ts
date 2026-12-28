@@ -5,8 +5,9 @@ import { z } from "zod";
 import { HttpCloudClient } from "../../src/adapters/cloud/client.js";
 import { listenForLlm } from "../../src/adapters/cloud/llm-relay.js";
 import { childEnv } from "../../src/adapters/llm/claude-code/claude-code.js";
-import { CloudLlmProvider, RELAY_ENV } from "../../src/adapters/llm/cloud/cloud.js";
+import { CloudLlmProvider } from "../../src/adapters/llm/cloud/cloud.js";
 import { createProvider, isRemoteLlm, resolveLlm } from "../../src/adapters/llm/index.js";
+import { RELAY_ENV } from "../../src/core/cloud.js";
 import { defaultConfig } from "../../src/core/config.js";
 import { type FakeServer, type Handler, fakeServer, sendJson } from "../helpers/http.js";
 
@@ -37,11 +38,14 @@ async function setup(...answers: Handler[]) {
   const logs: string[] = [];
   const client = new HttpCloudClient(server.url, { version: "1" });
   const relay = await listenForLlm(
-    (r, signal) => client.completeLlm("token", r, signal),
+    {
+      complete: (r, signal) => client.completeLlm("token", r, signal),
+      transcribe: (form, signal) => client.transcribe("token", form, signal),
+    },
     (m) => logs.push(m),
   );
   open.push(relay, server);
-  const llm = new CloudLlmProvider({ relay: relay.url, model: "claude-x", timeoutMs: 5000, retryDelayMs: 1, idleMs: 300 });
+  const llm = new CloudLlmProvider({ relay: relay.url, model: "max", timeoutMs: 5000, retryDelayMs: 1, idleMs: 300 });
   return { server, relay, llm, logs };
 }
 const TEXT = { system: "S", user: "Nội dung họp", effort: "high" as const };
@@ -53,9 +57,9 @@ describe("CloudLlmProvider through the relay", () => {
     expect(await llm.text(TEXT)).toBe("Xong ạ");
     const q = server.requests[0]!;
     expect([q.method, q.url, q.headers.authorization]).toEqual(["POST", "/v1/llm/complete", "Bearer token"]);
-    expect(JSON.parse(q.body)).toEqual({ model: "claude-x", ...TEXT });
+    expect(JSON.parse(q.body)).toEqual({ model: "max", ...TEXT });
     expect(JSON.stringify(q)).not.toContain(relay.url.split("/").at(-1));
-    expect(llm.label).toBe("gomnote:claude-x");
+    expect(llm.label).toBe("gomnote:max");
   });
 
   it("json: sends the schema, checks the answer", async () => {
@@ -98,7 +102,7 @@ describe("CloudLlmProvider through the relay", () => {
     for (const [bad, why] of [
       [refuse(403, "feature_required"), /Pro/],
       [refuse(401, "unauthorized"), /signed out/],
-      [refuse(404, "model_unavailable"), /claude-x/],
+      [refuse(404, "model_unavailable"), /Gomnote Max/],
       [refuse(413, "too_large"), /too long/],
       [refuse(429, "quota_exceeded"), /this month's limit/],
       [refuse(503, "llm_paused"), /paused for everyone/],
@@ -158,7 +162,7 @@ describe("resolveLlm", () => {
   const relay = "http://127.0.0.1:1/s";
 
   it("only with the app's relay; without it a reason, never an error or another model", () => {
-    expect(resolveLlm(cfg, { [RELAY_ENV]: relay })).toEqual({ kind: "cloud", label: "gomnote:claude-opus-5-6", relay });
+    expect(resolveLlm(cfg, { [RELAY_ENV]: relay })).toEqual({ kind: "cloud", label: "gomnote:max", relay });
     expect(resolveLlm(cfg, { ANTHROPIC_API_KEY: "k" })).toMatchObject({ kind: "none", reason: expect.stringMatching(/Pro/) });
     expect(isRemoteLlm("cloud")).toBe(true);
     expect(createProvider(cfg, resolveLlm(cfg, { [RELAY_ENV]: relay }))).toBeInstanceOf(CloudLlmProvider);

@@ -34,6 +34,7 @@ const initial = (): AppState => ({
   queue: [],
   llm: { kind: "none", label: "" },
   asr: { cloud: false, name: "" },
+  ownModels: { text: {}, speech: {} },
   settingsRev: 0,
   lastError: null,
   profileName: "",
@@ -44,6 +45,7 @@ const initial = (): AppState => ({
   meetingDetect: { enabled: true, error: null, webError: null, holding: [], web: true, webPermission: true },
   onboarding: false,
   download: null,
+  modelsLater: 0,
   queueWait: null,
   termsPending: 0,
   update: null,
@@ -164,9 +166,17 @@ describe("tray", () => {
     expect(dl[1]).toMatchObject({ label: "Model download paused while recording", click: noop });
     expect(dl[3]).toMatchObject({ label: "Stop and create notes" });
     // A newer version: one line after the downloads, opening its page.
-    s.update = { version: "0.2.0", notes: "" };
+    s.update = { version: "0.2.0", notes: "", ready: false };
     const up = trayMenuTemplate(s, a);
     expect(up[2]).toMatchObject({ label: "New version 0.2.0 available…", click: noop });
+    // Already downloaded: restarts into it, but not during a recording or while notes are made.
+    s.update.ready = true;
+    expect(s.recording).toBeTruthy();
+    expect(trayMenuTemplate(s, a)[2]).toMatchObject({ label: "Restart to update to 0.2.0", enabled: false });
+    s.recording = null;
+    s.processing = null;
+    s.queue = [];
+    expect(trayMenuTemplate(s, a)[2]).toMatchObject({ label: "Restart to update to 0.2.0", enabled: true, click: noop });
   });
 });
 
@@ -622,21 +632,24 @@ describe("AiSettingsService", () => {
     expect(cfg.asr.engine).toBe("soniox");
     const file = JSON.parse(fs.readFileSync(path.join(tmp, "config.json"), "utf8"));
     expect(file).toMatchObject({ llm: { provider: "openai", openai: { model: "gpt-x" } }, asr: { engine: "soniox" } });
-    expect(changes.at(-1)).toMatchObject({ llm: { kind: "none" }, asr: { cloud: true } });
+    // No key for either yet: the choice is kept, and the models on this computer do the work.
+    expect(changes.at(-1)).toMatchObject({
+      llm: { kind: "none", label: expect.stringMatching(/llama-server|not downloaded/) },
+      asr: { cloud: false },
+    });
   });
 
-  it("meeting language: saved, applied to the running config, and it decides the models compared", () => {
+  it("meeting language: saved, applied to the running config, and it decides the model recommended", () => {
     const { s, cfg } = make();
     expect(s.settings().asr).toMatchObject({ language: "vi", languages: ["vi", "en"] });
-    expect(s.settings().asr.picks.map((p) => p.id)).toEqual(["large-v3", "large-v3-turbo", "soniox"]);
-    const en = s.setMeetingLanguage("en").asr;
-    expect(en.picks.find((p) => p.recommended)?.id).toBe("large-v3-turbo");
+    expect(s.settings().asr.models["large-v3"]?.recommended).toBe(true);
+    expect(s.setMeetingLanguage("en").asr.models["large-v3-turbo"]?.recommended).toBe(true);
     expect(cfg.asr.language).toBe("en");
     expect(JSON.parse(fs.readFileSync(path.join(tmp, "config.json"), "utf8"))).toEqual({ asr: { language: "en" } });
     expect(() => s.setMeetingLanguage("auto")).toThrow(/bad meeting language/);
   });
 
-  it("connectKey: a key is saved only after the service accepts it; removing the key in use goes back to the local model", async () => {
+  it("connectKey: a key is saved only after the service accepts it; removing the key in use keeps the choice", async () => {
     let answer: () => Promise<string[]> = async () => {
       throw Object.assign(new Error("nope"), { status: 401 });
     };
@@ -655,12 +668,61 @@ describe("AiSettingsService", () => {
     await s.connectKey("anthropic", "sk-ant-api03-yyyyyyyyyyyy");
     expect(s.appKey("anthropic")).toBe(key); // a wrong key never replaces a good one
     s.setProvider("anthropic");
-    expect(s.setKey("anthropic", null).settings.provider).toBe("local");
-    expect(JSON.parse(fs.readFileSync(path.join(tmp, "config.json"), "utf8")).llm.provider).toBe("local");
+    expect(s.settings().standIn.llm).toBe(false);
+    expect(s.setKey("anthropic", null).settings).toMatchObject({ provider: "anthropic", standIn: { llm: true } });
+    expect(JSON.parse(fs.readFileSync(path.join(tmp, "config.json"), "utf8")).llm.provider).toBe("anthropic");
     s.setSonioxKey("a".repeat(64));
     s.setAsrEngine("soniox");
-    expect(s.setSonioxKey(null).settings.asr.engine).toBe("whisper-local");
+    expect(s.asrView().cloud).toBe(true);
+    expect(s.setSonioxKey(null).settings).toMatchObject({ asr: { engine: "soniox" }, standIn: { asr: true } });
     await expect(s.connectKey("gemini", "x")).rejects.toThrow(/bad provider/);
+  });
+
+  it("pasteKey: an empty clipboard says so, anything else is checked like a typed key", async () => {
+    const { s } = make({}, async () => []);
+    expect(await s.pasteKey("openai", " \n")).toMatchObject({ ok: false, error: expect.stringMatching(/Nothing to paste/) });
+    expect(await s.pasteKey("openai", "sk-app-11111111111111111111\n")).toMatchObject({ ok: true });
+    expect(s.settings().apis.openai.key.source).toBe("app");
+  });
+
+  it("chosen but not connected: the local model stands in, for this process and for the CLI; config.json keeps the choice", () => {
+    const { s, cfg } = make();
+    expect(s.standIn()).toEqual({ asr: false, llm: false });
+    expect(s.running()).toBe(cfg);
+    s.setProvider("openai");
+    s.setAsrEngine("soniox");
+    expect(s.standIn()).toEqual({ asr: true, llm: true });
+    expect(s.running()).toMatchObject({ asr: { engine: "whisper-local" }, llm: { provider: "local" } });
+    expect(cfg).toMatchObject({ asr: { engine: "soniox" }, llm: { provider: "openai" } });
+    expect(s.cliFlags("run")).toEqual(["--engine", "whisper-local", "--llm", "local"]);
+    expect(s.cliFlags("live")).toEqual(["--engine", "whisper-local"]);
+    // Its models are not the choice's: nothing downloads several GB by itself for a stand-in.
+    expect(s.usesLocalLlm()).toBe(false);
+    expect(s.usesLocalLlm(s.running())).toBe(true);
+    s.setKey("openai", "sk-app-11111111111111111111");
+    s.setSonioxKey("a".repeat(64));
+    expect(s.standIn()).toEqual({ asr: false, llm: false });
+    expect(s.cliFlags("run")).toEqual([]);
+  });
+
+  it("Claude (their plan) and the Anthropic API are two services: neither takes over from the other, each keeps its model", () => {
+    const { s, cfg } = make();
+    const command = path.join(tmp, "claude");
+    fs.writeFileSync(command, "", { mode: 0o755 });
+    cfg.llm.claudeCode.command = command;
+    // Claude Code on this computer does not connect the API, and the key does not connect Claude.
+    s.setProvider("anthropic");
+    expect(s.standIn().llm).toBe(true);
+    s.setModel("anthropic", "claude-sonnet-5-5");
+    expect(s.setProvider("claude-code")).toMatchObject({ standIn: { llm: false }, claudeCode: { model: "claude-opus-5-6", command } });
+    s.setKey("anthropic", "sk-ant-api03-xxxxxxxxxxxx");
+    // Gone from this computer: the local model stands in, never the key, which costs money.
+    fs.rmSync(command);
+    expect(s.settings()).toMatchObject({ provider: "claude-code", standIn: { llm: true }, claudeCode: { command: null } });
+    expect(s.running().llm.provider).toBe("local");
+    s.setProvider("anthropic");
+    s.setKey("anthropic", null);
+    expect(s.settings()).toMatchObject({ provider: "anthropic", apis: { anthropic: { model: "claude-sonnet-5-5" } } });
   });
 
   it("Kiểm tra: adds no models to the list, warns when the chosen one is missing, explains HTTP errors", async () => {
@@ -703,13 +765,14 @@ process.exit(3);
     );
     return f;
   };
-  const runner = (config?: string) => {
+  const runner = (config?: string, flags?: string[]) => {
     const logs: string[] = [];
     const r = new CliRunner({
       execPath: process.execPath,
       cliEntry: fakeCli(),
       configFile: () => config,
       childEnv: () => ({ ...process.env, K: "secret" }),
+      flags: flags && (() => flags),
       plainEnv: () => ({ ...process.env }),
       log: (m) => logs.push(m),
     });
@@ -726,6 +789,14 @@ process.exit(3);
       JSON.stringify(["run", "--session", tmp, "-o", "/out/x.md", "--no-live", "--config", path.join(tmp, "config.json")]),
     );
     expect(log).toContain("key=secret");
+  });
+
+  it("pipeline: flags over config.json, for a model standing in", async () => {
+    const { r } = runner(undefined, ["--llm", "local"]);
+    await r.pipeline(tmp, "/out/x.md");
+    expect(fs.readFileSync(path.join(tmp, "pipeline.log"), "utf8")).toContain(
+      JSON.stringify(["run", "--session", tmp, "-o", "/out/x.md", "--llm", "local"]),
+    );
   });
 
   it("job: no keys, the last output line is the error text", async () => {

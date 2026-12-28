@@ -1,22 +1,25 @@
 /**
- * Cài đặt → Mô hình AI / Nhận dạng giọng nói: which LLM and ASR engine the next note uses, their models,
- * and the API keys saved in the app (Keychain-encrypted in secrets.json, one field each; settings.ts KeyStore).
+ * Settings → AI models: which speech service and LLM the next note uses, their models, and the API keys saved in the
+ * app (Keychain-encrypted in secrets.json, one field each; settings.ts KeyStore).
  * Keys reach the CLI only through `childEnv()` (CLAUDE.md: never on the command line, never in config.json).
  * Provider/model/engine choices are written to config.json and applied to the running config.
+ *
+ * A cloud service can be chosen before its key is there. Until then the model on this computer does its work
+ * (`standIn`): everything that runs something uses `running()` / `cliFlags()`, not the config itself. config.json keeps the choice.
  */
 import { APP } from "../core/app.js";
 import { MEETING_LANGUAGES } from "../core/asr.js";
 import { describeAsr } from "../adapters/asr/engine.js";
 import type { Config } from "../core/config.js";
 import { t } from "../core/i18n/index.js";
+import { type OwnKind, ownModelName, RELAY_ENV } from "../core/cloud.js";
 import { API_PROVIDER_IDS, API_PROVIDERS, apiModel, isApiProvider, setApiModel, type ApiProviderId } from "../adapters/llm/apis.js";
 import { listApiModels, localMissing, resolveLlm } from "../adapters/llm/index.js";
-import { RELAY_ENV } from "../adapters/llm/cloud/cloud.js";
-import { CLAUDE_CODE_MODELS, CLAUDE_CODE_RECOMMENDED, findClaude } from "../adapters/llm/claude-code/claude-code.js";
+import { CLAUDE_CODE_MODELS, findClaude } from "../adapters/llm/claude-code/claude-code.js";
 import { HttpError } from "../core/errors.js";
 import type { AiSettings, ApiSettings, AppState, AsrView } from "../electron/ipc/views.js";
 import type { CloudLlm } from "./cloud-llm.js";
-import { speechPicks } from "./model-picks.js";
+import { speechModels, textModels } from "./model-picks.js";
 import { llmCostPerHour, PRICES_AS_OF, sonioxCostPerHour } from "./model-prices.js";
 import {
   isAppAsrEngine,
@@ -49,10 +52,10 @@ export interface AiSettingsDeps {
   env: NodeJS.ProcessEnv;
   /** UI language, handed to children. */
   lang: () => string;
-  /** The project's own LLM, for accounts with Pro; null in a build without a server. */
-  cloudLlm?: () => Pick<CloudLlm, "available" | "models" | "relayUrl"> | null;
-  /** Something the window shows changed (effective LLM, ASR). */
-  changed: (v: { llm: AppState["llm"]; asr: AsrView }) => void;
+  /** The project's own models, for accounts with Pro; null in a build without a server. */
+  cloudLlm?: () => Pick<CloudLlm, "available" | "models" | "speechModels" | "relayUrl"> | null;
+  /** Something the window shows changed (effective LLM, ASR, how the project's own models are called). */
+  changed: (v: Pick<AppState, "llm" | "asr" | "ownModels">) => void;
   /** Tests: what "Kiểm tra" asks the provider. Default: its models endpoint. */
   listModels?: (p: ApiProviderId, key: string) => Promise<string[]>;
   fetch?: typeof fetch;
@@ -113,19 +116,58 @@ export class AiSettingsService {
     return env;
   }
 
+  /**
+   * Chosen, but it cannot run before the user connects it: the local model stands in. Of the project's own models only the one for
+   * speech, without Pro or when the server does not have it: a note without a summary says why, one without a transcript is nothing
+   * (docs/design/cloud-llm.md).
+   */
+  standIn(): { asr: boolean; llm: boolean } {
+    const { asr, llm } = this.cfg;
+    const own = this.d.cloudLlm?.();
+    return {
+      asr:
+        asr.engine === "hosted"
+          ? !own?.available || (own.speechModels !== null && !own.speechModels.some((m) => m.id === asr.hosted.model))
+          : asr.engine === "soniox" && !this.sonioxKey() && !this.d.env[asr.soniox.apiKeyEnv],
+      llm: isApiProvider(llm.provider) ? !this.anyKey(llm.provider) : llm.provider === "claude-code" && !this.claude(),
+    };
+  }
+
+  /** The config the next recording and note run with: the user's, with the local model where the chosen service is not connected. */
+  running(): Config {
+    const { asr, llm } = this.standIn();
+    if (!asr && !llm) return this.cfg;
+    return {
+      ...this.cfg,
+      asr: asr ? { ...this.cfg.asr, engine: "whisper-local" } : this.cfg.asr,
+      llm: llm ? { ...this.cfg.llm, provider: "local" } : this.cfg.llm,
+    };
+  }
+
+  /** The same for a CLI child, which reads config.json itself. `live` has no LLM. */
+  cliFlags(command: "run" | "live"): string[] {
+    const { asr, llm } = this.standIn();
+    return [...(asr ? ["--engine", "whisper-local"] : []), ...(llm && command === "run" ? ["--llm", "local"] : [])];
+  }
+
+  /** Where Claude Code is on this computer; null = not found. */
+  private claude(): string | null {
+    return findClaude(this.cfg.llm.claudeCode.command, this.d.env);
+  }
+
   /** Which LLM the next note will use; kind "none" carries the reason. */
   llmInfo(): AppState["llm"] {
     try {
-      const c = resolveLlm(this.cfg, this.childEnv());
+      const c = resolveLlm(this.running(), this.childEnv());
       return c.kind === "none" ? { kind: "none", label: c.reason } : { kind: c.kind, label: c.label };
     } catch (e) {
       return { kind: "none", label: (e as Error).message };
     }
   }
 
-  /** The next note's LLM is (or would be, once downloaded) the local one: its model must be on this computer. */
-  usesLocalLlm(): boolean {
-    const p = this.cfg.llm.provider;
+  /** The LLM of `cfg` is (or would be, once downloaded) the local one: its model must be on this computer. */
+  usesLocalLlm(cfg = this.cfg): boolean {
+    const p = cfg.llm.provider;
     if (p === "local") return true;
     if (p !== "auto") return false;
     const env = this.childEnv();
@@ -133,8 +175,17 @@ export class AiSettingsService {
   }
 
   asrView(): AsrView {
-    const a = describeAsr(this.cfg);
-    return { cloud: a.cloud, name: a.name };
+    const cfg = this.running();
+    const a = describeAsr(cfg);
+    return { cloud: a.cloud, name: a.engine === "hosted" ? (this.ownModels().speech[cfg.asr.hosted.model] ?? a.name) : a.name };
+  }
+
+  /** How the versions of the project's own models are called: what the server says, else the names this build knows. */
+  ownModels(): AppState["ownModels"] {
+    const own = this.d.cloudLlm?.();
+    const names = (kind: OwnKind, list: readonly { id: string; name: string }[]) =>
+      Object.fromEntries([...["max", "fast"].map((id) => [id, ownModelName(kind, id)]), ...list.map((m) => [m.id, m.name])]);
+    return { text: names("text", own?.models ?? []), speech: names("speech", own?.speechModels ?? []) };
   }
 
   settings(): AiSettings {
@@ -146,7 +197,7 @@ export class AiSettingsService {
       const envKey = this.d.env[API_PROVIDERS[p].env];
       const pre = p === "anthropic" ? 7 : 3;
       const model = apiModel(cfg, p);
-      const models = [...new Set([model, ...API_PROVIDERS[p].suggested])];
+      const models = [...new Set([...API_PROVIDERS[p].suggested, model])];
       return {
         name: API_PROVIDERS[p].name,
         env: API_PROVIDERS[p].env,
@@ -173,17 +224,18 @@ export class AiSettingsService {
       local: { model: cfg.llm.local.model, missing: localMissing(cfg) },
       claudeCode: {
         model: cfg.llm.claudeCode.model,
-        models: [...new Set([cfg.llm.claudeCode.model, ...CLAUDE_CODE_MODELS])],
-        recommended: CLAUDE_CODE_RECOMMENDED,
-        command: findClaude(cfg.llm.claudeCode.command, this.d.env),
+        models: [...new Set([...CLAUDE_CODE_MODELS, cfg.llm.claudeCode.model])],
+        command: this.claude(),
       },
+      textModels: textModels(),
       cloud: this.cloudModels(),
+      standIn: this.standIn(),
       effective: this.llmInfo(),
       asr: {
         engine: cfg.asr.engine,
         language: cfg.asr.language,
         languages: [...MEETING_LANGUAGES],
-        picks: speechPicks(cfg.asr.language),
+        models: speechModels(cfg.asr.language, cfg.asr.soniox),
         sonioxTerms: cfg.asr.soniox.useGlossary,
         sonioxRealtime: cfg.asr.soniox.realtime,
         whisperModel: cfg.asr.model,
@@ -201,13 +253,24 @@ export class AiSettingsService {
   private cloudModels(): AiSettings["cloud"] {
     const c = this.d.cloudLlm?.();
     if (!c) return null;
-    const { model } = this.cfg.llm.cloud;
-    const gone = c.models.length > 0 && !c.models.some((m) => m.id === model);
-    return { model, models: gone || !c.models.length ? [{ id: model, name: model }, ...c.models] : c.models, gone };
+    const names = this.ownModels();
+    const of = (kind: OwnKind, model: string, offered: readonly { id: string; name: string }[], known: boolean) => {
+      const there = offered.some((m) => m.id === model);
+      return {
+        model,
+        models: there ? [...offered] : [{ id: model, name: names[kind][model] ?? model }, ...offered],
+        gone: known && !there,
+      };
+    };
+    return {
+      text: of("text", this.cfg.llm.cloud.model, c.models, c.models.length > 0),
+      speech: of("speech", this.cfg.asr.hosted.model, c.speechModels ?? [], c.speechModels !== null),
+      noSpeech: c.speechModels?.length === 0,
+    };
   }
 
   private changed(): void {
-    this.d.changed({ llm: this.llmInfo(), asr: this.asrView() });
+    this.d.changed({ llm: this.llmInfo(), asr: this.asrView(), ownModels: this.ownModels() });
   }
 
   /** Something outside these settings changed what runs (a model downloaded or chosen: app/models.ts). */
@@ -225,9 +288,13 @@ export class AiSettingsService {
     return { ok: true, settings: this.settings() };
   }
 
-  setProvider(p: unknown): AiSettings {
+  /**
+   * Connected or not: without its key, or Claude Code, the local model stands in. The project's own needs Pro, except from the
+   * onboarding (`beforePro`): it says so there, and the choice waits as it does when Pro ends.
+   */
+  setProvider(p: unknown, o: { beforePro?: boolean } = {}): AiSettings {
     if (!isProvider(p)) throw new Error("bad provider");
-    if (p === "cloud" && !this.d.cloudLlm?.()?.available) throw new Error("not available for this account");
+    if (p === "cloud" && !this.mayChooseOwn(o)) throw new Error("not available for this account");
     writeProvider(this.d.configFile, p);
     this.cfg.llm.provider = p;
     this.changed();
@@ -239,12 +306,7 @@ export class AiSettingsService {
     return this.attempt(() => {
       const k = raw == null || raw === "" ? null : normalizeKey(String(raw), p);
       this.keyStores[p].set(k);
-      this.savedKeys[p] = k;
-      // The chosen provider lost its key: back to the local model, so notes keep being made.
-      if (this.cfg.llm.provider === p && !this.anyKey(p)) {
-        writeProvider(this.d.configFile, "local");
-        this.cfg.llm.provider = "local";
-      }
+      this.savedKeys[p] = k; // the choice stays without its key (standIn)
     });
   }
 
@@ -265,17 +327,25 @@ export class AiSettingsService {
     });
   }
 
-  /** A model of the project's own LLM. The window shows a lock instead, so without Pro nothing gets here. */
-  setCloudModel(raw: unknown): Result {
+  /** A version of the project's own models. The window shows a lock instead, so without Pro nothing gets here. */
+  setCloudModel(kind: OwnKind, raw: unknown): Result {
     return this.attempt(() => {
       const m = normalizeModelId(raw);
       const c = this.d.cloudLlm?.();
       if (!c?.available) throw new Error(t("This is a Pro feature."));
-      if (c.models.length && !c.models.some((x) => x.id === m))
-        throw new Error(t("{name} no longer offers the model {model}", { name: APP.name, model: m }));
-      writeCloudModel(this.d.configFile, m);
-      this.cfg.llm.cloud.model = m;
+      const offered = kind === "text" ? c.models : (c.speechModels ?? []);
+      if (offered.length && !offered.some((x) => x.id === m))
+        throw new Error(t("{name} no longer offers the model {model}", { name: APP.name, model: ownModelName(kind, m) }));
+      writeCloudModel(this.d.configFile, kind, m);
+      if (kind === "text") this.cfg.llm.cloud.model = m;
+      else this.cfg.asr.hosted.model = m;
     });
+  }
+
+  /** "Paste": `text` is what the clipboard has (the window itself never reads it). */
+  async pasteKey(p: unknown, text: string): Promise<Result> {
+    if (text.trim()) return this.connectKey(p, text);
+    return { ok: false, error: t("Nothing to paste yet: copy the key, then try again."), settings: this.settings() };
   }
 
   /** Asks the provider whether the key works (lists its models, no transcript sent). */
@@ -287,7 +357,7 @@ export class AiSettingsService {
       const name = API_PROVIDERS[p].name;
       const error =
         status === 401
-          ? t("The key is invalid or has been revoked.")
+          ? t("The key is invalid or has been revoked. Try copying the whole key again.")
           : status === 403
             ? t("The key is not allowed to use the API.")
             : status === 402
@@ -316,7 +386,7 @@ export class AiSettingsService {
 
   /**
    * A key typed in the app: checked with the service first, saved only when it works. A wrong key never replaces a
-   * good one, and the caller switches to the cloud model only after this succeeded.
+   * good one. What is chosen does not change.
    */
   async connectKey(p: unknown, raw: unknown): Promise<Result> {
     if (p !== "soniox" && !isApiProvider(p)) throw new Error("bad provider");
@@ -338,8 +408,14 @@ export class AiSettingsService {
     return { ok: true, settings: this.settings() };
   }
 
-  setAsrEngine(e: unknown): AiSettings {
+  private mayChooseOwn(o: { beforePro?: boolean }): boolean {
+    const own = this.d.cloudLlm?.();
+    return !!own && (own.available || !!o.beforePro);
+  }
+
+  setAsrEngine(e: unknown, o: { beforePro?: boolean } = {}): AiSettings {
     if (!isAppAsrEngine(e)) throw new Error("bad asr engine");
+    if (e === "hosted" && !this.mayChooseOwn(o)) throw new Error("not available for this account");
     writeAsrEngine(this.d.configFile, e);
     this.cfg.asr.engine = e;
     this.changed();
@@ -360,10 +436,6 @@ export class AiSettingsService {
       const k = raw == null || raw === "" ? null : normalizeSonioxKey(String(raw));
       this.sonioxStore.set(k);
       this.savedSoniox = k;
-      if (this.cfg.asr.engine === "soniox" && !k && !this.d.env[this.cfg.asr.soniox.apiKeyEnv]) {
-        writeAsrEngine(this.d.configFile, "whisper-local");
-        this.cfg.asr.engine = "whisper-local";
-      }
     });
   }
 
@@ -381,7 +453,7 @@ export class AiSettingsService {
         headers: { Authorization: `Bearer ${k}` },
         signal: AbortSignal.timeout(15_000),
       });
-      if (r.status === 401) return { ok: false, error: t("The key is invalid or has been revoked.") };
+      if (r.status === 401) return { ok: false, error: t("The key is invalid or has been revoked. Try copying the whole key again.") };
       if (!r.ok) return { ok: false, error: t("Soniox returned HTTP {status}.", { status: r.status }) };
       const j = (await r.json()) as { models?: { id: string; languages?: { code: string }[] }[] };
       const m = j.models?.find((x) => x.id === s.model);

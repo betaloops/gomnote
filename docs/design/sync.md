@@ -66,7 +66,9 @@ the switches of ["Choosing what syncs"](#choosing-what-syncs), that recordings s
 - Approving a new computer from one already set up, by comparing a short code on both, comes later. The recovery code stays needed for when no computer is left.
 - **Code lost, no computer left:** "Start over" deletes the synced data on the server and makes a new code. Files on computers stay.
 
-**Where.** Settings → Sync, a pane of its own, only in builds with a server. Without Pro it shows the lock.
+**Where.** Settings → Sync, a pane of its own, only in builds with a server. Without Pro it shows the lock, also on its [menu entry](pro.md#the-lock).
+Below the lock are the sections it would have (computers, what syncs, recovery code, recently deleted, synced data), dimmed and `inert`, so that people see what they
+would get. After Pro has ended, what still works stays usable: the list of computers while sync is on, and "Synced data" → "Delete…".
 
 **Status.** In that pane, on this computer's line: synced, syncing (12/230), not synced with the reason. Known here, so also offline. A meeting with unsent edits has a small mark. No
 sound and no pop-up.

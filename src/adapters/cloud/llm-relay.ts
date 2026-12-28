@@ -1,29 +1,35 @@
 /**
- * The way from the app's children (the CLI making a note) to the project's own LLM without giving them the account: a listener
- * on 127.0.0.1, random port, that takes `POST /<secret>/complete` and passes it on. The app adds the token (app/cloud-llm.ts).
+ * The way from the app's children (the CLI making a note, the near-live worker) to the project's own models without giving them the
+ * account: a listener on 127.0.0.1, random port, that takes `POST /<secret>/complete` (text) and `/<secret>/transcribe` (a piece of
+ * audio) and passes them on. The app adds the token (app/cloud-llm.ts).
  * Anything else gets 404. Nothing is kept or logged.
  */
 import { randomBytes } from "node:crypto";
 import http from "node:http";
 import type { AddressInfo } from "node:net";
+import type { CloudForm } from "../../core/cloud.js";
 import { HttpError } from "../../core/errors.js";
 
-/** The longest prompt the server takes, with room for the escapes of JSON. */
+/** The longest prompt the server takes, with room for the escapes of JSON; also more than its longest audio. */
 const MAX_BYTES = 4_000_000;
 
 export interface LlmRelay {
-  /** With the secret: whoever has it can use the account's LLM, nothing else of the account. */
+  /** With the secret: whoever has it can use the account's models, nothing else of the account. */
   url: string;
   close: () => void;
 }
 
-export async function listenForLlm(
-  complete: (request: string, signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>,
-  log: (m: string) => void,
-): Promise<LlmRelay> {
+/** Who does the work: the app, with the account's token. */
+export interface RelayTo {
+  complete: (request: string, signal: AbortSignal) => Promise<ReadableStream<Uint8Array>>;
+  transcribe: (form: CloudForm, signal: AbortSignal) => Promise<unknown>;
+}
+
+export async function listenForLlm(to: RelayTo, log: (m: string) => void): Promise<LlmRelay> {
   const path = `/${randomBytes(32).toString("base64url")}`;
   const server = http.createServer((req, res) => {
-    if (req.method !== "POST" || req.url !== `${path}/complete`) {
+    const what = (["complete", "transcribe"] as const).find((x) => req.url === `${path}/${x}`);
+    if (req.method !== "POST" || !what) {
       res.writeHead(404, { Connection: "close" }).end();
       return;
     }
@@ -42,7 +48,12 @@ export async function listenForLlm(
           if (size > MAX_BYTES) return fail(413, "too_large");
           parts.push(c);
         }
-        const answer = await complete(Buffer.concat(parts).toString("utf8"), gone.signal);
+        if (what === "transcribe") {
+          const heard = await to.transcribe({ type: req.headers["content-type"] ?? "", body: Buffer.concat(parts) }, gone.signal);
+          res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(heard));
+          return;
+        }
+        const answer = await to.complete(Buffer.concat(parts).toString("utf8"), gone.signal);
         res.writeHead(200, { "Content-Type": "application/x-ndjson" });
         for await (const c of answer as unknown as AsyncIterable<Uint8Array>) res.write(c);
         res.end();

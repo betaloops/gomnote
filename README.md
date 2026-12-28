@@ -90,7 +90,8 @@ npm run app
 
 The first `npm run app` installs the npm packages and builds `whisper-server`, `llama-server` and the meeting detection helper
 (a few minutes); later runs skip what is already done and rebuild only when a pinned version changes. On first launch the app
-walks you through setup and downloads the models it needs (whisper `large-v3` and the local LLM, about 9 GB).
+walks you through setup and asks before downloading the models it needs (whisper `large-v3` and the local LLM, about 9 GB; only whisper, about 3 GB, if a
+cloud service writes the summaries or the computer has less than 16 GB of memory).
 Summaries use the local LLM by default; to use Anthropic or OpenAI instead, enter an API key in Settings (⌘,) → AI models.
 
 ## Usage
@@ -127,8 +128,9 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - API keys (if you add any): encrypted with the system keychain.
 - Data leaves your computer **only when you choose a cloud service or sign in yourself**:
   - a cloud LLM (Anthropic or OpenAI with your API key, or your own Claude Code): the transcript and "My notes" (not audio) are sent for proofreading and summarizing, and when you ask the AI about a line of the summary;
-  - Gomnote AI (Pro, only when you choose it): the same text goes to our server, which passes it on to Anthropic or OpenAI. It is not end-to-end encrypted, so our server
-    could read it, but keeps none of it: only the time, model, amount of text and cost of each request, for 400 days. Recordings are never sent;
+  - Gomnote AI (Pro, only when you choose it): as the text model, the same text goes to our server; as the speech model, the **audio** of the meeting and its terms do. Our server passes
+    them on to outside AI services, listed on [gomnote.app/privacy](https://gomnote.app/privacy). This is not end-to-end encrypted, so our server could read it, but keeps none of it:
+    only the time, model, amount of text or audio, cost and any error of each request, for 400 days;
   - a cloud recognition engine (Soniox in Settings, or `asr.engine: "openai-compatible"`): audio **is sent** to that service.
     With Soniox, the app deletes the file and result on Soniox right after fetching them.
   - an account (optional, sign in with Google): our server stores your email, Google account ID, name and "About you and your work".
@@ -142,7 +144,8 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - first setup downloads the models (from Hugging Face): download only;
   - once a day the app asks our server (`https://notes.gomnote.app/v1/latest.json`) for the newest version (it sends only the app name + version
     number, never your account).
-    Turn it off with `"update": { "check": false }` in `config.json`.
+    Turn it off with `"update": { "check": false }` in `config.json`;
+  - installed on macOS, the app then downloads the new version (from GitHub) and installs it when you quit. To be told only: `"update": { "install": false }`.
 - The dataset (a copy of the audio + the transcript at each step, for measuring quality) is **off by default**. Turn it on with
   `"dataset": { "enabled": true }` in `config.json`; when on, it stays only on your computer
   (`~/Library/Application Support/gomnote/dataset/`).

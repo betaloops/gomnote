@@ -184,6 +184,9 @@ export const ICON = {
   tag: html`<svg viewBox="0 0 16 16"><path d="M2 2.5h5.3l6.4 6.4-4.8 4.8L2.5 7.3z"/><circle cx="5" cy="5" r=".9"/></svg>`,
   plus: html`<svg viewBox="0 0 16 16"><path d="M8 3v10M3 8h10"/></svg>`,
   grip: html`<svg class="solid" viewBox="0 0 16 16"><circle cx="5.7" cy="3.4" r="1.25"/><circle cx="10.3" cy="3.4" r="1.25"/><circle cx="5.7" cy="8" r="1.25"/><circle cx="10.3" cy="8" r="1.25"/><circle cx="5.7" cy="12.6" r="1.25"/><circle cx="10.3" cy="12.6" r="1.25"/></svg>`,
+  wave: html`<svg viewBox="0 0 24 24"><path d="M2.5 10.5v3M6.3 8v8M10.1 4v16M13.9 8.5v7M17.7 5.5v13M21.5 10.5v3"/></svg>`,
+  lines: html`<svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h9"/></svg>`,
+  down: html`<svg viewBox="0 0 16 16"><path d="M8 2.8v10M4 9l4 4 4-4"/></svg>`,
   caret: html`<svg class="caret" viewBox="0 0 16 16"><path d="M4.5 6.5L8 10l3.5-3.5"/></svg>`,
 };
 

@@ -2,6 +2,7 @@
 import { APP } from "../../core/app.js";
 import type {
   CloudClient,
+  CloudForm,
   CloudModel,
   CloudSession,
   CloudUser,
@@ -136,6 +137,25 @@ export class HttpCloudClient implements CloudClient {
     const res = await fetch(this.origin + path, { ...this.request("POST", accessToken, "application/json"), body: request, signal });
     if (!res.ok || !res.body) return (await this.answer(res, path)) as never;
     return res.body;
+  }
+
+  async speechModels(accessToken: string): Promise<CloudModel[]> {
+    try {
+      return llmModelsSchema.parse(await this.send("GET", "/v1/speech/models", undefined, accessToken)).models;
+    } catch (e) {
+      if (e instanceof HttpError && e.status === 404) return []; // a server from before
+      throw e;
+    }
+  }
+
+  async transcribe(accessToken: string, form: CloudForm, signal: AbortSignal): Promise<unknown> {
+    const path = "/v1/speech/transcribe";
+    const res = await fetch(this.origin + path, {
+      ...this.request("POST", accessToken, form.type),
+      body: form.body as Uint8Array<ArrayBuffer>,
+      signal,
+    });
+    return this.answer(res, path);
   }
 
   private post(path: string, body: Record<string, string>): Promise<unknown> {

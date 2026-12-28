@@ -18,12 +18,13 @@ import {
   templates,
   tr,
 } from "./ui.js";
-import { featureText } from "./lock.js";
+import { ownModelText } from "./lock.js";
 import { lineAsk } from "./line-ask.js";
 import { tidy } from "./marks.js";
 import { setNotes, showsNotes } from "./notes-edit.js";
 import { richLines, selected } from "./rich.js";
 import { markdown } from "./markdown.js";
+import { modelsLaterBar } from "./home.js";
 import { renderMain } from "./shell.js";
 import { txCard } from "./transcript.js";
 import { viewLive } from "./live.js";
@@ -279,6 +280,7 @@ export function viewMeeting(d: MeetingDetail): Html {
   const parts = [html`<div class="split"><div class="doc"><div class="doc-inner">`, titleInput(d), metaOf(d), templateSuggestBar(d)];
   if (s === "processing" || s === "queued") {
     const steps = s === "processing" && S.st?.processing?.id === d.id ? S.st.processing.steps : [];
+    if (s === "queued") parts.push(modelsLaterBar());
     parts.push(
       // Processing: the header pill already says "Creating notes" with a spinner; the card is only the steps.
       html`<div class="card">${
@@ -462,7 +464,7 @@ export function stageNote(): string {
               st.llm.kind === "claude-code"
                 ? `Claude Code (${st.llm.label.replace(/^claude-code:/, "")})`
                 : st.llm.kind === "cloud"
-                  ? `${featureText("llm").name} (${st.llm.label.replace(/^[^:]*:/, "")})`
+                  ? ownModelText("text", st.llm.label)
                   : st.llm.label,
           });
     default:
@@ -474,9 +476,10 @@ export function stageNote(): string {
   }
 }
 
-/** "local:qwen3.5-9b" → "qwen3.5-9b (trên máy)"; API models by their id. */
+/** "local:qwen3.5-9b" → "qwen3.5-9b (trên máy)"; the project's own by their name; API models by their id. */
 function llmModelText(m: string | null): string {
   if (!m) return tr("Unknown model");
+  if (S.st && m.startsWith(`${S.st.appName.toLowerCase()}:`)) return ownModelText("text", m);
   return m.startsWith("local:") ? tr("{model} (on-device)", { model: m.slice(6) }) : m;
 }
 

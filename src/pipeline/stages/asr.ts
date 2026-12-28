@@ -20,7 +20,9 @@ export async function asrPhase(ctx: RunContext): Promise<void> {
     let loaded = !input.live;
     const asr: AsrEngine = {
       label: engine.label,
-      deterministic: engine.deterministic,
+      get deterministic() {
+        return engine.deterministic;
+      },
       start: () => engine.start(),
       stop: () => engine.stop(),
       transcribe: async (wav, req) => {

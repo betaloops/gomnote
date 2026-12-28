@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { MEETING_LANGUAGES, type MeetingLanguage } from "../core/asr.js";
+import type { OwnKind } from "../core/cloud.js";
 import type { Config } from "../core/config.js";
 import type { SyncKind } from "../core/schema/sync.js";
 import { apiModelPath, type ApiProviderId } from "../adapters/llm/apis.js";
@@ -86,9 +87,9 @@ export function writeClaudeCodeModel(configFile: string, model: string): void {
   writeSettingPath(configFile, ["llm", "claudeCode", "model"], model);
 }
 
-/** Model of the project's own LLM: an id the server offers. */
-export function writeCloudModel(configFile: string, model: string): void {
-  writeSettingPath(configFile, ["llm", "cloud", "model"], model);
+/** A version of the project's own models: an id the server offers. */
+export function writeCloudModel(configFile: string, kind: OwnKind, model: string): void {
+  writeSettingPath(configFile, kind === "text" ? ["llm", "cloud", "model"] : ["asr", "hosted", "model"], model);
 }
 
 /** Cài đặt → Model AI: the whisper model (`asr.model`) or the local LLM (`llm.local.model`), a registry id. */
@@ -125,8 +126,8 @@ export function writeProfileAbout(configFile: string, about: string): void {
 }
 
 /** Engines the app offers; "openai-compatible" needs a hand-written asr.cloud, so config.json only. */
-export type AppAsrEngine = "whisper-local" | "soniox";
-const APP_ASR_ENGINES: readonly AppAsrEngine[] = ["whisper-local", "soniox"];
+export type AppAsrEngine = "whisper-local" | "soniox" | "hosted";
+const APP_ASR_ENGINES: readonly AppAsrEngine[] = ["whisper-local", "soniox", "hosted"];
 
 export function isAppAsrEngine(v: unknown): v is AppAsrEngine {
   return typeof v === "string" && (APP_ASR_ENGINES as readonly string[]).includes(v);

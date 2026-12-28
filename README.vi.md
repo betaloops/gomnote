@@ -89,7 +89,8 @@ npm run app
 
 Lần `npm run app` đầu tiên cài các gói npm và build `whisper-server`, `llama-server` cùng helper nhận diện cuộc họp (vài phút);
 các lần sau bỏ qua phần đã có, chỉ build lại khi phiên bản được ghim thay đổi. Lần mở đầu tiên, app hướng dẫn thiết lập và
-tự tải các model cần dùng (whisper `large-v3` và LLM local, khoảng 9 GB).
+hỏi trước khi tải các model cần dùng (whisper `large-v3` và LLM local, khoảng 9 GB; chỉ whisper, khoảng 3 GB, nếu dùng dịch vụ đám mây để tóm tắt
+hoặc máy có ít hơn 16 GB RAM).
 Mặc định tóm tắt bằng LLM local; muốn dùng Anthropic hoặc OpenAI thì nhập API key trong Cài đặt (⌘,) → Model AI.
 
 ## Dùng
@@ -125,8 +126,9 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - API key (nếu có nhập): mã hoá bằng keychain của hệ thống.
 - Dữ liệu chỉ rời máy **khi chính bạn chọn dịch vụ đám mây hoặc đăng nhập**:
   - LLM đám mây (Anthropic hoặc OpenAI bằng API key của bạn, hoặc Claude Code của bạn): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính, tóm tắt, và khi bạn nhờ AI kiểm hay viết gọn một dòng tóm tắt;
-  - Gomnote AI (Pro, chỉ khi bạn chọn): cũng phần chữ đó được gửi tới server của chúng tôi rồi chuyển tiếp cho Anthropic hoặc OpenAI. Phần này không mã hoá đầu cuối nên
-    server đọc được, nhưng không lưu lại: chỉ giữ thời điểm, model, lượng chữ và chi phí của mỗi lần gọi, trong 400 ngày. Không gửi file ghi âm;
+  - Gomnote AI (Pro, chỉ khi bạn chọn): nếu chọn làm Text model, cũng phần chữ đó được gửi tới server của chúng tôi; nếu chọn làm Speech model, **âm thanh** cuộc họp và thuật ngữ của nó được gửi. Server chuyển tiếp
+    cho các dịch vụ AI bên ngoài, liệt kê ở [gomnote.app/privacy](https://gomnote.app/privacy). Phần này không mã hoá đầu cuối nên server đọc được, nhưng không lưu lại:
+    chỉ giữ thời điểm, model, lượng chữ hoặc âm thanh, chi phí và lỗi (nếu có) của mỗi lần gọi, trong 400 ngày;
   - engine nhận dạng đám mây (Soniox trong Cài đặt, hoặc `asr.engine: "openai-compatible"`): audio **được gửi** tới dịch vụ đó.
     Với Soniox, app xoá file và kết quả trên Soniox ngay sau khi lấy về.
   - tài khoản (không bắt buộc, đăng nhập bằng Google): server của chúng tôi lưu email, mã tài khoản Google, tên và phần "Về bạn và công việc".
@@ -140,7 +142,8 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - lần thiết lập đầu tải model (từ Hugging Face): chỉ tải về;
   - mỗi ngày một lần app hỏi server của chúng tôi (`https://notes.gomnote.app/v1/latest.json`) xem có bản mới không (chỉ gửi tên app + số phiên bản,
     không gửi tài khoản).
-    Tắt bằng `"update": { "check": false }` trong `config.json`.
+    Tắt bằng `"update": { "check": false }` trong `config.json`;
+  - bản cài trên macOS sau đó tự tải bản mới (từ GitHub) và cài khi bạn thoát app. Chỉ muốn được báo: `"update": { "install": false }`.
 - Dataset (bản chép audio + transcript từng bước, để đo chất lượng) **tắt mặc định**. Bật bằng
   `"dataset": { "enabled": true }` trong `config.json`; khi bật, nó chỉ nằm trên máy bạn
   (`~/Library/Application Support/gomnote/dataset/`).

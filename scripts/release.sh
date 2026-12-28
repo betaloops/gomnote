@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Build the app people install: release/<Name>-<version>-arm64.dmg, signed and notarized.
+# Build the app people install: release/<Name>-<version>-arm64.dmg, signed and notarized, and the same app as a .zip,
+# which installed copies download to update themselves ("Self-update" in docs/design/app.md).
 #
 #   npm run release                 # Developer ID + notarization (needs the one-time setup below)
 #   npm run release -- --adhoc      # no Apple account: to try the packaging, NOT to hand out
@@ -100,6 +101,7 @@ pb "Set :CFBundleIdentifier $bundleId" "$plist"
 pb "Set :CFBundleShortVersionString $version" "$plist"
 pb "Set :CFBundleVersion $version" "$plist"
 pb "Set :LSMinimumSystemVersion $MIN_MACOS" "$plist"
+pb "Add :ElectronSquirrelPreventDowngrades bool true" "$plist" # self-update: never to an older version
 for k in ElectronAsarIntegrity NSCameraUsageDescription NSBluetoothAlwaysUsageDescription NSBluetoothPeripheralUsageDescription; do
   pb "Delete :$k" "$plist" 2>/dev/null || true
 done
@@ -163,6 +165,8 @@ if (( ! adhoc )); then
   notarize "$work/app.zip"
   xcrun stapler staple "$app" >&2 # the copy in Applications opens offline too
   spctl --assess --type execute --verbose "$app" >&2
+  rm -f "$work/app.zip"
+  ditto -c -k --keepParent "$app" "$work/app.zip" # again, now with the ticket: what the self-update installs
 fi
 
 say "dmg"
@@ -178,5 +182,18 @@ fi
 out="release/$name-$version-arm64$( (( adhoc )) && echo "-adhoc" || true).dmg"
 mv -f "$dmg" "$out"
 say "done: $(du -h "$out" | cut -f1 | tr -d ' '), sha256 $(shasum -a 256 "$out" | cut -d' ' -f1)"
+if (( ! adhoc )); then
+  zip="release/$name-$version-arm64.zip"
+  mv -f "$work/app.zip" "$zip"
+  repoUrl="$(node -p 'require("./package.json").repository.url.replace(/^git\+|\.git$/g, "")')"
+  say "self-update: upload $zip next to the .dmg (release v$version on GitHub), then in src/release.ts of $id-cloud, last:"
+  cat >&2 <<END
+  mac: {
+    url: "$repoUrl/releases/download/v$version/$(basename "$zip")",
+    bytes: $(stat -f %z "$zip"),
+    sha256: "$(shasum -a 256 "$zip" | cut -d' ' -f1)",
+  },
+END
+fi
 (( adhoc )) && echo "Ad-hoc build: macOS blocks it on other Macs and may ask for the permissions again at each update. Do not hand it out." >&2
 echo "$out"

@@ -75,6 +75,8 @@ export class AccountService {
   /** The last try to sync the profile failed with edits still to send. */
   private unsynced = false;
   private syncing: Promise<void> = Promise.resolve();
+  /** The last sync asked for, until it is done. */
+  private running: Promise<void> | null = null;
   private timer: NodeJS.Timeout | null = null;
 
   constructor(private readonly d: AccountDeps) {}
@@ -97,26 +99,27 @@ export class AccountService {
   }
 
   /**
-   * A request that needs the account. The access token is used until the server refuses it, then the session is refreshed
-   * once. 403: the features are asked for again, so the lock shows. Throws HttpError, or the network's error.
+   * A request that needs the account. The access token is used until the server refuses it, then the session is refreshed.
+   * Each refresh ends the token before it, so requests at the same time share one, and a request whose token was replaced
+   * under way goes again with the new one. 403: the features are asked for again, so the lock shows. Throws HttpError, or
+   * the network's error.
    */
   async call<T>(run: (accessToken: string) => Promise<T>): Promise<T> {
-    if (!this.user) throw new HttpError(401, "signed out");
-    const used = this.access;
-    try {
-      if (used) return await run(used);
-    } catch (e) {
-      if (e instanceof HttpError && e.status === 403) void this.sync();
-      if (!(e instanceof HttpError) || e.status !== 401) throw e;
-    }
-    // Refreshed by someone else meanwhile: that one is good.
-    if (this.access === used) {
+    for (let tries = 0; ; tries++) {
+      if (!this.user) throw new HttpError(401, "signed out");
+      const used = this.access;
+      try {
+        if (used) return await run(used);
+      } catch (e) {
+        if (e instanceof HttpError && e.status === 403) void this.sync();
+        if (!(e instanceof HttpError) || e.status !== 401 || tries >= 2) throw e;
+      }
+      // Replaced by someone else meanwhile: that one is good.
+      if (this.access && this.access !== used) continue;
       this.access = null;
-      await this.sync();
+      await (this.running ?? this.sync());
+      if (this.user && !this.access) throw new Error("the session could not be refreshed");
     }
-    if (!this.user) throw new HttpError(401, "signed out");
-    if (!this.access) throw new Error("the session could not be refreshed");
-    return run(this.access);
   }
 
   /** Pro features as the account may use them now, from the server's last answer. */
@@ -140,8 +143,9 @@ export class AccountService {
     if (!saved) return;
     this.user = saved.user;
     this.entitlements = saved.entitlements ?? null;
+    const synced = this.sync(); // first, so that what `changed` sets off waits for this refresh
     this.changed();
-    await this.sync();
+    await synced;
   }
 
   /** restore(), then a sync every hour while the app runs. */
@@ -164,8 +168,14 @@ export class AccountService {
    * refresh token, so two at once could leave the older one saved.
    */
   sync(): Promise<void> {
-    this.syncing = this.syncing.then(() => this.syncNow());
-    return this.syncing;
+    const run = this.syncing
+      .then(() => this.syncNow())
+      .finally(() => {
+        if (this.running === run) this.running = null;
+      });
+    this.running = run;
+    this.syncing = run;
+    return run;
   }
 
   private async syncNow(): Promise<void> {
