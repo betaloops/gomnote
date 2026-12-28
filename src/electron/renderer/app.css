@@ -259,6 +259,7 @@ svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width:
 .foot-title { display: flex; align-items: center; gap: 5px; font-size: 12.5px; font-weight: 600; }
 #footName { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .pro-tag { flex: none; padding: 0 5px; border-radius: 5px; background: var(--brand-soft); color: var(--warn); font-size: 10px; font-weight: 700; line-height: 15px; }
+.pro-tag.off { background: var(--chip); color: var(--muted-2); }
 .pro-tag[hidden] { display: none; }
 .foot-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .foot-sub.warn { color: var(--warn); }
@@ -854,7 +855,7 @@ ul.ctx-opts { list-style: none; padding: 0; margin-bottom: 0; }
 .menu hr { border: 0; height: 1px; background: var(--menu-line); margin: 4px 6px; }
 /* The profile card (profile-menu.ts), opened by the profile button in the sidebar foot. */
 .menu .pm { width: 272px; padding: 3px; }
-.pm-head { display: flex; align-items: center; gap: 11px; padding: 8px 8px 12px; }
+.pm-head { display: flex; align-items: center; gap: 11px; padding: 8px 8px 10px; }
 .pm-head .avatar.me { width: 40px; height: 40px; font-size: 14px; font-weight: 600; }
 .pm-head .avatar svg { width: 21px; height: 21px; }
 .pm-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
@@ -862,10 +863,7 @@ ul.ctx-opts { list-style: none; padding: 0; margin-bottom: 0; }
 .pm-text small { font-size: 11.5px; color: var(--muted-2); }
 .pm-head b { font-size: 14px; }
 .pm-head b, .pm-head small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.pm-plan { display: flex; align-items: center; gap: 10px; margin: 0 2px 8px; padding: 9px 10px 9px 12px; border-radius: 9px; background: var(--chip); }
-.pm-plan.available { background: var(--brand-soft); }
-.menu .pm-plan .btn { flex: none; width: auto; height: 26px; padding: 0 10px; border-radius: 7px; font-size: 12.5px; font-weight: 600; background: var(--accent); color: var(--on-accent); }
-.menu .pm-plan .btn:hover { background: var(--accent-hover); color: var(--on-accent); }
+.pm-name { display: flex; align-items: center; gap: 6px; min-width: 0; }
 .menu .pm > button { height: 32px; gap: 10px; border-radius: 7px; }
 .menu .pm > button svg { width: 15px; height: 15px; color: var(--muted-2); }
 .pm-label { flex: none; }

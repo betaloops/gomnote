@@ -5,7 +5,7 @@
 import { $, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
 import { closeMenu, showMenu } from "./actions.js";
-import { featureText, ownModelText, plan, planButton } from "./lock.js";
+import { ownModelText, plan, planTag } from "./lock.js";
 import { renderSideSync } from "./sync.js";
 import { ICON, downloadTitle, etaText, initials, tr } from "./ui.js";
 
@@ -31,16 +31,11 @@ function llmText(): string {
   return `${llm.label} · API`;
 }
 
-function planCard(): Html {
+/** The way to Pro: an entry like the others. Nothing to offer with Pro, or in a build with no server. */
+function planItem(): Html {
   const p = plan();
-  if (!p) return EMPTY;
-  const sub =
-    p.state === "available"
-      ? p.features.map((id) => featureText(id).name).join(", ")
-      : p.state === "expired"
-        ? tr("Everything on this computer is still here")
-        : tr("Record and summarize");
-  return html`<div class="pm-plan ${p.state}"><span class="pm-text"><b>${p.title}</b><small>${sub}</small></span>${planButton()}</div>`;
+  if (!p || p.state === "available") return EMPTY;
+  return html`<button data-action="openLock" data-k="pro">${ICON.upgrade}<span class="pm-label">${p.state === "expired" ? tr("Renew Pro") : tr("Upgrade to Pro")}</span></button>`;
 }
 
 function card(): Html {
@@ -62,8 +57,9 @@ function card(): Html {
   const model = d ? downloadTitle(d) : llmText();
   const bad = d ? d.state === "failed" : S.st?.llm.kind === "none";
   return html`<div class="pm">
-    <div class="pm-head"><span class="avatar me">${avatar()}</span><span class="pm-text"><b title="${who()}">${who()}</b><small title="${sub}">${sub}</small></span></div>
-    ${planCard()}
+    <div class="pm-head"><span class="avatar me">${avatar()}</span><span class="pm-text"><span class="pm-name"><b title="${who()}">${who()}</b>${planTag()}</span><small title="${sub}">${sub}</small></span></div>
+    <hr>
+    ${planItem()}
     ${item("profile", ICON.user, named ? tr("Edit profile") : tr("Add your name"))}
     ${item("prefs", ICON.gear, tr("Settings"), html`<kbd>${tr("⌘,")}</kbd>`)}
     ${item("models", ICON.chip, tr("AI models"), html`<span class="pm-end${bad ? " warn" : ""}" title="${model}">${model}</span>`)}

@@ -4,19 +4,13 @@
  */
 import { S } from "./state.js";
 import { EMPTY, html, type Html } from "./html.js";
-import { featureText, plan, planButton } from "./lock.js";
+import { plan, planButton } from "./lock.js";
 import { ICON, tr } from "./ui.js";
 
 function planRow(): Html {
   const p = plan();
   if (!p) return EMPTY;
-  const sub =
-    p.state === "available"
-      ? tr("Includes: {features}", { features: p.features.map((id) => featureText(id).name).join(", ") })
-      : p.state === "expired"
-        ? tr("Everything on this computer is still here")
-        : tr("Everything that runs on your computer is free");
-  return html`<div class="grow-row"><span class="label">${p.title}<small>${sub}</small></span>${planButton("btn primary")}</div>`;
+  return html`<div class="grow-row"><span class="label">${p.title}</span>${planButton()}</div>`;
 }
 
 export function viewAccount(): Html {

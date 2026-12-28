@@ -52,8 +52,9 @@ featureState(id, entitlements | null, now): FeatureState  // null = signed out
 - Each feature has its own end date. One that has passed stays in the list: that is how the app tells `expired` from `locked`.
 - `/v1/auth/token` and `/v1/auth/refresh` answer them next to the user; there is no separate request.
 - The server sends **features, not a plan name**. Plans, trials and promotions then change on the server, without an app release.
-- The profile card and the account card in Settings → Profile name a plan from the features (`plan()` in `renderer/app/lock.ts`), as text only: "Pro plan" when one is available, else "Pro plan has ended" when one is expired, else
-  "Free plan". Its "Upgrade" / "Renew" opens the dialog about the plan. With several plans the server has to send a name to show.
+- The account card in Settings → Profile names a plan from the features (`plan()` in `renderer/app/lock.ts`), as text only: "Pro plan" when one is available, else "Pro plan has ended" when one is expired, else
+  "Free plan", with no description. Its "Upgrade" / "Renew" opens the dialog about the plan. The profile card in the sidebar has only a small tag beside the user's name (`planTag()`: "Pro", "Expired",
+  "Free") and "Upgrade to Pro" / "Renew Pro" as an entry of the menu; with Pro there is no such entry. With several plans the server has to send a name to show.
 - `featureState()` is the only place that decides. No `isPro` checks elsewhere; the renderer receives the states in `AppState.features` (null = this build has no server).
 - `FEATURES` lists what a build with a server offers. A feature is not released with `CLOUD_URL` set before it works.
 - Refreshed with the profile (at app start, every hour), after sign-in, and when the window gets focus within an hour after "Upgrade" was clicked.

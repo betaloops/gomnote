@@ -46,19 +46,27 @@ export function lockMark(id: FeatureId): Html {
  * The plan, told from the features: the server sends no name. Text only: what a feature may do is still asked of
  * `S.st.features` one by one. null = this build has no server.
  */
-export function plan(): { state: FeatureState; title: string; features: FeatureId[] } | null {
+export function plan(): { state: FeatureState; title: string } | null {
   const all = Object.entries(S.st?.features ?? {}) as [FeatureId, FeatureState][];
   const state = (["available", "expired", "locked"] as const).find((s) => all.some(([, x]) => x === s));
   if (!state) return null;
   const title = state === "available" ? tr("Pro plan") : state === "expired" ? tr("Pro plan has ended") : tr("Free plan");
-  return { state, title, features: all.filter(([, x]) => x === state).map(([id]) => id) };
+  return { state, title };
+}
+
+/** The plan as a small tag beside the user's name: its name only. */
+export function planTag(): Html {
+  const p = plan();
+  if (!p) return EMPTY;
+  const text = p.state === "available" ? tr("Pro") : p.state === "expired" ? tr("Expired") : tr("Free");
+  return html`<span class="pro-tag${p.state === "available" ? "" : " off"}" title="${p.title}">${text}</span>`;
 }
 
 /** Opens the dialog about the plan as a whole. Nothing to offer with Pro. */
-export function planButton(cls = "btn"): Html {
+export function planButton(): Html {
   const p = plan();
   if (!p || p.state === "available") return EMPTY;
-  return html`<button class="${cls}" data-action="openLock" data-k="pro">${p.state === "expired" ? tr("Renew") : tr("Upgrade")}</button>`;
+  return html`<button class="btn primary" data-action="openLock" data-k="pro">${p.state === "expired" ? tr("Renew") : tr("Upgrade")}</button>`;
 }
 
 /** About the plan, never one feature alone: `from` = the locked feature that was clicked (named first), "pro" = the plan itself. In the onboarding it only tells: signing in and upgrading come after it, in Settings. */

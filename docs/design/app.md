@@ -46,7 +46,7 @@ Bottom of the sidebar (`renderer/app/profile-menu.ts`): avatar with initials, na
 created, model download, no summary model, the account's email, the summary model. A badge counts the terms waiting for review.
 The state of sync is not in it: it has a line of its own right above ([sync.md](sync.md#what-the-user-sees)).
 
-A click opens a card above the button: name and email, the plan ([pro.md](pro.md#entitlements)), Edit profile, Settings (Preferences), AI models with the
+A click opens a card above the button: name with the plan as a small tag ([pro.md](pro.md#entitlements)), email, Upgrade to Pro (not with Pro), Edit profile, Settings (Preferences), AI models with the
 model in use, Suggested terms when some wait, Sign in / Sign out.
 
 - Each entry opens one pane; the button never picks a pane by itself. ⌘, still opens Settings directly.

@@ -166,6 +166,7 @@ export const ICON = {
   voice: html`<svg viewBox="0 0 16 16"><circle cx="8" cy="5.5" r="2.6"/><path d="M3 13.3v-.8a3.5 3.5 0 0 1 3.5-3.5h3a3.5 3.5 0 0 1 3.5 3.5v.8"/></svg>`,
   enter: html`<svg viewBox="0 0 16 16"><path d="M9.5 2.8h2.2a1.5 1.5 0 0 1 1.5 1.5v7.4a1.5 1.5 0 0 1-1.5 1.5H9.5M2.8 8h6.4M6.6 5.2L9.4 8l-2.8 2.8"/></svg>`,
   exit: html`<svg viewBox="0 0 16 16"><path d="M6.5 2.8H4.3a1.5 1.5 0 0 0-1.5 1.5v7.4a1.5 1.5 0 0 0 1.5 1.5h2.2M6.8 8h6.4M10.6 5.2L13.4 8l-2.8 2.8"/></svg>`,
+  upgrade: html`<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2"/><path d="M8 11V5.2M5.5 7.6L8 5.1l2.5 2.5"/></svg>`,
   lock: html`<svg viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.8"/><path d="M5.2 7V5a2.8 2.8 0 0 1 5.6 0v2"/></svg>`,
   laptop: html`<svg viewBox="0 0 16 16"><rect x="3" y="3" width="10" height="7.2" rx="1.2"/><path d="M1.5 12.8h13"/></svg>`,
   unsynced: html`<svg viewBox="0 0 16 16"><path d="M4.6 12.2h6.6a2.8 2.8 0 0 0 .5-5.5 3.9 3.9 0 0 0-7.4-.6 3.1 3.1 0 0 0 .3 6.1z"/><path d="M2.5 14L13.5 2.5"/></svg>`,
