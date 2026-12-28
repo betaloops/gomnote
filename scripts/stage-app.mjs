@@ -53,6 +53,9 @@ function pruneOnnxRuntime(app, platform) {
   }
 }
 
+/** Images the app opens itself. Windows: icon.ico for the window and taskbar, icon.png for the tray (main/tray-icon.ts). */
+export const appAssets = (platform) => (platform === "win32" ? ["icon.ico", "icon.png"] : ["trayTemplate.png", "trayTemplate@2x.png"]);
+
 /** `natives`: programs and libraries we build, relative to the repo (they keep that path). */
 export function stageApp(resources, { platform = process.platform, natives }) {
   const app = path.join(resources, "app");
@@ -77,9 +80,7 @@ export function stageApp(resources, { platform = process.platform, natives }) {
   fs.writeFileSync(path.join(app, "package.json"), `${JSON.stringify(Object.fromEntries(keep.map((k) => [k, pkg[k]])), null, 2)}\n`);
 
   // Named one by one: data/private never ships.
-  const assets = ["trayTemplate.png", "trayTemplate@2x.png", ...(platform === "win32" ? ["icon.ico"] : [])].map((f) =>
-    path.join("assets", f),
-  );
+  const assets = appAssets(platform).map((f) => path.join("assets", f));
   for (const f of [...natives, path.join("data", "glossary.starter.json"), path.join("data", "lexicon"), ...assets])
     copy(path.join(ROOT, f), path.join(app, f));
 

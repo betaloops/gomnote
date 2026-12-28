@@ -2,8 +2,11 @@
 import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
+// @ts-expect-error: plain .mjs script, no types
+import { appAssets } from "../../scripts/stage-app.mjs";
 
-const ico = fs.readFileSync(path.resolve(import.meta.dirname, "../../assets/icon.ico"));
+const ROOT = path.resolve(import.meta.dirname, "../..");
+const ico = fs.readFileSync(path.join(ROOT, "assets/icon.ico"));
 
 describe("icon.ico", () => {
   it("has every size, up to a 256 px PNG", () => {
@@ -19,5 +22,16 @@ describe("icon.ico", () => {
       if (size === 256) expect(data.subarray(1, 4).toString()).toBe("PNG");
       else expect([data.readUInt32LE(0), data.readInt32LE(4), data.readInt32LE(8)]).toEqual([40, size, size * 2]);
     }
+  });
+});
+
+describe("images shipped with the Windows app", () => {
+  it("has every image the window and the tray open", () => {
+    const used = ["windows.ts", "tray-icon.ts"].flatMap((f) => {
+      const code = fs.readFileSync(path.join(ROOT, "src/electron/main", f), "utf8");
+      return [...code.matchAll(/"([\w@-]+\.(?:ico|png))"/g)].map((m) => m[1]);
+    });
+    expect([...new Set(used)].sort()).toEqual(["icon.ico", "icon.png"]);
+    expect(appAssets("win32")).toEqual(expect.arrayContaining(used));
   });
 });
