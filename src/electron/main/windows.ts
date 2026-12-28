@@ -197,8 +197,11 @@ export class PromptWindow implements PromptUi {
         alwaysOnTop: true,
         webPreferences: webPrefs(this.dir),
       });
-      w.setAlwaysOnTop(true, "floating");
-      w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+      // One above "screen-saver", the highest named level: Notion's meeting popup sits at that level, in the same spot.
+      w.setAlwaysOnTop(true, "screen-saver", 1);
+      // Without skipTransformProcessType Electron turns the whole app into a UIElement one to float over full-screen apps:
+      // no Dock icon and no place in Stage Manager until the app is restarted. `type: "panel"` floats there without it.
+      w.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
       const created = w;
       created.on("closed", () => {
         if (this.win === created) this.win = null;

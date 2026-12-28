@@ -66,7 +66,10 @@ every poll (an enumerator from an old one may miss sessions created since).
   until the app releases the mic. No `Notification`: for an unsigned app macOS shows no buttons on notifications. Window `type: "panel"`, floats
   above even a fullscreen call app, **top centre** of the screen with the pointer (10 px under the menu bar: a call app has nothing of its own there,
   and the eye is already looking at the top of the screen), `showInactive` (doesn't take focus from Teams), no sound
-  (rule #2). The bar sizes itself to its text, so the window must not be bigger than it: a transparent margin around the bar
+  (rule #2). Window level: `screen-saver` + 1 (1001 on macOS). Notion's meeting popup uses `screen-saver` (1000) in the same spot and covered ours at
+  `floating` (3); Apple advises against going higher, and an app that does would still win.
+  `setVisibleOnAllWorkspaces` must keep `skipTransformProcessType: true`: without it Electron turns the whole app into a `UIElement` one the first time the popup shows (measured with `lsappinfo`, Electron 45), so the Dock icon is gone and Stage Manager
+  leaves the main window out until a restart. The bar sizes itself to its text, so the window must not be bigger than it: a transparent margin around the bar
   would still swallow clicks meant for the call app behind it. After every render the renderer measures the bar and reports it
   (`promptSize`, popup window only) → `PromptWindow.fit` sets the window to exactly that, still centred; until the first measurement the
   window is over-wide (`PROMPT_START_SIZE`) rather than too narrow, so the bar is never clipped.
