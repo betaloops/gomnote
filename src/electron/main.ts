@@ -77,6 +77,7 @@ import { LiveContextGuesser, liveLlm } from "../app/live-context.js";
 import { appUserModelId } from "./main/installed.js";
 import { selfUpdate } from "./main/self-update.js";
 import { installIpc } from "./main/ipc-handlers.js";
+import { removeStaleShortcut } from "./main/stale-shortcut.js";
 import { forMeetingLanguage } from "../domain/lang/meeting-language.js";
 import { LineAssistant } from "../app/line-ask.js";
 import { LiveWorker } from "../app/live.js";
@@ -1037,6 +1038,14 @@ if (!app.requestSingleInstanceLock()) {
       });
       w.reload();
     });
+    if (process.platform === "win32") {
+      const gone = removeStaleShortcut({
+        appData: app.getPath("appData"),
+        appId: appUserModelId(),
+        read: (f) => shell.readShortcutLink(f),
+      });
+      if (gone) log(`removed ${gone}: the taskbar took Electron's icon from it`);
+    }
     const win = appWindow.create();
     const assets = path.join(here, "..", "..", "assets");
     winTray = process.platform === "win32" ? trayIcons(assets) : null;
