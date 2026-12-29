@@ -71,7 +71,7 @@ rebuilding for Electron's ABI; for 16kHz mono WASM is more than enough). Electro
 - GPU fallback, RTF measurement, automatic model downgrade.
 - Fancy UI. App = tray icon + window (sidebar with the meeting list + details on the right). No account, no sync, no
   notes editor, no editing of the transcript. Only the "My notes" box (auto-saved, each Enter a line to drag or delete) and editing the summary
-  **line by line** (words, delete, add, move, point ↔ action item). Formatting in both: bold, italic and bullets (Tab / Shift+Tab), nothing else: [ADR 0010](docs/decisions/0010-output-markdown.md).
+  **line by line** (words, delete, add, move, point ↔ action item; of a heading only the words). Formatting in both: bold, italic and bullets (Tab / Shift+Tab), nothing else: [ADR 0010](docs/decisions/0010-output-markdown.md).
 
 ## Language layer architecture (the core, 4 layers) — [ADR 0007](docs/decisions/0007-language-layers.md)
 
@@ -117,9 +117,10 @@ JSON-lines transport for the helper: [src/adapters/recorder/native-helper/jsonl.
 
 Write 2 separate Opus files: `me.opus` and `them.opus`.
 - Flush **one page every second** — a crash or the machine sleeping still keeps what was captured
-- Gaps (startup, pause, device change) are written as **silence**, so time in the file matches
+- Gaps (startup, device change, the app down after a crash) are written as **silence**, so time in the file matches
   meeting time. Otherwise every timestamp in the transcript later is wrong
-- Crash restart → `me.N.opus`, with a `join` command to stitch them back
+- Crash restart, or "Continue recording" after a stop → `me.N.opus`, with a `join` command to stitch them back. A break the user took
+  is left out, not silence ([docs/design/recorder.md](docs/design/recorder.md))
 
 ## Known pitfalls — don't step on them again
 
@@ -175,7 +176,7 @@ npm run cli -- live-context --transcript x.json --at 240 [--topic t] [--terms �
 npm run cli -- live-terms --transcript x.note.json [--topic t] [--terms x] [--notes f] [--step 30]   # term suggestions during recording, simulating a user who clicks "Use" on all: JSON { used: [{at, kind, term, heard?}], terms } (used by lab)
 SONIOX_API_KEY=… npm run cli -- run x.m4a --engine soniox   # ASR via Soniox (cloud), see "Soniox" below
 GOMNOTE_SCREENSHOT=/tmp/a.png GOMNOTE_SCREENSHOT_VIEW=<settings[:models|terms|templates|profile]|contacts|terms|live|live:context|prompt|prompt:stop|folder:<id>|id|id:notes|id:speakers|id:compare|id:play|id:steps|id:processing> GOMNOTE_RECORDINGS_DIR=… GOMNOTE_OUTPUT_DIR=… ./scripts/run-app.sh  # screenshot the UI then quit, isolated
-# add GOMNOTE_SCREENSHOT_CLICK='[data-action="more"];[data-action="resummarizeMenu"]' to click (open a menu) before the screenshot
+# add GOMNOTE_SCREENSHOT_CLICK='[data-action="docMenu"];[data-action="resummarizeMenu"]' to click (open a menu) before the screenshot
 # add GOMNOTE_SCREENSHOT_SCALE=2 for a Retina 2x image (2240×1440) whatever the display (README screenshots: docs/screenshots/)
 GOMNOTE_SELFTEST=10 GOMNOTE_RECORDINGS_DIR=/tmp/x ./scripts/run-app.sh  # record 10s then quit; isolated, doesn't touch the running app
 GOMNOTE_SCREENSHOT=/tmp/o.png GOMNOTE_SCREENSHOT_VIEW=onboarding:<1-4|welcome|models|permissions|you> GOMNOTE_RECORDINGS_DIR=… ./scripts/run-app.sh  # screenshot 1 onboarding step

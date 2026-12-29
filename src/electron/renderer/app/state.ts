@@ -22,11 +22,6 @@ export type SetPane = "prefs" | "models" | "terms" | "templates" | "profile" | "
 
 export type Status = { kind: "ok" | "bad" | "busy"; text: string };
 
-/** Recent input levels for the waveform (max of both tracks). */
-export const WAVE = 30;
-
-export const levels: number[] = new Array(WAVE).fill(0);
-
 // Per-viewer conveniences only (theme, sidebar): localStorage may be missing.
 export const pref = {
   get(k: string): string | null {
@@ -60,8 +55,10 @@ export interface State {
   before: Route;
   detail: MeetingDetail | null;
   tab: Tab;
-  /** Meeting whose "steps and context" panel (after the notes are made) is open; null = all collapsed. */
+  /** Meeting whose steps (after the notes are made) are open; null = all collapsed. */
   runOpen: string | null;
+  /** Meeting whose context panel (transcript card) is open; null = all collapsed. */
+  ctxOpen: string | null;
   query: string;
   /** Home list: folder shown (null = every meeting, "" = "Chưa phân loại", else a folder id). */
   folderSel: string | null;
@@ -78,6 +75,23 @@ export interface State {
   activeAt: number | null;
   /** Transcript card search (null = closed). */
   txQuery: string | null;
+  /** Meeting whose transcript column was opened, for that visit only: a meeting opens on its summary. Without a summary it is always open. */
+  txFor: string | null;
+  /**
+   * What was said around a timestamp, shown beside it (peek.ts), null = none. `anchor`: that timestamp, the `nth` of the page;
+   * `from` / `until`: start of its paragraph, end of the last one shown; `pinned`: clicked, so it stays; `played`: its button was used.
+   */
+  peek: {
+    anchor: HTMLElement;
+    nth: number;
+    sec: number;
+    from: number;
+    until: number;
+    pinned: boolean;
+    played: boolean;
+  } | null;
+  /** The pointer rests: a peek opens at `what`, or closes (null). */
+  peekTimer: { what: HTMLElement | null; id: number } | null;
 
   /** Settings view: loaded when opened; the key status line under the key field. */
   settings: AiSettings | null;
@@ -134,13 +148,13 @@ export interface State {
   /** Owners of the shown action items (from the last markdown render), for the filter menu. */
   todoOwners: { key: string; label: string; n: number }[];
   /**
-   * The summary line being edited (line-edit.ts), null = none. `kind`: that line's words, a new line below it, or a new action
-   * item; `was`: the whole line; `from`: its words when opened; `me`: how "Tôi" is shown;
+   * The summary line being edited (line-edit.ts), null = none. `kind`: that line's words, those of a heading, a new line below it, or a new
+   * action item; `was`: the whole line; `from`: its words when opened; `me`: how "Tôi" is shown;
    * `sub`: under the line above, `wasSub` when opened; `saving`: on its way to main.
    */
   lineEdit: {
     id: string;
-    kind: "text" | "below" | "todo";
+    kind: "text" | "heading" | "below" | "todo";
     line: number;
     was: string;
     from: string;
@@ -244,6 +258,8 @@ export interface State {
   /** Last time the user scrolled the transcript by hand: following the audio waits a few seconds after it. */
   userScrollAt: number;
   playerRaf: number;
+  /** The transcript is gliding to a place (player.ts glide). */
+  glideRaf: number;
   timingFor: MeetingDetail | null;
   segById: Map<string, Seg>;
   /** What the word highlight shows now ("<seg>:<word index>…"), and the paragraphs it is drawn on. */
@@ -282,6 +298,7 @@ export const S: State = {
   detail: null,
   tab: "summary",
   runOpen: null,
+  ctxOpen: null,
   query: "",
   folderSel: null,
   addingFolder: false,
@@ -291,6 +308,9 @@ export const S: State = {
   livePartials: {},
   activeAt: null,
   txQuery: null,
+  txFor: null,
+  peek: null,
+  peekTimer: null,
   settings: null,
   keyStatus: {},
   customModel: null,
@@ -344,6 +364,7 @@ export const S: State = {
   heard: new Set<string>(),
   userScrollAt: 0,
   playerRaf: 0,
+  glideRaf: 0,
   timingFor: null,
   segById: new Map<string, Seg>(),
   wordKey: "",

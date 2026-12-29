@@ -3,13 +3,13 @@
  * The template is code (open source); only the transcript is data. Every word sent to the LLM is in
  * ../prompts/summary.ts; this file decides which passes run and joins their results.
  */
+import type { MeetingLanguage } from "../../core/asr.js";
 import type { Effort, LLMProvider } from "../../core/llm.js";
 import type { MeetingSpeaker, Segment } from "../../core/types.js";
 import type { SummaryTemplate } from "../../core/data.js";
 import { formatTime, whoSaid } from "../output/markdown.js";
 import type { SummaryStep } from "../../core/pipeline-events.js";
 import {
-  OTHER_HEADING,
   OUTLINE_SYSTEM,
   PART_SYSTEM,
   TOPIC_SYSTEM,
@@ -23,6 +23,8 @@ import {
   transcriptMessage,
 } from "../prompts/summary.js";
 import { type PromptContext, withContext } from "../prompts/context.js";
+import { NOTE_WORDS, type NoteWords, writtenIn } from "../prompts/language.js";
+import { templateIn } from "../prompts/templates.js";
 import {
   type MeetingNote,
   type NoteTodo,
@@ -31,14 +33,19 @@ import {
   applyRules,
   fitTemplate,
   items,
-  RESTORED_DECISIONS,
   noteTimes,
   renderNote,
   SummaryOutput,
 } from "./note.js";
 
-function transcriptForLLM(segments: Segment[], speakers?: MeetingSpeaker[]): string {
-  return segments.map((s) => `[${formatTime(s.start)}] ${whoSaid(s, speakers)}: ${s.text}`).join("\n");
+/** "Tôi" / "Họ" as the notes will call them. */
+function speaker(s: Segment, speakers: MeetingSpeaker[] | undefined, words: NoteWords): string {
+  const who = whoSaid(s, speakers);
+  return who === NOTE_WORDS.vi.me ? words.me : who === NOTE_WORDS.vi.them ? words.them : who;
+}
+
+function transcriptForLLM(segments: Segment[], speakers: MeetingSpeaker[] | undefined, words: NoteWords): string {
+  return segments.map((s) => `[${formatTime(s.start)}] ${speaker(s, speakers, words)}: ${s.text}`).join("\n");
 }
 
 export {
@@ -95,22 +102,18 @@ export function missingTopics(topics: Topic[], note: MeetingNote): Topic[] {
   return topics.filter((t) => t.end - t.start >= 30 && !marks.some((x) => x >= t.start - 5 && x <= t.end + 5));
 }
 
-function wrapTranscript(segs: Segment[], speakers?: MeetingSpeaker[]): string {
-  return transcriptMessage(transcriptForLLM(segs, speakers));
-}
-
 export interface Summary {
   /** Title proposed by the model; null when it gave none. */
   title: string | null;
-  /** Markdown body, starting at "## Việc cần làm", written from `note` (renderNote). */
+  /** Markdown body, starting at "## Việc cần làm" ("## Action items" in English), written from `note` (renderNote). */
   markdown: string;
   /** The summary as data, after the rules (note.ts). */
   note: MeetingNote;
 }
 
-function summaryOf(note: MeetingNote, template?: SummaryTemplate): Summary {
-  const n = fitTemplate(note, template);
-  return { title: n.title, markdown: renderNote(n), note: n };
+function summaryOf(note: MeetingNote, template: SummaryTemplate | undefined, language: MeetingLanguage): Summary {
+  const n = fitTemplate(note, template, language);
+  return { title: n.title, markdown: renderNote(n, language), note: n };
 }
 
 export interface SummarizeOptions {
@@ -126,7 +129,10 @@ export interface SummarizeOptions {
   system?: string;
   /** Summary template (prompts/templates.ts): the groups of the note and rules of this kind of meeting; unset = general. */
   template?: SummaryTemplate;
-  /** Who the user is and what the meeting is about (prompts/context.ts), added to every pass's system prompt. */
+  /**
+   * Who the user is, the language spoken and the language to write in (prompts/context.ts), added to every pass's system
+   * prompt. `write` unset = Vietnamese.
+   */
   context?: PromptContext;
   /** Which pass is running (pipeline-events.ts); `done`/`total` for the parts of a long meeting. */
   onStep?: (step: SummaryStep, done?: number, total?: number) => void;
@@ -147,16 +153,19 @@ export async function summarize(
   log: (m: string) => void = () => {},
   opts: SummarizeOptions = {},
 ): Promise<Summary> {
-  const wrap = (segs: Segment[]) => wrapTranscript(segs, opts.speakers);
+  const language = opts.context?.write ?? "vi";
+  const words = NOTE_WORDS[language];
+  const wrap = (segs: Segment[]) => transcriptMessage(transcriptForLLM(segs, opts.speakers, words));
   const user = wrap(segments);
-  const mine = notesBlock(opts.userNotes);
-  const ctxOf = (s: string) => withContext(s, opts.context);
+  const mine = writtenIn(notesBlock(opts.userNotes), language);
+  const ctxOf = (s: string) => withContext(writtenIn(s, language), opts.context);
   // A prompt of the lab's own replaces the template too: its groups are not the template's to fit.
-  const template = opts.system?.trim() ? undefined : opts.template;
-  const system = ctxOf(summarySystem(!!mine, opts.system, template));
+  const template = opts.system?.trim() || !opts.template ? undefined : templateIn(opts.template, language);
+  const system = ctxOf(summarySystem(!!mine, opts.system, template, words.other));
+  if (language !== "vi") log(`summary: written in ${language}`);
   if (template?.sections.length || template?.rules.trim()) log(`summary: template ${template.id}`);
   // A topic the note left out goes to "Khác" when the template fixes the groups (its name is not one of them).
-  const topicHeading = (name: string) => (template?.sections.length ? OTHER_HEADING : name);
+  const topicHeading = (name: string) => (template?.sections.length ? words.other : name);
   const duration = segments.reduce((m, s) => Math.max(m, s.end), 0);
   // Appended to whatever the writing pass reads: the user's notes.
   if (mine) log(`summary: with the user's notes (${mine.length} chars)`);
@@ -191,11 +200,11 @@ export async function summarize(
     // Pass 3: the small model still drops whole topics it was given; find them in code and
     // write each one alone from its slice of the transcript (few, short calls).
     for (const t of missingTopics(parseTopics(outline), note).slice(0, 4)) note = await writeTopic(note, t);
-    return summaryOf(note, template);
+    return summaryOf(note, template, language);
   }
   if (need <= budget) {
     log(`summary: plan one (${sizes})`);
-    return summaryOf(await write(user), template);
+    return summaryOf(await write(user), template, language);
   }
 
   // Split by an even share of tokens, cutting between segments. 15% headroom: the per-part
@@ -205,7 +214,7 @@ export async function summarize(
   const groups: Segment[][] = [[]];
   let chars = 0;
   for (const s of segments) {
-    const len = transcriptForLLM([s], opts.speakers).length + 1;
+    const len = transcriptForLLM([s], opts.speakers, words).length + 1;
     if (chars + len > perPart && groups[groups.length - 1]!.length) {
       groups.push([]);
       chars = 0;
@@ -239,7 +248,7 @@ export async function summarize(
     log(
       `summary: restored ${lost.filter((m) => m.kind === "VIỆC").length} task(s), ${lost.filter((m) => m.kind === "CHỐT").length} decision(s) from the part notes`,
     );
-  return summaryOf(restoreMarked(note, lost), template);
+  return summaryOf(restoreMarked(note, lost, language), template, language);
 }
 
 /** A "VIỆC:" (task) or "CHỐT:" (decision) line of the part notes, with its timestamp. */
@@ -316,7 +325,8 @@ export function missingMarked(marked: Marked[], note: MeetingNote, tol = 15): Ma
 }
 
 /** Tasks into the action list; each decision after the topic point nearest in time. Exported for tests. */
-export function restoreMarked(note: MeetingNote, lost: Marked[]): MeetingNote {
+export function restoreMarked(note: MeetingNote, lost: Marked[], language: MeetingLanguage = "vi"): MeetingNote {
+  const words = NOTE_WORDS[language];
   const tasks: NoteTodo[] = lost.filter((m) => m.kind === "VIỆC").map((m) => ({ owner: "", text: m.text, t: m.t }));
   const out: MeetingNote = {
     ...note,
@@ -324,7 +334,7 @@ export function restoreMarked(note: MeetingNote, lost: Marked[]): MeetingNote {
     sections: note.sections.map((s) => ({ ...s, points: [...s.points] })),
   };
   for (const d of lost.filter((m) => m.kind === "CHỐT")) {
-    const point = { text: `Chốt: ${d.text}`, t: d.t };
+    const point = { text: `${words.decided}: ${d.text}`, t: d.t };
     let best: [number, number] | null = null;
     let bestDist = Infinity;
     for (const [si, s] of out.sections.entries())
@@ -337,9 +347,9 @@ export function restoreMarked(note: MeetingNote, lost: Marked[]): MeetingNote {
       }
     if (best) out.sections[best[0]]!.points.splice(best[1] + 1, 0, point);
     else {
-      const other = out.sections.find((s) => s.heading === RESTORED_DECISIONS);
+      const other = out.sections.find((s) => s.heading === words.restored);
       if (other) other.points.push(point);
-      else out.sections.push({ heading: RESTORED_DECISIONS, points: [point] });
+      else out.sections.push({ heading: words.restored, points: [point] });
     }
   }
   return out;

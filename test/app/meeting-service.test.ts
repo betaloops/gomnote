@@ -23,6 +23,7 @@ import { emptyStore, enroll } from "../../src/domain/speaker/voices.js";
 const state = (): AppState => ({
   appName: "X",
   recording: null,
+  stopped: null,
   busy: null,
   processing: null,
   queue: [],
@@ -75,14 +76,14 @@ function session(id: string, patch: Partial<SessionMeta> = {}): string {
   return dir;
 }
 
-function setup() {
+function setup(said = "chào") {
   const store = new Store(state());
   const foldersFile = path.join(tmp, "folders.json");
   new FolderRepo(foldersFile).save([{ id: "fops001", name: "Vận hành" }]);
   const folders = new FolderService(() => foldersFile, store);
   folders.load();
   const rec = { id: "", dir: "", terms: ["iPhone"], setTitle: vi.fn(), setFolder: vi.fn(), setTerms: vi.fn(), setLocalOnly: vi.fn() };
-  const recording = { session: null as typeof rec | null };
+  const recording = { session: null as typeof rec | null, start: vi.fn(async () => ({ ok: true })) };
   const queue = { enqueue: vi.fn(), remove: vi.fn() };
   const changed = vi.fn();
   const sync = {
@@ -107,6 +108,7 @@ function setup() {
     changed,
     sync,
     computerName: "Máy A",
+    liveTranscript: () => [{ id: "L0", track: "them", start: 0, end: 1, text: said } as never],
   });
   const startRecording = (id: string, dir: string) => {
     rec.id = id;
@@ -114,10 +116,31 @@ function setup() {
     recording.session = rec;
     store.state.recording = { id } as AppState["recording"];
   };
-  return { svc, store, rec, queue, changed, sync, startRecording, foldersFile };
+  return { svc, store, rec, recording, queue, changed, sync, startRecording, foldersFile };
 }
 
 describe("MeetingService", () => {
+  it("first notes: the template of what was said, unless the meeting or its folder has one; not stored as a choice", () => {
+    const a = session("a", { status: "stopped" });
+    session("own", { status: "stopped", template: "general" });
+    session("in", { status: "stopped", folder: "fops001" });
+    const { svc } = setup("Tuần này báo cáo số liệu, tuần trước KPI đạt, tuần sau giữ tiến độ, họp tuần tới chốt ưu tiên.");
+    expect(svc.view("a")?.autoTemplate).toBe("weekly");
+    expect(svc.runTemplate("a")).toBe("weekly");
+    expect(svc.firstNotes("a")).toBe(true);
+    expect(readSession(a).template).toBeUndefined();
+
+    expect(svc.view("own")?.autoTemplate).toBeNull();
+    expect(svc.runTemplate("own")).toBe("general");
+
+    expect(svc.runTemplate("in")).toBe("weekly");
+    expect(svc.setFolderTemplate("fops001", "client").ok).toBe(true);
+    expect(svc.view("in")?.autoTemplate).toBeNull();
+    expect(svc.runTemplate("in")).toBe("client");
+
+    expect(setup().svc.runTemplate("a")).toBe("general");
+  });
+
   it("reprocess: refused while recording; otherwise back to stopped and queued fresh", () => {
     const a = session("a", { status: "failed", error: "boom" });
     const { svc, queue, changed, startRecording } = setup();
@@ -163,6 +186,35 @@ describe("MeetingService", () => {
     expect(r.page.html).not.toContain("Xin chào.");
     expect(r.page.footer).toContain("totalPages");
     expect(svc.pdfPage("full", { summary: false, transcript: false, notes: true })).toMatchObject({ ok: false });
+  });
+
+  it("a stopped meeting: its live transcript is shown, it can be continued, its first notes use that transcript", async () => {
+    const dir = session("a", { status: "stopped" });
+    const { svc, store, queue, recording } = setup();
+    expect(svc.view("a")).toMatchObject({ canContinue: false }); // no audio here
+    fs.writeFileSync(path.join(dir, "me.opus"), "");
+    const m = svc.view("a")!;
+    expect(m.canContinue).toBe(true);
+    expect(m.segments.map((s) => s.text)).toEqual(["chào"]);
+    expect(await svc.continueRecording("a")).toEqual({ ok: true });
+    expect(recording.start).toHaveBeenCalledWith({ resumeDir: dir });
+    store.state.stopped = "a";
+    expect(svc.firstNotes("a")).toBe(true);
+    expect(queue.enqueue).toHaveBeenCalledWith("a", { mode: "normal" });
+    expect(store.state.stopped).toBeNull();
+    store.state.queue = ["a"];
+    expect(svc.view("a")!.canContinue).toBe(false);
+    expect(await svc.continueRecording("a")).toMatchObject({ ok: false });
+    expect(recording.start).toHaveBeenCalledTimes(1);
+  });
+
+  it("first notes that failed are made from scratch; a finished meeting cannot be continued", () => {
+    session("bb", { status: "failed", error: "boom" });
+    fs.writeFileSync(path.join(session("ccc"), "me.opus"), "");
+    const { svc, queue } = setup();
+    expect(svc.firstNotes("bb")).toBe(true);
+    expect(queue.enqueue).toHaveBeenCalledWith("bb", { mode: "fresh" });
+    expect(svc.view("ccc")!.canContinue).toBe(false);
   });
 
   it("reprocess summary only: needs a note", () => {

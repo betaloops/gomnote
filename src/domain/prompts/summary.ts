@@ -6,6 +6,7 @@
  */
 import type { SummaryTemplate } from "../../core/data.js";
 import { plainMarks } from "../output/marks.js";
+import { NOTE_WORDS } from "./language.js";
 
 /** Who the speaker labels are, shared by every prompt that reads the transcript. */
 export const SPEAKERS_RULE = `"Tôi" là người ghi âm. Tên riêng ở đầu dòng là người đã được nhận ra qua giọng nói.
@@ -113,22 +114,22 @@ const NOTES_RULE = `Ghi chú tay: cuối tin nhắn có <my_notes> là ghi chú 
 - Không chép nguyên ghi chú thành một nhóm riêng.`;
 
 /** The group for what fits none of a structured template's groups (summarize/note.ts fitTemplate puts it last). */
-export const OTHER_HEADING = "Khác";
+export const OTHER_HEADING = NOTE_WORDS.vi.other;
 
 /** The groups of a structured template, in its order (docs/design/summary-templates.md). */
-function templateSections(t: SummaryTemplate): string {
+function templateSections(t: SummaryTemplate, other: string): string {
   const groups = t.sections.map((x) =>
     x.each
       ? `- Một nhóm cho mỗi ${x.heading}, heading gọi tên ${x.heading} đó như trong transcript: ${x.guide}`
       : `- heading "${x.heading}": ${x.guide}`,
   );
-  if (t.other) groups.push(`- heading "${OTHER_HEADING}": chuyện được bàn quá vài câu mà không thuộc nhóm nào ở trên.`);
+  if (t.other) groups.push(`- heading "${other}": chuyện được bàn quá vài câu mà không thuộc nhóm nào ở trên.`);
   return [
     `sections: các nhóm theo MẪU của loại cuộc họp này, mỗi nhóm { heading, points }, đúng thứ tự sau:`,
     ...groups,
     `heading của nhóm cố định viết đúng như mẫu (không có "#"). Nhóm nào cuộc họp không bàn tới thì bỏ, không viết cho đủ.`,
     t.other
-      ? `KHÔNG BỎ SÓT CHỦ ĐỀ: mọi chuyện được bàn quá vài câu phải có mặt, ở nhóm hợp nhất hoặc nhóm "${OTHER_HEADING}".`
+      ? `KHÔNG BỎ SÓT CHỦ ĐỀ: mọi chuyện được bàn quá vài câu phải có mặt, ở nhóm hợp nhất hoặc nhóm "${other}".`
       : `KHÔNG BỎ SÓT CHỦ ĐỀ: mọi chuyện được bàn quá vài câu phải có mặt, ở nhóm hợp nhất.`,
     `GOM THEO NHÓM CỦA MẪU, KHÔNG THEO THỨ TỰ NÓI: cùng một chuyện được nhắc ở nhiều lúc thì gom về một nhóm.`,
     SECTIONS_SHORT,
@@ -142,22 +143,22 @@ const templateRules = (rules: string) => `Luật riêng của loại cuộc họ
  * todos + sections of a template. The general template (free groups, no rules) is exactly the measured SUMMARY_TAIL;
  * a template without groups but with rules keeps the free groups and adds its rules.
  */
-function summaryTail(t?: SummaryTemplate): string {
+function summaryTail(t?: SummaryTemplate, other = OTHER_HEADING): string {
   const rules = t?.rules.trim() ?? "";
   if (!t || (!t.sections.length && !rules)) return SUMMARY_TAIL;
-  const sections = t.sections.length ? templateSections(t) : SECTIONS_FREE;
+  const sections = t.sections.length ? templateSections(t, other) : SECTIONS_FREE;
   return [TODOS_RULES, sections, rules ? templateRules(rules) : ""].filter(Boolean).join("\n\n");
 }
 
 /**
  * System prompt of the note; with `notes`, how to use <my_notes>; with `template`, its groups and rules.
  * `custom` (config llm.summarySystem, for gomnote-lab) replaces SUMMARY_SYSTEM and the template; the notes rule follows it.
- * Whatever the prompt, the output is SummaryOutput (summarize/note.ts).
+ * Whatever the prompt, the output is SummaryOutput (summarize/note.ts). `other`: name of the group for the rest (NOTE_WORDS).
  */
-export function summarySystem(notes = false, custom = "", template?: SummaryTemplate): string {
+export function summarySystem(notes = false, custom = "", template?: SummaryTemplate, other = OTHER_HEADING): string {
   const own = custom.trim();
   if (own) return [own, notes ? NOTES_RULE : ""].filter(Boolean).join("\n\n");
-  const tail = summaryTail(template);
+  const tail = summaryTail(template, other);
   if (!notes) return `${SUMMARY_HEAD}\n\n${tail}`;
   return [SUMMARY_HEAD, NOTES_RULE, tail].join("\n\n");
 }

@@ -16,6 +16,8 @@ export type MeetingStatus = "recording" | "stopped" | "processing" | "done" | "f
 export interface MeetingItem {
   id: string;
   title: string;
+  /** Nobody named it yet, neither the user nor a summary: `title` is only its date and time. */
+  untitled: boolean;
   createdAt: string;
   durationSec: number;
   status: MeetingStatus;
@@ -115,6 +117,7 @@ export interface TranscriptDiff {
 /** Same shape as src/domain/output/summary-edit.ts: `line` + `was` (the whole line as shown) say which line. */
 export type SummaryEdit =
   | { op: "text"; line: number; was: string; text: string; sub?: boolean }
+  | { op: "heading"; line: number; was: string; text: string }
   | { op: "delete"; line: number; was: string }
   | { op: "below"; line: number; was: string; text: string; sub?: boolean }
   | { op: "convert"; line: number; was: string }
@@ -154,6 +157,12 @@ export interface MeetingDetail extends MeetingItem {
     edited: boolean;
   }[];
   activeSummary: number;
+  /** Ids of the templates that fit what was said, best first (src/domain/summarize/template-match.ts); [] = none stands out. */
+  fitting: string[];
+  /** The one "Create notes" takes as nobody chose one: what the meeting clearly is. Null = chosen, not sure, or notes made. */
+  autoTemplate: string | null;
+  /** Stopped, recorded here and without notes yet: recording can go on in it. */
+  canContinue: boolean;
   /** Lines of the summary can be edited. */
   canEdit: boolean;
   /** "Keep only on this computer" can be chosen here. */
@@ -267,7 +276,7 @@ export type SyncEnded = "off" | "removed" | "deleted" | "restarted";
 export type SyncStopped = Exclude<SyncEnded, "off"> | "expired" | "signed-out";
 
 /** What the user can leave out of sync on a computer (config `sync`). Meetings always sync; recordings never do. */
-export type SyncKind = "mine" | "terms" | "templates" | "contacts";
+export type SyncKind = "mine" | "terms" | "templates" | "contacts" | "keys";
 
 /** Sync between computers, on this one (app/sync.ts). `ask`: offer it once, the account can use it. */
 export interface SyncView {
@@ -331,8 +340,8 @@ export interface AppState {
   appName: string;
   recording: {
     id: string;
+    /** Clock time at which the meeting's 0:00 lies: breaks taken before (stop, continue) are left out. */
     startedAt: number;
-    paused: boolean;
     warnings: Warn[];
     live: LiveStatus;
     /** Terms suggested for this meeting from the live transcript and the notes (app/live-terms.ts). */
@@ -349,6 +358,8 @@ export interface AppState {
     /** The sentence the next live chunk sends to whisper (tầng 1); unset = none is sent (engine, or no prompt). */
     prompt?: string;
   } | null;
+  /** The meeting stopped last in this run, still waiting for "Continue recording" or "Create notes" (tray menu). */
+  stopped: string | null;
   busy: "starting" | "stopping" | null;
   /** `phase`: which model the current step runs on (app/stage.ts); null before the first step. */
   processing: { id: string; stage: string; phase: ProcessingPhase | null; steps: ProcessingStep[] } | null;
@@ -566,6 +577,9 @@ export interface AiSettings {
   cloud: { text: OwnModels; speech: OwnModels; noSpeech: boolean } | null;
   /** What the next note will use. */
   effective: AppState["llm"];
+  /** Language summaries are written in. */
+  summaryLanguage: SummaryLanguage;
+  summaryLanguages: SummaryLanguage[];
   asr: {
     engine: AsrEngineId;
     /** Language of new meetings; what speech recognition is forced to. */
@@ -591,6 +605,8 @@ export interface OwnModels {
 }
 /** Same as src/core/asr.ts MEETING_LANGUAGES. "vi" = Vietnamese with English terms mixed in. */
 export type MeetingLanguage = "vi" | "en";
+/** Same as src/core/llm.ts SUMMARY_LANGUAGES. "auto" = the language most of the transcript is in. */
+export type SummaryLanguage = "auto" | MeetingLanguage;
 /** One column of the speech model comparison: a Whisper registry id, or Soniox. */
 export interface ModelNote {
   /** Display name, for a model the registry does not have. */

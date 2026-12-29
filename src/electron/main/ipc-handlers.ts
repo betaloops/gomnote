@@ -175,6 +175,7 @@ export function installIpc(c: IpcContext): void {
     return c.ai.setAsrEngine(e);
   });
   handle("setMeetingLanguage", (l) => c.ai.setMeetingLanguage(l));
+  handle("setSummaryLanguage", (l) => c.ai.setSummaryLanguage(l));
   handle("setSonioxKey", (raw) => c.ai.setSonioxKey(raw));
   handle("testSonioxKey", () => c.ai.testSonioxKey());
 
@@ -406,12 +407,12 @@ export function installIpc(c: IpcContext): void {
   // ── recording ──
   handle("start", (o) => c.recording.start({ title: String(o?.title ?? ""), folder: isFolderId(o?.folder) ? o.folder : undefined }));
   handle("stop", () => c.recording.stop());
-  handle("pause", () => c.recording.togglePause());
+  handle("continueRecording", (id) => c.meetings.continueRecording(meeting(id)));
 
   // ── meetings (../../app/meeting-service.ts; here: the questions asked first, Finder, Trash) ──
   const ms = c.meetings;
   handle("listMeetings", () => ms.list());
-  handle("getMeeting", (id) => ms.get(meeting(id)));
+  handle("getMeeting", (id) => ms.view(meeting(id)));
   /**
    * Ask before making a note's notes again. "summary" ("Tóm tắt lại"): only the summary, from the transcript it has;
    * "fresh" ("Tạo lại ghi chú"): the whole ASR + summary. The first notes of a meeting ask nothing.
@@ -425,7 +426,7 @@ export function installIpc(c: IpcContext): void {
     if (recordingId() === m) return false;
     const useTemplate = () => !template || ms.setTemplate(m, template).ok;
     const plan = ms.reprocessPlan(m, template);
-    if (!plan) return mode === "fresh" && useTemplate() && ms.reprocess(m);
+    if (!plan) return mode === "fresh" && useTemplate() && ms.firstNotes(m);
     const { model } = plan;
     if (mode === "summary" && !model) {
       await dialog.showMessageBox(win(), {

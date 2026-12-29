@@ -13,6 +13,8 @@ import type { SummaryEdit } from "../domain/output/summary-edit.js";
 import { defaultPdfTemplate, pdfDoc, pdfEmpty, pdfHtml, pdfLine, type PdfParts, type PdfTemplate } from "../domain/output/pdf.js";
 import { deleteFolder, setFolderTemplate } from "../domain/folders/folders.js";
 import { conflictLabel } from "../domain/sync/merge.js";
+import { clearTemplate, fittingTemplates } from "../domain/summarize/template-match.js";
+import { GENERAL_TEMPLATE } from "../domain/prompts/templates.js";
 import { knownTemplate, meetingTemplate } from "./templates.js";
 import { deleteVoice, editVoice } from "../domain/speaker/voices.js";
 import { hasSession, readSession, SessionRepo, updateSession } from "../adapters/storage/sessions.js";
@@ -44,14 +46,16 @@ import {
   type SyncLook,
 } from "./meetings.js";
 import { NOTES_MS, type SyncEngine } from "./sync-engine.js";
-import type { ProcessingQueue } from "./queue.js";
+import type { ProcessingQueue, RunMode } from "./queue.js";
 import type { RecordingController } from "./recording.js";
 import type { Store } from "./store.js";
 
 export interface MeetingServiceDeps {
   root: () => string;
   store: Store;
-  recording: Pick<RecordingController, "session">;
+  recording: Pick<RecordingController, "session"> & Partial<Pick<RecordingController, "start">>;
+  /** The transcript made while recording (app/live-transcript.ts), shown until there are notes. */
+  liveTranscript?: (dir: string) => MeetingDetail["segments"];
   queue: Pick<ProcessingQueue, "enqueue" | "remove">;
   folders: Pick<FolderService, "has" | "list" | "edit">;
   ai: Pick<AiSettingsService, "llmInfo">;
@@ -148,6 +152,11 @@ export class MeetingService {
     return this.state.recording?.id === id;
   }
 
+  /** Its next step was chosen (or it is gone): the tray no longer offers it. */
+  private forgetStopped(id: string): void {
+    if (this.state.stopped === id) this.state.stopped = null;
+  }
+
   private isProcessing(id: string): boolean {
     return this.state.processing?.id === id;
   }
@@ -158,6 +167,71 @@ export class MeetingService {
 
   get(id: string): MeetingDetail | null {
     return getMeeting(this.d.root(), id, this.d.sync ?? undefined);
+  }
+
+  /** The same for the window, with the templates that fit what was said, and what a stopped meeting can still do. */
+  view(id: string): (MeetingDetail & { fitting: string[]; autoTemplate: string | null; canContinue: boolean }) | null {
+    const m = this.get(id);
+    if (!m) return null;
+    const canContinue = this.canContinue(m);
+    this.addLiveTranscript(m);
+    const folder = this.d.folders.list.find((f) => f.id === m.folder)?.template;
+    const look = { ...m, folder, suggested: m.templateSuggest?.id };
+    return {
+      ...m,
+      fitting: this.isRecording(id) ? [] : fittingTemplates(look, this.own()),
+      autoTemplate: this.autoTemplate(m),
+      canContinue,
+    };
+  }
+
+  /** Before the notes are made: what was transcribed while recording. */
+  private addLiveTranscript(m: MeetingDetail): void {
+    if (!m.notePath && !m.segments.length && !this.isRecording(m.id)) m.segments = this.d.liveTranscript?.(this.sessions.dir(m.id)) ?? [];
+  }
+
+  /**
+   * The template of the first notes when neither the meeting nor its folder has one: the kind of meeting it clearly is by
+   * what was said. Not stored as the meeting's choice: later suggestions learn from those (template-suggest.ts).
+   */
+  private autoTemplate(m: MeetingDetail): string | null {
+    if (m.notePath || this.isRecording(m.id) || this.chosenTemplate(m) !== null) return null;
+    return clearTemplate(m);
+  }
+
+  /** The meeting's own template, else its folder's; null = nobody chose one. */
+  private chosenTemplate(m: MeetingDetail): string | null {
+    const folder = this.d.folders.list.find((f) => f.id === m.folder)?.template;
+    return [m.template, folder].find((x) => x && knownTemplate(x, this.own())) ?? null;
+  }
+
+  /** Template id the queue makes the notes with (`run --template`). */
+  runTemplate(id: string): string {
+    const m = this.get(id);
+    if (!m) return GENERAL_TEMPLATE;
+    this.addLiveTranscript(m);
+    return this.chosenTemplate(m) ?? this.autoTemplate(m) ?? GENERAL_TEMPLATE;
+  }
+
+  /** Recorded here, stopped, and nothing made of it yet. Once there are notes the recording is final. */
+  private canContinue(m: MeetingDetail): boolean {
+    const busy = this.isProcessing(m.id) || this.state.queue.includes(m.id) || this.isRecording(m.id);
+    return m.status === "stopped" && !m.notePath && !busy && !m.recordedOn && m.audio.includes("me");
+  }
+
+  /** "Ghi tiếp": record on into a stopped meeting. */
+  async continueRecording(id: string): Promise<{ ok: boolean; id?: string; error?: string }> {
+    const m = this.get(id);
+    if (!m || !this.d.recording.start || !this.canContinue(m)) return { ok: false, error: t("This meeting can no longer be continued.") };
+    return this.d.recording.start({ resumeDir: this.sessions.dir(id) });
+  }
+
+  /**
+   * The first notes of a meeting: the transcript made while recording is used, only what it lacks is transcribed. After a
+   * failure from scratch, as that transcript may be the cause.
+   */
+  firstNotes(id: string): boolean {
+    return this.reprocess(id, this.get(id)?.status === "failed" ? "fresh" : "normal");
   }
 
   // ── notes ──
@@ -179,12 +253,13 @@ export class MeetingService {
    * Make the notes again. `fresh` ("Tạo lại ghi chú"): from the recording, ASR included. `summary` ("Tóm tắt lại"):
    * only the summary, from the transcript of the version shown (needs a note). False while it is being recorded.
    */
-  reprocess(id: string, mode: "fresh" | "summary" = "fresh"): boolean {
+  reprocess(id: string, mode: RunMode = "fresh"): boolean {
     if (this.isRecording(id)) return false;
     const m = this.get(id);
     if (mode === "summary" && !m?.notePath) return false;
-    if (mode === "fresh" && m?.recordedOn && !m.audio.length) return false; // the recording is on another computer
+    if (mode !== "summary" && m?.recordedOn && !m.audio.length) return false; // the recording is on another computer
     this.sessions.update(id, { status: "stopped", error: undefined });
+    this.forgetStopped(id);
     this.d.queue.enqueue(id, { mode });
     this.d.changed();
     return true;
@@ -346,7 +421,10 @@ export class MeetingService {
       for (const f of this.files(id)) await move(f);
     } finally {
       if (uid) this.d.sync?.deletedHere(uid, !hasSession(dir));
-      if (!hasSession(dir)) this.d.queue.remove(id);
+      if (!hasSession(dir)) {
+        this.d.queue.remove(id);
+        this.forgetStopped(id);
+      }
       this.d.changed();
     }
   }

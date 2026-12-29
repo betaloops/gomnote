@@ -18,7 +18,7 @@ English in the Vietnamese window. Each block has two dropdowns, the service and 
 - **Speech model**: the meeting language is at the right of the title (`asr.language`, [ADR 0004](../decisions/0004-language-vi-hard.md)). It only moves the
   "Recommended" mark (`speechModels`, `src/app/model-picks.ts`: `vi` Large v3, `en` Turbo; `en` follows what OpenAI publishes, **not measured yet**) and never
   changes the chosen model. Services: Gomnote AI ([cloud-llm.md](cloud-llm.md#in-the-window)), Whisper, Soniox.
-- **Text model**: Gomnote AI first ([cloud-llm.md](cloud-llm.md#in-the-window)), Qwen, Claude, Anthropic API, OpenAI API. Its model menu also has "Enter another name…"
+- **Text model**: the summary language is at the right of the title ([language-layers.md](language-layers.md#summary-language)). Services: Gomnote AI first ([cloud-llm.md](cloud-llm.md#in-the-window)), Qwen, Claude, Anthropic API, OpenAI API. Its model menu also has "Enter another name…"
   for the last three, and a custom model from config.json while it is in use.
 - The page only states what we know. No accuracy of Soniox or Gomnote AI against whisper: not measured.
 - **Choosing takes effect at once and never asks for a key.** The key can come later; what runs until then is the [stand-in](#the-stand-in).

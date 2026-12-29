@@ -10,7 +10,15 @@
 import { createHash } from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
-import { baseSchema, itemStateSchema, syncStateSchema, type ItemState, type SyncBase, type SyncState } from "../../core/schema/sync.js";
+import {
+  API_KEYS,
+  baseSchema,
+  itemStateSchema,
+  syncStateSchema,
+  type ItemState,
+  type SyncBase,
+  type SyncState,
+} from "../../core/schema/sync.js";
 import { replaceFile } from "./replace.js";
 
 /** Ids come from the server and become file names. */
@@ -72,8 +80,10 @@ export class SyncStore {
     return read(path.join(this.dir, `${uid}.base.json`), (x) => baseSchema.parse(x)) ?? { parts: {}, write: null };
   }
 
+  /** Without the API keys: these files are not encrypted. What is known of them is in secrets.json (app/sync-keys.ts). */
   saveBase(uid: string, b: SyncBase): void {
-    write(path.join(this.dir, `${uid}.base.json`), b);
+    const { [API_KEYS]: _, ...parts } = b.parts;
+    write(path.join(this.dir, `${uid}.base.json`), { parts, write: b.write?.part === API_KEYS ? null : b.write });
   }
 
   dropBase(uid: string): void {

@@ -34,10 +34,10 @@ export function lineAsk(d: MeetingDetail): { line: number; card: Html } | null {
 const button = (action: string, label: string, primary = false) =>
   html`<button class="btn${primary ? " primary" : ""}" data-action="${action}">${label}</button>`;
 
-/** "(Tôi) …" is shown by the user's name, as in the list. */
+/** "(Tôi) …" ("(Me) …" in English notes) is shown by the user's name, as in the list. */
 function shown(s: string, first: boolean): string {
   const name = S.st?.profileName.trim();
-  return first && name ? s.replace(/^\(Tôi(?=[,)])/u, `(${name}`) : s;
+  return first && name ? s.replace(/^\((?:Tôi|Me)(?=[,)])/u, `(${name}`) : s;
 }
 
 function card(a: Ask): Html {

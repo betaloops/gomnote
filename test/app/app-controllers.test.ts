@@ -29,6 +29,7 @@ import type { Prompt } from "../../src/domain/meeting-detect/prompt.js";
 const initial = (): AppState => ({
   appName: "X",
   recording: null,
+  stopped: null,
   busy: null,
   processing: null,
   queue: [],
@@ -111,17 +112,16 @@ describe("prefs (app-state.json) and window bounds", () => {
 });
 
 describe("tray", () => {
-  it("shows the recording timer, paused, processing; the mark only without an icon image", () => {
+  it("shows the recording timer, processing; the mark only without an icon image", () => {
     const s = initial();
     expect(trayTitle(s, true).title).toBe("");
     expect(trayTitle(s, false).title).toBe(" ◎");
     s.processing = { id: "m", stage: "", phase: null, steps: [] };
     expect(trayTitle(s, true)).toMatchObject({ title: " …" });
     expect(trayTitle(s, true).tooltip).toMatch(/processing/);
-    s.recording = { id: "m", startedAt: 0, paused: false, warnings: [], live: { mode: "off" } };
+    s.recording = { id: "m", startedAt: 0, warnings: [], live: { mode: "off" } };
     expect(trayTitle(s, true, 65_000).title).toBe(" ● 01:05");
-    s.recording.paused = true;
-    expect(trayTitle(s, true, 3_725_000).title).toBe(" ❚❚ 1:02:05");
+    expect(trayTitle(s, true, 3_725_000).title).toBe(" ● 1:02:05");
     expect(clock(59_999)).toBe("00:59");
   });
 
@@ -131,7 +131,8 @@ describe("tray", () => {
       show: noop,
       newRecording: noop,
       stop: noop,
-      togglePause: noop,
+      continueRecording: noop,
+      createNotes: noop,
       quit: noop,
       settings: noop,
       models: noop,
@@ -144,12 +145,18 @@ describe("tray", () => {
     s.busy = "starting";
     const idle = trayMenuTemplate(s, a);
     expect(idle[2]).toMatchObject({ label: "Start recording", enabled: false });
-    expect(idle[3]).toMatchObject({ enabled: false });
     s.busy = null;
-    s.recording = { id: "m", startedAt: 0, paused: true, warnings: [], live: { mode: "off" } };
+    // The meeting just stopped: go on with it, or make its notes; a new one can be started too.
+    s.stopped = "m";
+    expect(
+      trayMenuTemplate(s, a)
+        .slice(2, 5)
+        .map((x) => x.label),
+    ).toEqual(["Continue recording", "Create notes", "Start recording"]);
+    s.recording = { id: "m", startedAt: 0, warnings: [], live: { mode: "off" } };
     const rec = trayMenuTemplate(s, a);
-    expect(rec[2]).toMatchObject({ label: "Stop and create notes" });
-    expect(rec[3]).toMatchObject({ label: "Resume", enabled: true });
+    expect(rec[2]).toMatchObject({ label: "Stop recording", enabled: true });
+    expect(rec.some((x) => x.label === "Create notes")).toBe(false);
     // Model downloads: one line under "Open", opening Cài đặt → Models.
     s.download = {
       state: "paused",
@@ -164,7 +171,7 @@ describe("tray", () => {
     };
     const dl = trayMenuTemplate(s, a);
     expect(dl[1]).toMatchObject({ label: "Model download paused while recording", click: noop });
-    expect(dl[3]).toMatchObject({ label: "Stop and create notes" });
+    expect(dl[3]).toMatchObject({ label: "Stop recording" });
     // A newer version: one line after the downloads, opening its page.
     s.update = { version: "0.2.0", notes: "", ready: false };
     const up = trayMenuTemplate(s, a);
@@ -319,7 +326,7 @@ class FakeProc extends EventEmitter implements WorkerProcess {
   }
 }
 
-const recordingState = (): AppState["recording"] => ({ id: "m", startedAt: 0, paused: false, warnings: [], live: { mode: "off" } });
+const recordingState = (): AppState["recording"] => ({ id: "m", startedAt: 0, warnings: [], live: { mode: "off" } });
 
 describe("LiveWorker", () => {
   const make = (enabled = true, missingModels = false) => {
@@ -339,6 +346,7 @@ describe("LiveWorker", () => {
       },
       sendSegments: (s) => sent.push(["live", s]),
       sendPartial: (p) => sent.push(["partial", p]),
+      earlier: (dir) => [{ id: dir, track: "them", start: 0, end: 1, text: "trước" } as never],
       log: () => {},
     });
     return { w, store, pushes, sent, procs };
@@ -378,6 +386,14 @@ describe("LiveWorker", () => {
       asr: { cloud: true, name: "Soniox" },
     });
     expect(sent.map((x) => (x as unknown[])[0])).toEqual(["live", "partial", "partial"]);
+  });
+
+  it("a continued meeting: its transcript so far, then what is said from here on", () => {
+    const { w } = make();
+    w.load("/d");
+    w.start("/d", 1);
+    w.onEvent({ t: "segments", segments: [{ id: "2", track: "me", start: 5, end: 6, text: "sau" } as never], latencyMs: 1 });
+    expect(w.segments.map((s) => s.text)).toEqual(["trước", "sau"]);
   });
 
   it("a worker that dies shows as off; stop sends SIGTERM and waits for the exit", async () => {
@@ -431,38 +447,60 @@ describe("RecordingController", () => {
       meetingsChanged: () => {},
       started: () => calls.push("started"),
       stopped: () => calls.push("stopped"),
-      enqueue: (id) => calls.push(`enqueue:${id}`),
       log: () => {},
       tickMs: 60_000,
     });
     return { c, store, calls, src };
   };
 
-  it("start → session on disk, state, live worker; stop → queue", async () => {
+  it("start → session on disk, state, live worker; stop → waits, nothing is made of it", async () => {
     const { c, store, calls, src } = make();
     const r = await c.start({ title: " Họp ", folder: "f1" });
     expect(r.ok).toBe(true);
     const dir = c.session!.dir;
     expect(readSession(dir)).toMatchObject({ title: "Họp", folder: "f1", terms: [], status: "recording" }); // terms come from what is said
-    expect(store.state.recording).toMatchObject({ id: r.id, paused: false });
+    expect(store.state.recording).toMatchObject({ id: r.id });
     expect(store.state.busy).toBeNull();
     expect(await c.start()).toMatchObject({ ok: false });
-    c.togglePause();
-    expect(store.state.recording!.paused).toBe(true);
     expect(await c.stop()).toBe(dir);
     expect(src).toMatchObject({ started: 1, stopped: 1 });
-    expect(calls).toEqual(["started", "live:0", "live:stop", "stopped", `enqueue:${r.id}`]);
-    expect(store.state.recording).toBeNull();
+    expect(calls).toEqual(["started", "live:0", "live:stop", "stopped"]);
+    expect(store.state).toMatchObject({ recording: null, stopped: r.id });
     expect(readSession(dir).status).toBe("stopped");
     expect(await c.stop()).toBeNull();
   });
 
-  it("an unknown folder is dropped; stop without processing does not queue", async () => {
-    const { c, calls } = make();
+  it("an unknown folder is dropped", async () => {
+    const { c } = make();
     await c.start({ folder: "gone" });
     expect(readSession(c.session!.dir).folder).toBeUndefined();
-    await c.stop({ process: false });
-    expect(calls.some((x) => x.startsWith("enqueue"))).toBe(false);
+    await c.stop();
+  });
+
+  it("continued after a stop: the same meeting, a new part, the clock where it was", async () => {
+    const { c, store, calls } = make();
+    const r = await c.start({ title: "Họp" });
+    const dir = (await c.stop())!;
+    const again = await c.start({ resumeDir: dir });
+    expect(again).toEqual({ ok: true, id: r.id });
+    expect(store.state.stopped).toBeNull();
+    expect(calls).toContain("live:1");
+    const { parts } = readSession(dir);
+    expect(store.state.recording!.startedAt).toBe(parts[1]!.startEpochMs - c.session!.offsetMs);
+    expect(c.session!.offsetMs).toBe(parts[0]!.endEpochMs! - parts[0]!.startEpochMs);
+    await c.stop();
+  });
+
+  it("a stopped meeting that cannot be continued stays stopped", async () => {
+    const { c, store } = make();
+    const r = await c.start();
+    const dir = (await c.stop())!;
+    const { c: broken, store: other } = make(source({ fail: true }));
+    expect(await broken.start({ resumeDir: dir })).toMatchObject({ ok: false });
+    expect(readSession(dir).status).toBe("stopped");
+    expect(readSession(dir).error).toBeUndefined();
+    expect(other.state.stopped).toBe(r.id);
+    expect(store.state.stopped).toBe(r.id);
   });
 
   it("a source that cannot start: session marked failed, error shown, nothing left running", async () => {
@@ -614,6 +652,22 @@ describe("AiSettingsService", () => {
     expect(s.childEnv().OPENAI_API_KEY).toBe("sk-shell-0000000000000000");
   });
 
+  it("sync: only keys saved in the app; the ones it brings are used at once and encrypted on disk", () => {
+    const { s, changes } = make({ OPENAI_API_KEY: "sk-shell-0000000000000000" });
+    expect(s.storedKeys()).toEqual({ keys: {}, unreadable: [] });
+    s.setSonioxKey("a".repeat(64));
+    const n = changes.length;
+    s.takeKeys({ anthropic: "sk-ant-22222222" });
+    expect(changes.length).toBe(n + 1);
+    expect(s.appKey("anthropic")).toBe("sk-ant-22222222");
+    expect(s.sonioxKey()).toBeNull();
+    expect(s.storedKeys()).toEqual({ keys: { anthropic: "sk-ant-22222222" }, unreadable: [] });
+    const file = path.join(tmp, "secrets.json");
+    expect(fs.readFileSync(file, "utf8")).not.toContain("sk-ant-2");
+    fs.writeFileSync(file, "{broken");
+    expect(s.storedKeys()).toEqual({ keys: {}, unreadable: ["anthropic", "openai", "soniox"] });
+  });
+
   it("refuses bad arguments; a bad key is an error result, not a throw", () => {
     const { s } = make();
     expect(() => s.setProvider("gemini")).toThrow(/bad provider/);
@@ -637,6 +691,15 @@ describe("AiSettingsService", () => {
       llm: { kind: "none", label: expect.stringMatching(/llama-server|not downloaded/) },
       asr: { cloud: false },
     });
+  });
+
+  it("summary language: Auto until chosen, saved and applied to the running config", () => {
+    const { s, cfg } = make();
+    expect(s.settings()).toMatchObject({ summaryLanguage: "auto", summaryLanguages: ["auto", "vi", "en"] });
+    expect(s.setSummaryLanguage("en").summaryLanguage).toBe("en");
+    expect(cfg.llm.summaryLanguage).toBe("en");
+    expect(JSON.parse(fs.readFileSync(path.join(tmp, "config.json"), "utf8"))).toMatchObject({ llm: { summaryLanguage: "en" } });
+    expect(() => s.setSummaryLanguage("fr")).toThrow(/bad summary language/);
   });
 
   it("meeting language: saved, applied to the running config, and it decides the model recommended", () => {

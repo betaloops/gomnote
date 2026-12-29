@@ -12,6 +12,7 @@ import type { CloudClient, ItemOp, SyncItem } from "../core/cloud.js";
 import { HttpError } from "../core/errors.js";
 import { t } from "../core/i18n/index.js";
 import {
+  API_KEYS,
   NewerPartError,
   parsePart,
   SYNC_KINDS,
@@ -19,6 +20,8 @@ import {
   type Contents,
   type InfoPart,
   type ItemState,
+  type KeysPart,
+  PART_SCHEMA,
   type PartName,
   type SyncBase,
   type SyncKind,
@@ -48,6 +51,7 @@ import {
   writeMeeting,
   type Found,
 } from "./sync-files.js";
+import type { SyncedKeys } from "./sync-keys.js";
 import { Library, LIBRARY, type LibraryDeps } from "./sync-library.js";
 
 /** Asks for changes this often while the app runs. */
@@ -92,6 +96,7 @@ export interface EngineDeps {
   root: () => string;
   notesDir: () => string;
   library: LibraryDeps;
+  apiKeys: Pick<SyncedKeys, "isUsed" | "changed" | "merge" | "sending" | "agreed">;
   /** The user's choice on this computer; asked again before each part is sent. */
   syncs: (kind: SyncKind) => boolean;
   computerName: string;
@@ -396,12 +401,16 @@ export class SyncEngine {
     if (!this.store.state) {
       // Another account was synced here: what is here does not go to this one unless the user says so.
       const other = repo.all().length > 0;
-      const excluded = other ? [...findMeetings(this.d.root()).keys(), ...(libraryOf(this.d).isUsed ? [LIBRARY] : [])] : [];
+      const excluded = other
+        ? [...findMeetings(this.d.root()).keys(), ...(libraryOf(this.d).isUsed || this.d.apiKeys.isUsed ? [LIBRARY] : [])]
+        : [];
       this.store.saveState({ version: 1, epoch: k.epoch, seq: 0, excluded, off: false, leftOut: [] });
     }
     if (this.store.state?.off) this.store.saveState({ ...this.store.state, off: false });
     // What this app could not read before, it may read after an update.
     for (const [uid, st] of this.store.items) {
+      const keys = st.parts[API_KEYS];
+      if (keys && keys.have < 0) keys.have = 0; // not in `problem`, which is about the lists
       if (st.problem !== "newer" && st.problem !== "unreadable") continue;
       Object.assign(st, { problem: null, sig: "" });
       for (const p of Object.values(st.parts)) p.have = 0;
@@ -493,6 +502,7 @@ class Pass {
       this.choose();
       this.again = false;
       await this.library(); // before the meetings: their folders and contacts
+      await this.apiKeys();
       const { groups, count } = this.todo();
       const total = done + count;
       if (count) progress(done, total);
@@ -795,6 +805,52 @@ class Pass {
       this.problem ??= t("Some folders, terms or contacts on the server cannot be read. What is on this computer stays.");
     else if (st.problem === "too-large") this.problem ??= t("There are too many terms or contacts to sync.");
     else if (st.problem) this.problem ??= t("A file with folders, terms or contacts on this computer cannot be read, so it is not synced.");
+  }
+
+  // ── the API keys ──
+
+  /**
+   * A part of the library item, but not a list with a file: no copy of it is written to disk, neither as the base for merging
+   * nor while it is sent. So after a lost answer it is not the same write that is sent again; `sending` tells what it was.
+   */
+  private async apiKeys(): Promise<void> {
+    if (this.store.state!.excluded.includes(LIBRARY) || this.isLeftOut(API_KEYS)) return;
+    const st = this.store.item(LIBRARY);
+    const p = st.parts[API_KEYS];
+    const unread = () => (this.problem ??= t("The API keys on the server cannot be read. The ones on this computer stay."));
+    if (p && p.have < 0 && !isNew(p)) return void unread();
+    if (p && !isNew(p) && !(this.canSend && this.d.apiKeys.changed(this.k))) return;
+    const got: Contents = {};
+    try {
+      const bad = p ? (await this.get(LIBRARY, [API_KEYS], got)).get(API_KEYS) : undefined;
+      if (bad) {
+        p!.have = -p!.rev;
+        this.store.saveItem(LIBRARY);
+        return void unread();
+      }
+    } catch (e) {
+      if (!(e instanceof Later)) throw e;
+      this.again = true;
+      return;
+    } finally {
+      for (const key of [...this.ahead.keys()]) if (key.startsWith(`${LIBRARY} `)) this.ahead.delete(key);
+    }
+    this.check();
+    const theirs = (got as Record<string, unknown>)[API_KEYS] as KeysPart | undefined;
+    let keys: KeysPart["keys"] | null;
+    try {
+      keys = this.d.apiKeys.merge(this.k, theirs?.keys ?? null);
+    } catch (e) {
+      this.d.log(`sync: API keys: ${(e as Error).message}`);
+      this.problem ??= t("The API keys could not be saved on this computer.");
+      return;
+    }
+    if (p) p.have = p.rev;
+    this.store.saveItem(LIBRARY);
+    if (!keys || !this.canSend) return;
+    this.d.apiKeys.sending(this.k, keys);
+    if (await this.sendPart(LIBRARY, st, this.store.base(LIBRARY), API_KEYS, { ...theirs, schema: PART_SCHEMA, keys }))
+      this.d.apiKeys.agreed(this.k, keys);
   }
 
   // ── one meeting ──

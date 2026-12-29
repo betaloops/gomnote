@@ -44,7 +44,7 @@ beforeEach(() => {
   new GlossaryRepo(files).addTerm("Pipeline");
   rec = RecordingSession.create(path.join(tmp, "rec"), { terms: ["project", "team building"], fsync: false });
   store = new Store({
-    recording: { id: rec.id, startedAt: 0, paused: false, warnings: [], live: { mode: "near-live" } },
+    recording: { id: rec.id, startedAt: 0, warnings: [], live: { mode: "near-live" } },
   } as unknown as AppState);
   replies = [];
   asked = [];

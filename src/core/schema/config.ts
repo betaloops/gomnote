@@ -11,6 +11,7 @@
 import { z } from "zod";
 import type { Config } from "../config.js";
 import { ASR_ENGINES, MEETING_LANGUAGES } from "../asr.js";
+import { SUMMARY_LANGUAGES } from "../llm.js";
 
 const effort = z.enum(["low", "medium", "high", "xhigh", "max"]);
 const nonNeg = z.number().nonnegative();
@@ -133,6 +134,7 @@ export const ConfigSchema = z.object({
     }),
     refineEffort: effort,
     summaryEffort: effort,
+    summaryLanguage: z.enum(SUMMARY_LANGUAGES),
     termHints: z.boolean(),
     refineWindow: int.positive(),
     refineContext: int.nonnegative(),
@@ -153,7 +155,7 @@ export const ConfigSchema = z.object({
     ),
   }),
   ui: z.object({ language: z.enum(["vi", "en", "system"]) }),
-  sync: z.object({ mine: z.boolean(), terms: z.boolean(), templates: z.boolean(), contacts: z.boolean() }),
+  sync: z.object({ mine: z.boolean(), terms: z.boolean(), templates: z.boolean(), contacts: z.boolean(), keys: z.boolean() }),
   profile: z.object({ name: z.string(), about: z.string() }),
   update: z.object({ check: z.boolean(), install: z.boolean() }),
   dataset: z.object({ enabled: z.boolean(), copyAudio: z.boolean() }),

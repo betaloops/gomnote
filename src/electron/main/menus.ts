@@ -18,7 +18,7 @@ export function clock(ms: number): string {
 export function trayTitle(s: AppState, hasImage: boolean, now = Date.now()): { title: string; tooltip: string } {
   const mark = hasImage ? "" : " ◎";
   let title = mark;
-  if (s.recording) title = `${s.recording.paused ? " ❚❚" : " ●"} ${clock(now - s.recording.startedAt)}`;
+  if (s.recording) title = ` ● ${clock(now - s.recording.startedAt)}`;
   else if (s.processing) title = `${mark} …`;
   return { title, tooltip: s.processing ? t("{app} — processing", { app: APP.name }) : APP.name };
 }
@@ -27,7 +27,9 @@ export interface MenuActions {
   show: () => void;
   newRecording: () => void;
   stop: () => void;
-  togglePause: () => void;
+  /** The meeting just stopped (AppState.stopped): record on into it, or make its notes. */
+  continueRecording: () => void;
+  createNotes: () => void;
   quit: () => void;
   settings: () => void;
   /** Cài đặt → Model AI (the download line in the tray). */
@@ -72,8 +74,17 @@ export function trayMenuTemplate(s: AppState, a: MenuActions): MenuItemConstruct
     ...dl,
     ...up,
     { type: "separator" },
-    r ? { label: t("Stop and create notes"), click: a.stop } : { label: t("Start recording"), enabled: !s.busy, click: a.newRecording },
-    { label: r?.paused ? t("Resume") : t("Pause"), enabled: !!r, click: a.togglePause },
+    ...(r
+      ? [{ label: t("Stop recording"), enabled: !s.busy, click: a.stop }]
+      : [
+          ...(s.stopped
+            ? [
+                { label: t("Continue recording"), enabled: !s.busy, click: a.continueRecording },
+                { label: t("Create notes"), enabled: !s.busy, click: a.createNotes },
+              ]
+            : []),
+          { label: t("Start recording"), enabled: !s.busy, click: a.newRecording },
+        ]),
     { type: "separator" },
     { label: t("Quit"), click: a.quit },
   ];

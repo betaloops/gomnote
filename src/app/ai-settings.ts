@@ -9,6 +9,7 @@
  */
 import { APP } from "../core/app.js";
 import { MEETING_LANGUAGES } from "../core/asr.js";
+import { SUMMARY_LANGUAGES } from "../core/llm.js";
 import { describeAsr } from "../adapters/asr/engine.js";
 import type { Config } from "../core/config.js";
 import { t } from "../core/i18n/index.js";
@@ -24,6 +25,7 @@ import { llmCostPerHour, PRICES_AS_OF, sonioxCostPerHour } from "./model-prices.
 import {
   isAppAsrEngine,
   isMeetingLanguage,
+  isSummaryLanguage,
   isProvider,
   KeyStore,
   keyHint,
@@ -35,6 +37,7 @@ import {
   writeCloudModel,
   writeAsrEngine,
   writeMeetingLanguage,
+  writeSummaryLanguage,
   writeProvider,
   type Cipher,
 } from "./settings.js";
@@ -56,10 +59,15 @@ export interface AiSettingsDeps {
   cloudLlm?: () => Pick<CloudLlm, "available" | "models" | "speechModels" | "relayUrl"> | null;
   /** Something the window shows changed (effective LLM, ASR, how the project's own models are called). */
   changed: (v: Pick<AppState, "llm" | "asr" | "ownModels">) => void;
+  /** The user saved (`removed` false) or removed a key in the app: sync sends it. */
+  keyChanged?: (id: string, removed: boolean) => void;
   /** Tests: what "Kiểm tra" asks the provider. Default: its models endpoint. */
   listModels?: (p: ApiProviderId, key: string) => Promise<string[]>;
   fetch?: typeof fetch;
 }
+
+/** Services whose key the app saves; the names are also used by sync (docs/design/sync.md "API keys"): never changed. */
+export const KEY_IDS: readonly string[] = [...API_PROVIDER_IDS, "soniox"];
 
 type Result = { ok: boolean; error?: string; settings: AiSettings };
 
@@ -231,6 +239,8 @@ export class AiSettingsService {
       cloud: this.cloudModels(),
       standIn: this.standIn(),
       effective: this.llmInfo(),
+      summaryLanguage: cfg.llm.summaryLanguage,
+      summaryLanguages: [...SUMMARY_LANGUAGES],
       asr: {
         engine: cfg.asr.engine,
         language: cfg.asr.language,
@@ -307,6 +317,7 @@ export class AiSettingsService {
       const k = raw == null || raw === "" ? null : normalizeKey(String(raw), p);
       this.keyStores[p].set(k);
       this.savedKeys[p] = k; // the choice stays without its key (standIn)
+      this.d.keyChanged?.(p, !k);
     });
   }
 
@@ -431,12 +442,46 @@ export class AiSettingsService {
     return this.settings();
   }
 
+  /** From the next summary on, "Summarize again" of an old meeting included. */
+  setSummaryLanguage(l: unknown): AiSettings {
+    if (!isSummaryLanguage(l)) throw new Error("bad summary language");
+    writeSummaryLanguage(this.d.configFile, l);
+    this.cfg.llm.summaryLanguage = l;
+    this.changed();
+    return this.settings();
+  }
+
   setSonioxKey(raw: unknown): Result {
     return this.attempt(() => {
       const k = raw == null || raw === "" ? null : normalizeSonioxKey(String(raw));
       this.sonioxStore.set(k);
       this.savedSoniox = k;
+      this.d.keyChanged?.("soniox", !k);
     });
+  }
+
+  private storeOf = (id: string): KeyStore => (isApiProvider(id) ? this.keyStores[id] : this.sonioxStore);
+
+  /** For sync: the keys saved in the app, never one from the shell. */
+  storedKeys(): { keys: Record<string, string>; unreadable: string[] } {
+    if (!this.d.ready()) throw new Error("the keychain is not ready");
+    const keys = KEY_IDS.flatMap((id) => {
+      const k = this.storeOf(id).get();
+      return k ? [[id, k] as const] : [];
+    });
+    return { keys: Object.fromEntries(keys), unreadable: KEY_IDS.filter((id) => this.storeOf(id).unreadable) };
+  }
+
+  /** From sync: all of them; a service that is missing has none any more. What is chosen does not change. */
+  takeKeys(keys: Record<string, string>): void {
+    for (const id of KEY_IDS) {
+      const k = keys[id] ?? null;
+      const store = this.storeOf(id);
+      if (store.get() !== k) store.set(k);
+      if (isApiProvider(id)) this.savedKeys[id] = k;
+      else this.savedSoniox = k;
+    }
+    this.changed();
   }
 
   /** "Kiểm tra": the Soniox key in use. */

@@ -17,8 +17,9 @@ Three rules decide everything below:
 | Syncs | Stays on the computer |
 |---|---|
 | transcripts and summaries, every version | recordings, voice samples (`<note>.voices/`) |
-| My notes, action item ticks, speaker names | API keys, sign-in, models, all other settings |
+| My notes, action item ticks, speaker names | sign-in, models, all other settings |
 | title, folder, template, terms, context of a meeting | term suggestions waiting for review, warnings, logs, processing steps |
+| API keys, only if the user turns that on ([API keys](#api-keys)) | |
 | folders, term library, transcription fixes, summary templates | the `.md` files: each computer writes its own from the synced data |
 | contacts, with their voice data | near-live transcript, dataset |
 
@@ -42,9 +43,10 @@ anything is sent.
 | Terms | `terms`, `fixes` | switch |
 | Summary templates | `templates` | switch |
 | Contacts and voices | `voices/<model>`, and `voice` of every meeting: just as biometric | switch |
+| API keys | `keys` | switch, off by default |
 | Recordings | none: sync has no part for audio | a disabled switch, "Never synced" |
 
-- The choice is per computer (config `sync`, all on by default), like turning sync off. Off = neither sent nor fetched here. Other computers go on.
+- The choice is per computer (config `sync`, all on by default except API keys), like turning sync off. Off = neither sent nor fetched here. Other computers go on.
 - What was sent before stays on the server, and the pane says so: only "Synced data" → "Delete…" removes it.
 - Speaker names are part of the summary, so they sync with contacts off too; only the voice stays here.
 - Checked again right before each part is sent, so a switch turned off during a pass, or before a lost answer is retried, holds from the next part on.
@@ -123,6 +125,7 @@ The server stores **items** made of **parts**. A part is the unit that is sent, 
 | | `mine` | My notes. A part of its own, so it is never shared with the meeting |
 | | `voice` | per version: voice vectors of the speakers, and which contact each one is. Never shared either |
 | library (item `library`) | `folders`, `terms`, `fixes`, `templates` | the matching file; `fixes` is the user's own, not the ones that come with the app |
+| | `keys` | API keys by service ([API keys](#api-keys)) |
 | | `voices/<model>` | contacts. Vectors of different embedding models are not comparable, so one part per model |
 
 - A meeting is addressed by `uid`. Its `id` is chosen per computer: if the folder name is taken, `-2` is added.
@@ -163,6 +166,26 @@ The formats are fixed by tests with known values (`test/adapters/cloud-crypto.te
 wrote down must stay readable.
 
 What the server can see: item ids, part names, sizes, times, which computer wrote, and the account. Computer names are encrypted.
+
+## API keys
+
+Keys saved in the app (Anthropic, OpenAI, Soniox), never one from the shell's environment. Off by default: with it on, whoever has the recovery code and the account
+can spend money, not only read. Which provider and model are used stays per computer: one may run a local model where another needs a service. A computer that had
+chosen a service without a key uses it as soon as the key arrives.
+
+- **No readable copy on disk.** On the way the keys are in memory only: decrypted by the keychain, encrypted with the workspace key. The other computer saves them in
+  its own keychain. The files in `sync/` are not encrypted, so `SyncStore.saveBase` leaves this part out, both as the base for merging and as a write being sent.
+- **What both sides had last** is kept as SHA-256 hashes, in `secrets.json` (field `syncedKeys`, encrypted) with the account and the `epoch`. In the same file as the keys on
+  purpose: when that file is lost or the keychain reset, the hashes go too, so missing keys do not look like removed ones.
+- **A lost answer:** the same write is not sent again, because it is not kept. The hashes of what was sent are, so when it turns out that the server has it, it counts as
+  this computer's own.
+- **Merging:** the side that changed wins; both changed: the later one. Removed on one side and replaced on the other: the new key stays. The first time, the account's key
+  replaces another one for the same service here.
+- **Removing** a key removes it on every computer that syncs them. Removed while it does not sync here (switch or sync off, signed out): only here, and it comes back when
+  syncing goes on.
+- A key that is saved but cannot be decrypted is not a removed one. Keys of services this app does not know are passed on unchanged.
+- Another account turns sync on here, with keys here and the switch on: they are left out with the library, until "Sync them too".
+- A computer taken off the list keeps its keys. A lost one: the keys have to be revoked at the services. The pane says so.
 
 ## Sending and receiving
 
@@ -222,6 +245,7 @@ Merging runs in the app, in `domain/sync/`: pure functions, unit-tested. "Later"
 | versions | both kept. Same model and template: the later one replaces the other, as "Summarize again" does today. One the user edited (`edited`) is never replaced, also when the other computer had already done so |
 | library lists | entry by entry (folder id, term, template id, contact id), then field by field. Changed here and deleted there: kept |
 | a template | the same field changed twice: both are kept, ours as a template of its own with this computer's name |
+| API keys | service by service, see [API keys](#api-keys) |
 | a contact's voice | changed on one side: that one. On both: the one built from more speech |
 
 **First sync of a computer that already has data** (no base yet): everything from both sides is kept.
@@ -328,12 +352,13 @@ one receives all in 2.5 s, a pass with nothing new takes 0.03 s. The main proces
 | Layer | File | Role |
 |---|---|---|
 | core | `core/cloud.ts`, `core/schema/sync.ts`, `sync-library.ts` | API calls; schemas of the parts and the local state |
-| domain | `domain/sync/recovery-code.ts`, `cloud-folder.ts`, `parts.ts`, `merge.ts`, `library.ts` | the code; is a folder synced by another service; session.json + note.json + notes.md ↔ parts; merging a meeting; merging the library |
+| domain | `domain/sync/recovery-code.ts`, `cloud-folder.ts`, `parts.ts`, `merge.ts`, `library.ts`, `api-keys.ts` | the code; is a folder synced by another service; session.json + note.json + notes.md ↔ parts; merging a meeting; merging the library; merging the API keys |
 | adapters | `adapters/cloud/crypto.ts`, `adapters/cloud/parts.ts`, `adapters/storage/sync-state.ts` | encryption; a part ↔ what is sent (JSON, gzip, encrypted); `sync/` |
 | app | `app/sync.ts` | `SyncService`: the keys, the code, the list of computers, turning off, deleting |
 | | `app/sync-engine.ts` | `SyncEngine`: when, what, order, retries, deletions, keeping a meeting here |
 | | `app/sync-files.ts` | the files of a meeting: find, has it changed, read, write |
 | | `app/sync-library.ts` | the library's files ↔ parts; meetings and notes follow folders and contacts that became one |
+| | `app/sync-keys.ts` | the API keys: what both sides had last, what is to be sent |
 | electron | IPC, `renderer/app/sync.ts` | the pane Settings → Sync: computers and their status, code, recently deleted, turning on and off. The line in the sidebar and the notice on Home: `renderSideSync`, `syncStoppedBar`. Marks and menu of a meeting: `ui.ts` `syncText`, `meeting.ts` `keepItem` |
 
 A request goes through `AccountService.call`: it keeps the access token until the server refuses it, then refreshes the session once. Every 10 minutes at

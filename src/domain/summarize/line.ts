@@ -4,6 +4,7 @@
  * sentences that are in the transcript, and those are shown as the transcript has them. Pure, no I/O.
  */
 import { z } from "zod";
+import type { MeetingLanguage } from "../../core/asr.js";
 import type { LLMProvider } from "../../core/llm.js";
 import type { MeetingSpeaker, Segment } from "../../core/types.js";
 import { lcsPairs } from "../output/diff.js";
@@ -11,7 +12,8 @@ import { formatTime, whoSaid } from "../output/markdown.js";
 import { plainMarks } from "../output/marks.js";
 import { type SummaryLine, summaryLine } from "../output/summary-edit.js";
 import { type PromptContext, withContext } from "../prompts/context.js";
-import { checkMessage, checkSystem, SHORTEN_SYSTEM, shortenMessage } from "../prompts/line.js";
+import { NOTE_WORDS } from "../prompts/language.js";
+import { checkMessage, checkSystem, LINE_IN_ENGLISH, SHORTEN_SYSTEM, shortenMessage } from "../prompts/line.js";
 import { itemKey, items, parseTime } from "./note.js";
 
 export type LineAsk = "check" | "shorten";
@@ -66,6 +68,8 @@ export interface LineSource {
   context?: PromptContext;
   /** Language of the reason (the window's). */
   english?: boolean;
+  /** Language of the summary the line is from; unset = Vietnamese. */
+  written?: MeetingLanguage;
 }
 
 /**
@@ -155,6 +159,13 @@ function split(line: SummaryLine): { owner: string; text: string } {
   return m ? { owner: m[1]!.trim(), text: m[2]! } : { owner: "", text: line.text };
 }
 
+/** The line stays in the language of its summary. */
+const lineSystem = (system: string, written: MeetingLanguage = "vi", context?: PromptContext) =>
+  written === "en" ? withContext(system + LINE_IN_ENGLISH, context) : withContext(system, { ...context, write: "vi" });
+
+/** An owner named as the transcript does, in the words of the line's summary. */
+const ownerIn = (owner: string, written: MeetingLanguage = "vi") => (owner === NOTE_WORDS.vi.me ? NOTE_WORDS[written].me : owner);
+
 const join = (owner: string, text: string) => (owner ? `(${owner}) ${text}` : text);
 
 export async function checkLine(llm: LLMProvider, raw: string, src: LineSource): Promise<LineProposal> {
@@ -169,7 +180,7 @@ export async function checkLine(llm: LLMProvider, raw: string, src: LineSource):
   const rows = read.map((s, i) => (index.get(s)! > (i ? index.get(read[i - 1]!)! + 1 : 0) ? `[…]\n${row(s)}` : row(s)));
 
   const ask = {
-    system: withContext(checkSystem(line.todo, src.english), src.context),
+    system: lineSystem(checkSystem(line.todo, src.english), src.written, src.context),
     user: checkMessage({ todo: line.todo, ...was, over: plainMarks(src.over ?? "") }, rows.join("\n"), src.notes),
     effort: "medium" as const,
   };
@@ -186,7 +197,7 @@ export async function checkLine(llm: LLMProvider, raw: string, src: LineSource):
   if (r.verdict === "fix") {
     const n = items({ todos: [{ owner: r.owner, task: r.text, time: "" }] }).todos[0];
     // An owner the model left out is not a correction: the line keeps its own.
-    const text = n ? join(line.todo ? n.owner || was.owner : "", n.text) : "";
+    const text = n ? join(line.todo ? ownerIn(n.owner, src.written) || was.owner : "", n.text) : "";
     if (!text || itemKey(text) === itemKey(line.text)) return same;
     if (!evidence.length) return { ...base, verdict: "unsure" };
     const diff = wordDiff(line.text, text);
@@ -198,11 +209,16 @@ export async function checkLine(llm: LLMProvider, raw: string, src: LineSource):
   return { ...base, verdict: own.length ? "not-task" : "unsure", evidence: own };
 }
 
-export async function shortenLine(llm: LLMProvider, raw: string, context?: PromptContext): Promise<LineProposal> {
+export async function shortenLine(
+  llm: LLMProvider,
+  raw: string,
+  context?: PromptContext,
+  written?: MeetingLanguage,
+): Promise<LineProposal> {
   const line = lineOf(raw);
   const was = split(line);
   const r = await llm.json({
-    system: withContext(SHORTEN_SYSTEM, context),
+    system: lineSystem(SHORTEN_SYSTEM, written, context),
     user: shortenMessage(was.text),
     schema: ShortenOutput,
     effort: "low",

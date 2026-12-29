@@ -14,6 +14,8 @@ Code elsewhere only picks which call runs and fills in the data (transcript, the
 | `refine.ts`                                                        | Layer 4 refine                          | Schema `RefineOutput` (`lang/refine.ts`) + `acceptEdit`                              |
 | `terms.ts`                                                         | Term suggestions                        | Schema `TermsOutput` (`lang/term-hints.ts`) + `checkTerms`                           |
 
+Notes in English: `language.ts` swaps the phrases of these prompts that would end up in the notes (`IN_ENGLISH`), `context.ts` names the language.
+
 The prompts themselves are in Vietnamese; every measurement in `docs/design/llm.md` was made with them.
 
 Edit the wording freely; `test/domain/prompts.test.ts` flags an edit that breaks the contract with the code:

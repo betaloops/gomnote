@@ -49,6 +49,7 @@ import { appendLive } from "./store.js";
 import { LiveTerms } from "./terms.js";
 import { sleep } from "./sleep.js";
 import { doubtsOf } from "../../domain/asr/confidence.js";
+import { partOffsetMs } from "../../domain/recorder/parts.js";
 import { LiveVoiceTagger } from "../../adapters/speaker/live.js";
 import { t as tr } from "../../core/i18n/index.js";
 
@@ -169,7 +170,7 @@ export async function runSonioxLive(
   const partInfo = meta.parts.find((p) => p.n === part);
   if (!partInfo) throw new Error(`live: no part ${part} in ${dir}`);
   const partStartEpoch = partInfo.startEpochMs;
-  const offsetSec = (partStartEpoch - meta.parts[0]!.startEpochMs) / 1000;
+  const offsetSec = partOffsetMs(meta.parts, part) / 1000;
   // Tags picked while recording: the lexicon on what the app shows, and the context of streams opened after.
   const sessionTerms = new LiveTerms(cfg, dir, log);
   const glossary = cfg.asr.usePrompt && c.useGlossary; // off by default, see config.ts
@@ -505,7 +506,7 @@ export async function runSonioxLive(
           }
           ts.samples += pcm.length;
         } else if (conn?.open && now - conn.lastSendAt >= RT_KEEPALIVE_MS) {
-          sendRtKeepalive(conn.ws); // paused recording: no audio for a while
+          sendRtKeepalive(conn.ws); // no audio for a while
           conn.lastSendAt = now;
         }
       }

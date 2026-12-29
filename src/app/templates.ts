@@ -4,7 +4,6 @@
  * meeting's own choice (session.json `template`), so the app passes the one it resolved as `--template`.
  */
 import { t } from "../core/i18n/index.js";
-import { readSession } from "../adapters/storage/sessions.js";
 import { TemplateRepo } from "../adapters/storage/templates.js";
 import type { Folder, SessionMeta, SummaryTemplate } from "../core/data.js";
 import { setFolderTemplate } from "../domain/folders/folders.js";
@@ -110,11 +109,6 @@ export function meetingTemplate(
 /** A template id the app may store (session.json, folders.json): a known template, or none for "general". */
 export function knownTemplate(id: string | null, own: readonly SummaryTemplate[] = []): boolean {
   return id === null || id === GENERAL_TEMPLATE || BUILT_IN_TEMPLATES.some((x) => x.id === id) || own.some((x) => x.id === id);
-}
-
-/** Template id the notes of meeting `dir` are made with now (the app passes it to `run --template`). */
-export function templateForRun(dir: string, folders: readonly Folder[], own: readonly SummaryTemplate[] = []): string {
-  return meetingTemplate(readSession(dir), folders, own).id;
 }
 
 /** A template as the editor in Cài đặt shows it: a user's own, or a built-in to copy from (name in the UI language). */

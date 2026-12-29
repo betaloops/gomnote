@@ -74,7 +74,7 @@ every poll (an enumerator from an old one may miss sessions created since).
   (`promptSize`, popup window only) → `PromptWindow.fit` sets the window to exactly that, still centred; until the first measurement the
   window is over-wide (`PROMPT_START_SIZE`) rather than too narrow, so the bar is never clipped.
   "Record" = nav `new` to the main window **without bringing it forward** (current folder + default tags, like ⌘N); "Stop recording" =
-  `trayStop` (no tags yet → opens the window to ask for tags). Test mode (isolated) shows no popup.
+  `trayStop`: stops, then opens the window at the meeting (continue, or create the notes). Test mode (isolated) shows no popup.
   Step 3 browsers (`browser.ts`, tested): the process holding the mic is a browser helper (`meetingDetect.browsers`: bundle prefix
   `mic` → app `app` to query; Safari captures via `com.apple.WebKit.GPU`) → AppleScript reads the URL of every tab (`osascript`, the script checks
   `is running` itself so it **never launches the browser**) every 5 s while the browser still holds the mic → a URL matching `webMeetings` (Meet: a room

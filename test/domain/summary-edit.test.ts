@@ -157,6 +157,33 @@ describe("move", () => {
   });
 });
 
+describe("headings", () => {
+  const rename = (line: number, text: string, s = S) => editSummary(s, { op: "heading", line, was: s.split("\n")[line]!, text }).summary;
+
+  it("only its words change, as one line of plain text", () => {
+    expect(rename(4, " ## **Tiền**\n quý 1 ").split("\n")).toEqual(L.map((l, i) => (i === 4 ? "## Tiền quý 1" : l)));
+    expect(() => rename(4, " # ")).toThrow();
+    // A list line is not a heading, nor the other way round.
+    expect(() => rename(5, "x")).toThrow();
+    expect(() => run({ op: "text", ...at(4), text: "x" })).toThrow();
+  });
+
+  it("action items under another name are still the action items", () => {
+    const s = rename(0, "Team phải làm");
+    expect(run({ op: "todo", text: "Gọi khách" }, s).slice(0, 4)).toEqual(["## Team phải làm", L[1], L[2], "- [ ] Gọi khách"]);
+    expect(editSummary(s, { op: "convert", ...at(6) }).to).toBe("Team phải làm");
+    const one = editSummary(s, { op: "delete", ...at(1) }).summary;
+    const none = editSummary(one, { op: "delete", line: 1, was: L[2]! }).summary;
+    expect(none.split("\n").slice(0, 2)).toEqual(["## Team phải làm", "- Không có việc cụ thể."]);
+    expect(run({ op: "todo", text: "Gọi khách" }, none).slice(0, 2)).toEqual(["## Team phải làm", "- [ ] Gọi khách"]);
+  });
+
+  it("a section renamed like the action items does not take their place", () => {
+    const s = rename(4, "Việc cần làm tuần sau", rename(0, "Team phải làm"));
+    expect(run({ op: "todo", text: "Gọi khách" }, s)[3]).toBe("- [ ] Gọi khách");
+  });
+});
+
 describe("setTodo with the item's words", () => {
   it("ticks the item meant after lines moved", () => {
     const s = editSummary(S, { op: "delete", ...at(1) }).summary;

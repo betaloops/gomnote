@@ -11,8 +11,10 @@ import type { MeetingLanguage } from "../../core/asr.js";
 import { APP } from "../../core/app.js";
 import { sessionLanguage } from "../../domain/lang/meeting-language.js";
 import { TrackAligner } from "../../domain/recorder/aligner.js";
+import { nextPart, partOffsetMs } from "../../domain/recorder/parts.js";
 import { emptyStats, type SessionMeta } from "../../core/data.js";
 import type { RecorderMessage, RecorderSink, RecorderTrack, WarnCode } from "../../core/recorder.js";
+import { closeOpenParts } from "./join.js";
 import { OpusTrackWriter, SAMPLE_RATE, TAG } from "./opus-writer.js";
 import { partFile, readSession, writeSession, stamp } from "../storage/sessions.js";
 
@@ -21,10 +23,11 @@ export const TRACKS: RecorderTrack[] = ["me", "them"];
 export class RecordingSession implements RecorderSink {
   readonly part: number;
   readonly startEpochMs: number;
+  /** Meeting time (ms) at which this part starts: 0 for a new meeting. */
+  readonly offsetMs: number;
   private meta: SessionMeta;
   private writers: Record<RecorderTrack, OpusTrackWriter>;
   private aligners: Record<RecorderTrack, TrackAligner>;
-  private paused = false;
   private stopped = false;
   private lastWarn = new Map<WarnCode, number>();
 
@@ -60,11 +63,13 @@ export class RecordingSession implements RecorderSink {
     return new RecordingSession(dir, meta, now, o.fsync);
   }
 
-  /** Continue an interrupted session in a new part (me.N.opus). */
+  /** Continue a stopped or interrupted session in a new part (me.N.opus). A break after a stop is left out (domain/recorder/parts.ts). */
   static resume(dir: string, o: { now?: number; fsync?: boolean } = {}): RecordingSession {
     const meta = readSession(dir);
+    const stopped = meta.status !== "recording";
+    meta.parts = closeOpenParts(dir, meta.parts);
     meta.status = "recording";
-    return new RecordingSession(dir, meta, o.now ?? Date.now(), o.fsync);
+    return new RecordingSession(dir, meta, o.now ?? Date.now(), o.fsync, stopped);
   }
 
   private constructor(
@@ -72,11 +77,14 @@ export class RecordingSession implements RecorderSink {
     meta: SessionMeta,
     now: number,
     fsync?: boolean,
+    stopped = false,
   ) {
     this.meta = meta;
-    this.part = meta.parts.length ? Math.max(...meta.parts.map((p) => p.n)) + 1 : 0;
+    const part = nextPart(meta.parts, now, stopped);
+    meta.parts.push(part);
+    this.part = part.n;
     this.startEpochMs = now;
-    meta.parts.push({ n: this.part, startEpochMs: now });
+    this.offsetMs = partOffsetMs(meta.parts, part.n);
     const mk = (track: RecorderTrack) =>
       new OpusTrackWriter(
         partFile(dir, track, this.part),
@@ -105,16 +113,11 @@ export class RecordingSession implements RecorderSink {
     return this.meta.terms ?? [];
   }
 
-  get isPaused(): boolean {
-    return this.paused;
-  }
-
   onMessage(msg: RecorderMessage, pcm?: Float32Array): void {
     if (this.stopped) return;
     switch (msg.t) {
       case "pcm":
-        // While paused, chunks are discarded; on resume the aligner pads the gap with silence.
-        if (this.paused || !pcm) return;
+        if (!pcm) return;
         this.aligners[msg.track].push(msg.ms, pcm);
         return;
       case "level":
@@ -209,10 +212,6 @@ export class RecordingSession implements RecorderSink {
   setTerms(terms: string[]): void {
     this.meta.terms = terms;
     writeSession(this.dir, this.meta);
-  }
-
-  setPaused(p: boolean): void {
-    this.paused = p;
   }
 
   /** Close both files at the same meeting time and mark the session stopped. */

@@ -4,6 +4,8 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { SyncEngine, type SyncKeys } from "../../src/app/sync-engine.js";
+import { SyncedKeys } from "../../src/app/sync-keys.js";
+import { MemorySlot } from "../../src/app/account.js";
 import { findMeetings } from "../../src/app/sync-files.js";
 import {
   type MeetingDetail,
@@ -96,10 +98,34 @@ function computer(name: string, o: { feature?: FeatureState } = {}) {
     starter: () => STARTER,
   };
   lib.glossary.saveRoot({ version: 1, terms: STARTER });
+  const slot = new MemorySlot();
+  const synced = new SyncedKeys({
+    slot,
+    known: ["anthropic", "openai", "soniox"],
+    read: () => ({ keys: { ...c.apiKeys }, unreadable: c.unreadable }),
+    write: (keys) => {
+      c.apiKeys = keys;
+    },
+    active: () => !!c.keys && !c.leftOut.has("keys"),
+  });
   const c = {
     name,
     root,
     lib,
+    /** API keys saved in the app, and those the keychain does not open. */
+    apiKeys: {} as Record<string, string>,
+    unreadable: [] as string[],
+    /** The user saves or removes one. */
+    apiKey(id: string, key: string | null) {
+      const { [id]: _, ...rest } = c.apiKeys;
+      c.apiKeys = key ? { ...rest, [id]: key } : rest;
+      if (!key) synced.removed(id);
+    },
+    /** secrets.json is gone. */
+    loseSecrets() {
+      c.apiKeys = {};
+      slot.set(null);
+    },
     file,
     libraryChanges: 0,
     folder(id: string, name: string | null, template?: string) {
@@ -154,6 +180,7 @@ function computer(name: string, o: { feature?: FeatureState } = {}) {
         root: () => root,
         notesDir: () => notesDir,
         library: lib,
+        apiKeys: synced,
         syncs: (k) => !c.leftOut.has(k),
         libraryChanged: () => void c.libraryChanges++,
         computerName: name,
@@ -1280,6 +1307,115 @@ describe("folders, terms, fixes, templates, contacts", () => {
   });
 });
 
+describe("API keys", () => {
+  const two = async () => {
+    const [a, b] = [computer("A"), computer("B")];
+    a.apiKey("anthropic", "sk-ant-bimat-1");
+    await settle(a, b);
+    expect(b.apiKeys).toEqual({ anthropic: "sk-ant-bimat-1" });
+    return { a, b };
+  };
+
+  it("arrive on the other computer; replaced or removed there, here too", async () => {
+    const { a, b } = await two();
+    b.apiKey("anthropic", "sk-ant-bimat-2");
+    b.apiKey("soniox", "sx");
+    await settle(b, a);
+    expect(a.apiKeys).toEqual({ anthropic: "sk-ant-bimat-2", soniox: "sx" });
+    a.apiKey("anthropic", null);
+    await settle(a, b);
+    expect(b.apiKeys).toEqual({ soniox: "sx" });
+  });
+
+  it("are readable neither on the server nor in any file of sync, also when an answer is lost", async () => {
+    const { a, b } = await two();
+    a.apiKey("anthropic", "sk-ant-bimat-2");
+    server.fault = (call, done) => {
+      if (done && call.startsWith("put")) offline();
+    };
+    await a.sync();
+    server.fault = null;
+    const files = [a, b].flatMap((c) =>
+      fs
+        .readdirSync(path.join(tmp, c.name, "sync"), { recursive: true, withFileTypes: true })
+        .filter((f) => f.isFile())
+        .map((f) => fs.readFileSync(path.join(f.parentPath, f.name), "utf8")),
+    );
+    expect(files.length).toBeGreaterThan(2);
+    for (const text of [server.dump(), ...files, ...a.logs, ...b.logs]) expect(text).not.toContain("bimat");
+    await settle(a, b);
+    expect([a.apiKeys, b.apiKeys]).toEqual([{ anthropic: "sk-ant-bimat-2" }, { anthropic: "sk-ant-bimat-2" }]);
+  });
+
+  it("sent without an answer, then removed or replaced: the user's last word counts", async () => {
+    for (const last of [null, "sk-ant-3"]) {
+      server = new SyncServer();
+      const [a, b] = [computer(`A${last}`), computer(`B${last}`)];
+      a.apiKey("anthropic", "sk-ant-2");
+      server.fault = (call, done) => {
+        if (done && call.startsWith("put")) offline();
+      };
+      await a.sync();
+      server.fault = null;
+      a.apiKey("anthropic", last);
+      await settle(a, b);
+      for (const c of [a, b]) expect(c.apiKeys).toEqual(last ? { anthropic: last } : {});
+    }
+  });
+
+  it("missing for another reason than the user removing them: nothing is removed elsewhere", async () => {
+    const { a, b } = await two();
+    b.loseSecrets();
+    await settle(b, a);
+    expect([a.apiKeys, b.apiKeys]).toEqual([{ anthropic: "sk-ant-bimat-1" }, { anthropic: "sk-ant-bimat-1" }]);
+    b.apiKeys = {};
+    b.unreadable = ["anthropic"];
+    await settle(b, a);
+    expect(a.apiKeys).toEqual({ anthropic: "sk-ant-bimat-1" });
+  });
+
+  it("removed while they do not sync here: only here, and back when they do again; replaced: the new one goes on", async () => {
+    const { a, b } = await two();
+    b.leftOut.add("keys");
+    b.apiKey("anthropic", null);
+    await settle(b, a);
+    expect([a.apiKeys, b.apiKeys]).toEqual([{ anthropic: "sk-ant-bimat-1" }, {}]);
+    b.leftOut.clear();
+    await settle(b, a);
+    expect(b.apiKeys).toEqual({ anthropic: "sk-ant-bimat-1" });
+    const on = b.off();
+    b.apiKey("anthropic", "sk-ant-bimat-2");
+    on();
+    await settle(b, a);
+    expect(a.apiKeys).toEqual({ anthropic: "sk-ant-bimat-2" });
+  });
+
+  it("another account turns sync on here: not sent to it before the user says so", async () => {
+    const { a } = await two();
+    a.keys = { ...a.keys!, userId: "u2" };
+    server = new SyncServer();
+    a.restart();
+    await a.sync();
+    expect(a.engine.status).toMatchObject({ libraryExcluded: true });
+    expect(server.parts.get("library")?.has("keys") ?? false).toBe(false);
+    a.engine.include();
+    await a.sync();
+    expect(server.parts.get("library")!.has("keys")).toBe(true);
+  });
+
+  it("without access any more: they still arrive, and are not sent", async () => {
+    const { a, b } = await two();
+    b.features.sync = "expired";
+    a.apiKey("anthropic", "sk-ant-bimat-2");
+    b.apiKey("openai", "sk-b");
+    await a.sync();
+    await b.sync();
+    await a.sync();
+    expect(b.apiKeys).toEqual({ anthropic: "sk-ant-bimat-2", openai: "sk-b" });
+    expect(a.apiKeys).toEqual({ anthropic: "sk-ant-bimat-2" });
+  });
+});
+
 describe("choosing what syncs", () => {
   /** Names of the parts on the server, without versions. */
   const sent = () => new Set([...server.parts.values()].flatMap((m) => [...m.keys()].map((p) => p.split("/")[0])));
@@ -1288,6 +1424,7 @@ describe("choosing what syncs", () => {
     c.lib.lexicon.addVariant("Skytalk", "sờ cai tóc");
     c.lib.templates.save([{ id: "daily", name: "Mẫu", hint: "", sections: [], rules: "luật" }]);
     c.contact("Lan", 30);
+    c.apiKey("openai", "sk-1");
     c.record();
     c.mine("ghi chú riêng");
   };
@@ -1298,6 +1435,7 @@ describe("choosing what syncs", () => {
       terms: ["terms", "fixes"],
       templates: ["templates"],
       contacts: ["voices", "voice"],
+      keys: ["keys"],
     };
     const all = Object.values(parts).flat();
     for (const kind of SYNC_KINDS) {
@@ -1320,6 +1458,7 @@ describe("choosing what syncs", () => {
     expect(b.get().myNotes).toBe("");
     expect(b.library()).toMatchObject({ contacts: [], templates: [] });
     expect(b.lib.glossary.terms()).not.toContain("Skytalk");
+    expect(b.apiKeys).toEqual({});
     // Turned on: all of it comes.
     b.leftOut.clear();
     await settle(b, a);

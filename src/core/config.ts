@@ -8,6 +8,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { appSupportDir, env, exe } from "./app.js";
 import type { AsrEngineId, MeetingLanguage } from "./asr.js";
+import type { SummaryLanguage } from "./llm.js";
 import { ConfigSchema, fixConfigFile } from "./schema/config.js";
 import { parseWith, readJsonFile } from "./schema/data-file.js";
 import { DataFileError } from "./errors.js";
@@ -311,6 +312,8 @@ export interface Config {
     };
     refineEffort: "low" | "medium" | "high" | "xhigh" | "max";
     summaryEffort: "low" | "medium" | "high" | "xhigh" | "max";
+    /** Cài đặt → Model AI. "auto" = the language most of the transcript is in (domain/lang/meeting-language.ts). */
+    summaryLanguage: SummaryLanguage;
     /** After the summary: suggest new glossary terms from the meeting for the app's review queue (domain/lang/term-hints.ts). */
     termHints: boolean;
     /** Segments per tầng-4 window, and read-only context segments on each side. */
@@ -359,6 +362,8 @@ export interface Config {
     templates: boolean;
     /** Contacts, and the voice data of the speakers in each meeting. */
     contacts: boolean;
+    /** API keys saved in the app (Anthropic, OpenAI, Soniox). Off by default. */
+    keys: boolean;
   };
   profile: {
     /** The user's own name: shown instead of "Tôi" in the app (action items, their filter). "" = not set. */
@@ -536,6 +541,7 @@ export function defaultConfig(): Config {
       },
       refineEffort: "medium",
       summaryEffort: "high",
+      summaryLanguage: "auto",
       termHints: true, // mục Thuật ngữ duyệt gợi ý; lọc ≥ 2 lần + "Có phải …?"
       refineWindow: 40,
       refineContext: 5,
@@ -553,7 +559,7 @@ export function defaultConfig(): Config {
       ],
     },
     ui: { language: "en" },
-    sync: { mine: true, terms: true, templates: true, contacts: true },
+    sync: { mine: true, terms: true, templates: true, contacts: true, keys: false },
     profile: { name: "", about: "" },
     update: { check: true, install: true },
     dataset: { enabled: false, copyAudio: true },

@@ -25,7 +25,8 @@ import { mergeText } from "../domain/sync/merge.js";
 import { transcriptDiff, type TranscriptDiff } from "../domain/output/diff.js";
 import { editSummary, lineIn, lineOver, type SummaryEdit } from "../domain/output/summary-edit.js";
 import { listTodos, setTodo } from "../domain/output/todos.js";
-import { sessionLanguage } from "../domain/lang/meeting-language.js";
+import { mostSpoken, sessionLanguage } from "../domain/lang/meeting-language.js";
+import { noteLanguage } from "../domain/prompts/language.js";
 import { enroll, normalizeName } from "../domain/speaker/voices.js";
 import type { VoiceRepo } from "../adapters/storage/voices.js";
 import { sessionAudioFile, trackParts } from "../adapters/recorder/join.js";
@@ -49,6 +50,8 @@ const notes = new NoteRepo();
 export interface MeetingItem {
   id: string;
   title: string;
+  /** Nobody named it yet, neither the user nor a summary: `title` is only its date and time. */
+  untitled: boolean;
   createdAt: string;
   durationSec: number;
   status: SessionStatus;
@@ -195,9 +198,11 @@ function item(
   sync: SyncLook,
 ): MeetingItem {
   const { meta } = m;
+  const named = meta.title || meta.autoTitle || note?.title;
   return {
     id: meta.id,
-    title: meta.title || meta.autoTitle || note?.title || defaultTitle(meta.createdAt),
+    title: named || defaultTitle(meta.createdAt),
+    untitled: !named,
     createdAt: meta.createdAt,
     durationSec: durationSec(meta),
     status: meta.status,
@@ -550,7 +555,8 @@ export function lineToAsk(root: string, id: string, at: { line: number; was: str
     segments,
     speakers,
     notes: readUserNotes(dir),
-    language: sessionLanguage(session),
+    language: mostSpoken(segments, sessionLanguage(session)),
+    written: noteLanguage(note.summary),
   };
 }
 

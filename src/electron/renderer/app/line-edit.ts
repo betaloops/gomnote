@@ -1,6 +1,7 @@
 /**
- * Editing the summary line by line (docs/design/notes.md "Editing the summary"): click the words to change them, the grip
- * before a line for its menu. The rules are in main (domain/output/summary-edit.ts); this module holds the text being typed.
+ * Editing the summary line by line (docs/design/notes.md "Editing the summary"): click the words to change them, those of a
+ * heading too, the grip before a line for its menu. The rules are in main (domain/output/summary-edit.ts); this module holds
+ * the text being typed.
  *
  * What is typed is in S.lineEdit, not only in the page, so a re-render keeps it. The page is not redrawn between a
  * press and its click: leaving the editor by clicking a button must still click that button.
@@ -11,8 +12,10 @@ import { toast, tr } from "./ui.js";
 import { closeMenu, loadMeetings, showMenu } from "./actions.js";
 import { summaryPeople } from "./meeting.js";
 import { renderMain } from "./shell.js";
+import { plain, toRuns } from "./marks.js";
 import { TS_RE, isSub, summaryLine, todoOwner } from "./markdown.js";
 import { format, type Mark, placeOf, richText, select } from "./rich.js";
+import { headingText } from "./todo-heading.js";
 
 const UNDO_MS = 8000;
 
@@ -26,13 +29,14 @@ function afterPress(f: () => void): void {
 }
 
 /** Open the editor on line `n`, or for a new line: below `n`, or at the end of the action items (`n` null). */
-export function startLine(kind: "text" | "below" | "todo", n: number | null, at: { x: number; y: number } | null = null): void {
+export function startLine(kind: "text" | "heading" | "below" | "todo", n: number | null, at: { x: number; y: number } | null = null): void {
   const d = S.detail;
   if (!d?.canEdit) return;
   const raw = n === null ? "" : lineOf(n);
   const line = raw === undefined ? null : summaryLine(raw);
-  if (n !== null && !line) return;
-  let text = "";
+  const heading = kind === "heading" ? headingText(raw ?? "") : null;
+  if (n !== null && !line && heading === null) return;
+  let text = heading === null ? "" : oneLine(plain(toRuns(heading)));
   let me: { shown: string; raw: string } | null = null;
   if (kind === "text" && line) {
     text = oneLine(line.text.replace(TS_RE, ""));
@@ -47,7 +51,7 @@ export function startLine(kind: "text" | "below" | "todo", n: number | null, at:
   // Below a line that has others under it: the first of those.
   const sub = isSub(raw ?? "") || (kind === "below" && isSub(lineOf(n! + 1) ?? ""));
   // A new line has no owner yet: a filter by person would hide it.
-  if (kind !== "text") S.todoWho = "";
+  if (kind === "below" || kind === "todo") S.todoWho = "";
   S.lineEdit = { id: d.id, kind, line: n ?? -1, was: raw ?? "", from: text, text, me, sub, wasSub: isSub(raw ?? ""), saving: null };
   renderMain(true);
   focusLine(at);
@@ -100,7 +104,7 @@ function cancelLine(): void {
   renderMain(true);
 }
 
-/** Save what is typed. Nothing changed, or a new line left empty: just closes. Emptied: the line is deleted. */
+/** Save what is typed. Nothing changed, or a new line or a heading left empty: just closes. Emptied: the line is deleted. */
 export function commitLine(): Promise<void> {
   const e = S.lineEdit;
   if (!e) return Promise.resolve();
@@ -218,7 +222,7 @@ export async function lineAction(action: string, el: HTMLElement): Promise<void>
   if (n === null || S.detail?.id !== id) return;
   switch (action) {
     case "lineEdit":
-      return startLine("text", n, at);
+      return startLine(headingText(lineOf(n)!) === null ? "text" : "heading", n, at);
     case "lineBelow":
       return startLine("below", n);
     case "lineConvert":

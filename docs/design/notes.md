@@ -11,8 +11,8 @@ Design notes: how this part works, why, and the measurements so far.
 empty = delete the file, at most 200k characters (`writeMyNotes`, IPC `meetings:saveNotes`, does not emit `meetings` so the box being typed in is not redrawn). A save names the text the edit started from: if the file has another one by now (from
 another computer, [sync.md](sync.md)), both edits are kept and the box shows the result. The text is markdown with bold and italic only.
 The renderer saves after 700ms without typing, and when leaving the box/changing page/closing the window. The box is not rebuilt when the recording state changes (`patchLive` only
-replaces `#liveTop` + the transcript card; when the whole view is rebuilt, `keepNotes` puts back the same old element) so the cursor/Vietnamese input method is not lost.
-After the meeting: a "My notes" tab next to "AI summary"; while processing, the box sits under the progress card.
+replaces `#liveTop`, the terms and the transcript; when the whole view is rebuilt, `keepNotes` puts back the same old element) so the cursor/Vietnamese input method is not lost.
+After the meeting: in the menu of the first tab ("The first tab" below); while processing, the notes sit under the steps.
 
 **Notes in the .md**: a `## Ghi chú của tôi` (My notes) section (verbatim) between the summary and `## Transcript`
 (`NoteMeta.myNotes`). Not stored in note.json: `notes.md` is the source, and the .md is re-rendered from note.json + notes.md when the notes
@@ -32,11 +32,37 @@ creating / summarizing again. Notes are sent to the API together with the transc
 won. With `NOTES_REMINDER` after `</my_notes>` (the last sentence the model reads, only when there are notes): **3/3** had
 "Tôi · Báo sếp kế hoạch trước thứ 6 (theo ghi chú)" in Action items, other action items unchanged. Not measured again on the gomnote-lab sample set yet.
 
+## The first tab
+
+A finished meeting has two tabs: what is written (this one) and "Speakers". The first shows the summary or "My notes", and is a menu (`docMenu`, renderer/app/actions.ts)
+of everything about the text: which of the two to show, the templates that fit the meeting ([summary-templates.md](summary-templates.md#templates-that-fit)), "Summarize again"
+and "Recreate notes…". The ⋯ menu keeps what is about the meeting as a whole (copy, move, sync, log, Trash). The tab is named after what it shows: "My notes", "AI summary", or the
+template once it is not General. From "Speakers", a click only comes back; the next one opens the menu.
+
+The row of tabs stays in sight on scrolling. Once the title has scrolled away it shows small and faded in the top bar (`patchTopTitle`); a click on it goes back up.
+How the notes were made ("✓ Notes created · N steps · time") is one quiet line at the end of the page.
+
+## The transcript beside the summary
+
+Once a meeting has a summary, that is what gets read; the transcript is there to check it. Three steps, from quick to whole:
+
+- **The summary alone**: the transcript column is closed by default. Without a summary, and while recording, it is always open.
+- **The peek** (`renderer/app/peek.ts`): with the column closed, resting on a timestamp of the summary for 0.3 s shows what was said there; a click keeps
+  it open until a click elsewhere or Esc. It has the paragraph at the timestamp and two on each side, a third where those two say little (`passage.ts`):
+  the model picks the timestamps, so they can be a little off. "Play this part" plays to the end of what is shown; closing the peek stops the sound, as nothing on
+  the page could stop it any more.
+- **The column**: the "Transcript" button at the end of the row of tabs. It is not a tab, because it is read beside any of them; and not next to Export, which acts
+  on the whole meeting. ⌘F and "Open in transcript" open it too. All for that visit only (`S.txFor`):
+  a meeting always opens on its summary alone.
+
+With the column open there is no peek: a click on a timestamp scrolls the column there. That scroll is our own (`glide`, player.ts), 140 ms from any distance,
+as the browser's smooth scroll takes longer the farther it goes. Following the playback still uses the browser's.
+
 ## Playback and exporting recordings
 
 Playing back a recording: a player bar at the bottom of the transcript card
 (play/pause, seek, speed 1–2×, space bar). The segment being played is highlighted and auto-scrolled (following pauses for 4s after the user scrolls
-manually); clicking a word = play from there; clicking a timestamp in the summary = seek the player there. Highlights the whole segment + **the word being spoken** (CSS Custom
+manually); clicking a word = play from there; clicking a timestamp in the summary = seek the player there (column closed: the peek, above). Highlights the whole segment + **the word being spoken** (CSS Custom
 Highlight API, the segment's HTML is unchanged). Per-word times: `wt` in note.json = start time of each `/\S+/` token of the
 **final** text; `domain/output/word-times.ts` aligns the raw ASR words (DTW / Soniox tokens, kept per id before layer 3) with the text after layer
 3/4 by LCS on normalized words; a rewritten stretch ("cam pên" → "campaign") takes the time of the raw stretch it replaces. Parts split by speaker
@@ -96,9 +122,12 @@ copied into the app's data as PNG/JPG and enters the page as a `data:` URL (its 
 The list of action items can miss some or have too many, so the user corrects it: line by line, action items and points alike
 (`domain/output/summary-edit.ts`, pure; window: `renderer/app/line-edit.ts`; IPC `meetings:editSummary`, `meetings:undoSummary`).
 
-- **Click the words** to edit in place: Enter or leaving the field saves, Escape does not. Emptied = deleted. Selecting text to copy does not open the editor.
+- **Click the words** to edit in place (pointed at, they are shaded like the title): Enter or leaving the field saves, Escape does not. Emptied = deleted. Selecting text to copy does not open the editor.
   Only the box ticks an item. **Grip before the line** → menu: Edit, Add a line below, Turn into an action item / a plain point, Delete. "Add an action item" ends the list
   (hidden while filtering by person: the new item has no owner yet).
+- **Headings** are edited the same way, by a click, as plain text (edit `heading`). Emptied: the old words stay. A section goes when its last line goes.
+  The app finds the action items by the words of their heading; renamed, by what is under it: the first heading with an action item or the line for an empty list
+  (`todoHeading`; the window has its own copy, `renderer/app/todo-heading.ts`, a test compares the two). The filter, the count and "Add an action item" stay.
 - Bold and italic: [below](#bold-and-italic). Tab and Shift+Tab: [Bullets](#bullets).
 - Timestamps are not edited and stay at the end of the line. "Tôi" is shown and edited as the profile's name, saved as "Tôi".
 - Turned into a plain point: goes below the point nearest in time, else to the last group. Turned into an action item: last in the list.
@@ -147,9 +176,10 @@ without opening the line first. No underline: markdown has none, and `<u>` shows
 
 One field, each Enter a line, not one field per line as in the summary: during a meeting the user types fast, pastes and selects several lines (`renderer/app/notes-edit.ts`).
 
-- A soft surface without a border: a bordered field looked boxed in, no surface at all did not show where to write. It stays the same while
-  writing: darker, it looked disabled in the light theme. Empty, it says "Write here: …", and opening its tab puts the cursor in it. What the notes are for and whether
-  they are saved is one quiet row below.
+- Written straight on the page, with no surface or border ([Look](app.md#look)). Where to write is said by "Write here: …" while it is empty, and opening its tab puts the
+  cursor in it. The editor takes all the height of the window that is left.
+  What the notes are for and whether they are saved is one quiet row (`notesFoot`) that stays at the bottom of the window, also on scrolling; terms heard, the template and
+  how the notes were made come between and scroll with the page.
   The tab names the field, so there the heading is hidden.
 - The grip shows before the line under the mouse (not on an empty line): drag to move, click for "Add to the action items" (when there is a summary) and "Delete".
   Adding keeps the line in the notes: a new summary is made from them.
@@ -214,13 +244,13 @@ Two more items in the grip's menu: **Check against the transcript** and **Make i
   and naming speakers only change the version being viewed (other versions are other runs; "Người mới N" (new person N) may be a different person).
 
   **Summarize again / Recreate notes**. Summarize again does not re-transcribe the recording (slow).
-  The ⋯ menu has two items. "Summarize again" (IPC `meetings:resummarize`, queue mode `summary`, CLI `run --session --summary-only`,
+  Both are in the menu of the first tab. "Summarize again" (IPC `meetings:resummarize`, queue mode `summary`, CLI `run --session --summary-only`,
   `resummarizePipeline` in pipeline/runner.ts): the transcript **of the version being viewed** (`shownTranscript`) → LLM phase → FINISH; no ASR,
   no speaker separation, no layer 3. Layer 4 runs only when that transcript has not been refined (`layers.refine` false, e.g. made when there was no
   LLM). My notes, folder terms (prompt context) and the profile are read as they are now; the version's `terms` follow the source version. The result is a
   new version like a full run (same model replaces it), copying transcript + speakers, `clips` = the source version's voice sample folder
   (shared: a replaced version deletes voice samples only when no version still uses them). `wt` is rebuilt into raw words and realigned after layer 4.
-  No dataset is written. "Recreate notes" (IPC `meetings:process`, mode `fresh`, `--no-live`) re-transcribes everything and then runs the whole pipeline. The "No summary yet" card uses
+  No dataset is written. The first notes of a stopped meeting go through the same IPC in mode `normal`, which keeps the live transcript (`firstNotes`; `fresh` after a failure). "Recreate notes" (IPC `meetings:process`, mode `fresh`, `--no-live`) re-transcribes everything and then runs the whole pipeline. The "No summary yet" card uses
   "Summarize again". Measured: note with 46 segments, `--no-llm`, 0.3 s (LLM time not counted).
 
   Transcript comparison: a "Compare" button in the transcript column (when ≥ 2 versions have their own transcript) →

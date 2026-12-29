@@ -1,25 +1,42 @@
 /** Transcript card: rows, search, doubtful words, version compare. */
 import { $, S } from "./state.js";
-import { html, setHtml, type Html, type HtmlValue } from "./html.js";
+import { EMPTY, html, setHtml, type Html, type HtmlValue } from "./html.js";
 import { findAll } from "./search.js";
-import { ICON, TONES, initials, stamp, statusOf, tone, tr } from "./ui.js";
+import { ICON, TONES, clock, stamp, statusOf, tone, tr } from "./ui.js";
 import { asrModelText } from "./shell.js";
 import { cmpBar, cmpTargets, recordingAway, versionLabel } from "./meeting.js";
 import { ensurePlayer, playerBar } from "./player.js";
 
 // ───────────────────────── transcript card ─────────────────────────
 
-export function txHead(title: string, compare = false): Html {
+/** The transcript column can be closed: the summary is what is read, the transcript is there to check it. */
+const closable = (d: MeetingDetail) => !!d.summary && statusOf(d) !== "recording";
+
+/** The column is closed: timestamps show what was said beside them instead (peek.ts). */
+export const hidesTx = (d: MeetingDetail): boolean => closable(d) && S.txFor !== d.id;
+
+/** Opens and closes the column, on the row of the tabs but not one of them: it is read beside any of them. */
+export function txToggle(d: MeetingDetail): Html {
+  if (!closable(d)) return EMPTY;
+  const on = !hidesTx(d);
+  return html`<button class="meta-pill tx-toggle${on ? " on" : ""}" data-action="txToggle" aria-pressed="${on}" aria-label="${tr("Transcript")}" title="${on ? tr("Hide transcript") : tr("Show transcript")}">${ICON.transcript}<span>${tr("Transcript")}</span></button>`;
+}
+
+export function txHead(title: string, compare = false, close = false): Html {
   const cmp = compare
     ? html`<button class="tx-cmp-btn" data-action="txCompare" title="${tr("Highlight differences from another version's transcript")}">${tr("Compare")}</button>`
     : "";
   const search =
     S.txQuery === null
-      ? html`<span class="grow"></span>${cmp}<button class="icon-btn" data-action="txSearch" aria-label="${tr("Search the transcript")}" title="${tr("Search (⌘F)")}">${ICON.search}</button>`
+      ? html`<span class="grow"></span>${cmp}<button class="icon-btn" data-action="txSearch" aria-label="${tr("Search the transcript")}" title="${tr("Search (⌘F)")}">${ICON.search}</button>${
+          close
+            ? html`<button class="icon-btn" data-action="txToggle" aria-label="${tr("Hide transcript")}" title="${tr("Hide transcript")}">${ICON.close}</button>`
+            : ""
+        }`
       : html`<input id="txSearch" class="tx-search" placeholder="${tr("Search the transcript")}" value="${S.txQuery}" spellcheck="false">
          <span class="tx-search-count" id="txCount"></span>
          <button class="icon-btn" data-action="txSearchClose" aria-label="${tr("Close search")}">${ICON.close}</button>`;
-  return html`<div class="tx-head">${S.txQuery === null ? html`<span class="t">${title}</span><span class="lang">VI + EN</span>` : ""}${search}</div>`;
+  return html`<div class="tx-head">${S.txQuery === null ? html`<span class="t">${title}</span>` : ""}${search}</div>`;
 }
 
 export function txCard(d: MeetingDetail): Html {
@@ -47,10 +64,41 @@ export function txCard(d: MeetingDetail): Html {
       : "";
   const canCmp = cmpTargets(d).length > 0;
   if (S.txCmp && !canCmp) S.txCmp = null;
-  return html`<aside class="tx">${txHead(`Transcript`, canCmp && !S.txCmp)}${shared}${cmpBar(d)}
+  return html`<aside class="tx">${txHead(`Transcript`, canCmp && !S.txCmp, closable(d) && s !== "processing" && s !== "queued")}${contextPanel(d)}${shared}${cmpBar(d)}
     <div class="tx-body" id="txBody">${body}</div>
     ${playerBar(d)}
     <div class="tx-foot"><span class="gdot"></span><span>${foot}</span></div></aside>`;
+}
+
+/**
+ * The context guessed while recording (live.ts contextLine), read-only.
+ * Beside the transcript, as only the speech recognizer reads it (tầng 1); closed, it is a label without the sentence,
+ * which would read as what the whole meeting was about.
+ */
+function contextPanel(d: MeetingDetail): Html {
+  const c = d.context;
+  if (!c) return EMPTY;
+  const open = S.ctxOpen === d.id;
+  return html`<section class="tx-ctx${open ? " open" : ""}">
+    <button class="run-head" data-action="ctxToggle" aria-expanded="${open}"><span>${tr("Context used for speech recognition")}</span><span class="grow"></span>${ICON.chev}</button>${
+      open ? html`<div class="run-body">${contextBlock(c)}</div>` : EMPTY
+    }</section>`;
+}
+
+/** A few lines of text: the sentence used, the terms heard. The options not used are in the tooltip. */
+function contextBlock(c: MeetingContext): Html {
+  const others = c.options.filter((o) => o.about !== c.about).map((o) => `${o.about} (${Math.round(o.score * 100)}%)`);
+  const tip = others.length ? html` title="${tr("Not used: {list}", { list: others.join("; ") })}"` : "";
+  const score = c.options.find((o) => o.about === c.about)?.score;
+  const how = [c.auto ? tr("AI's pick") : tr("your pick"), score === undefined ? "" : `${Math.round(score * 100)}%`]
+    .filter(Boolean)
+    .join(" · ");
+  const heard = c.heard.join(", ");
+  return html`<p${tip}>${
+    c.about === null
+      ? tr("You chose none of these, so no context was used.")
+      : html`<span class="ctx-used">${c.about}</span> <span class="ctx-how">(${how})</span>`
+  }</p>${heard ? html`<p class="ctx-heard" title="${heard}">${tr("Terms heard:")} ${heard}</p>` : EMPTY}`;
 }
 
 export function highlight(text: string, q: string): Html {
@@ -131,16 +179,22 @@ function diffText(s: Seg, q: string, df: TranscriptDiff, other: string): Html {
   return html`${out}`;
 }
 
+/** Colours of the speakers in turn, neighbours far apart; the green last, as it is close to that of "Me". */
+const TONE_ORDER = [0, 3, 2, 5, 7, 6, 4, 1];
+
 /**
- * Transcript as speaker turns: a header (avatar, name, time) per turn, then one paragraph per
+ * Transcript as speaker turns: a header (name, time) per turn, then one paragraph per
  * segment. A turn that runs on gets a time line again after ≥ 30s, so long turns stay navigable.
  */
-function txRows(segs: Seg[], speakers: SpeakerView[], live = false): Html {
+export function txRows(segs: Seg[], speakers: SpeakerView[], live = false): Html {
   const q = (S.txQuery ?? "").trim();
   const names = new Map(speakers.map((x) => [x.id, x.display]));
-  // One avatar colour per person (app.css .tone0…), by place in the speaker list so two speakers of the same
+  // One colour per person (app.css .tone0…), by place in the speaker list so two speakers of the same
   // meeting never share one. "Me" keeps its own colour; a track with nobody identified stays grey.
-  const tones = new Map(speakers.map((x, i) => [x.id, i % TONES]));
+  const tones = new Map(speakers.map((x, i) => [x.id, TONE_ORDER[i % TONES]]));
+  // Live there is no list yet: by who was recognized first.
+  for (const s of segs)
+    if (!s.speaker && s.hint && !tones.has(`~${s.hint.name}`)) tones.set(`~${s.hint.name}`, TONE_ORDER[tones.size % TONES]);
   const shown = q ? segs.filter((s) => findAll(s.text, q).length > 0) : segs;
   // Click a paragraph to hear it (finished meetings with audio; not the live transcript).
   const seekable = !live && !!S.player && !S.player.error && S.detail?.id === S.player.id && !S.st?.recording;
@@ -160,13 +214,19 @@ function txRows(segs: Seg[], speakers: SpeakerView[], live = false): Html {
         ? html`<span class="hint" title="${tr("Recognized from a saved voice ({pct}% match). Final names come after recording stops.", { pct: Math.round(hint.similarity * 100) })}">${tr("by voice")}</span>`
         : "";
       const colour =
-        s.track === "me" ? "" : s.speaker ? ` tone${tones.get(s.speaker) ?? tone(s.speaker)}` : hint ? ` tone${tone(hint.name)}` : "";
+        s.track === "me"
+          ? ""
+          : s.speaker
+            ? ` tone${tones.get(s.speaker) ?? tone(s.speaker)}`
+            : hint
+              ? ` tone${tones.get(`~${hint.name}`)}`
+              : "";
       out.push(
-        html`<div class="turn ${s.track}"><div class="turn-head"><span class="av${colour}">${initials(who)}</span><b>${who}</b>${tag}<span class="at">${stamp(s.start)}</span></div>`,
+        html`<div class="turn ${s.track}${colour}"><div class="turn-head"><b>${who}</b>${tag}<span class="at">${clock(s.start)}</span></div>`,
       );
       stampedAt = s.start;
     } else if (s.start - stampedAt >= 30) {
-      out.push(html`<div class="turn-at">${stamp(s.start)}</div>`);
+      out.push(html`<div class="turn-at">${clock(s.start)}</div>`);
       stampedAt = s.start;
     }
     prev = whoKey;

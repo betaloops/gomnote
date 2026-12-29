@@ -29,7 +29,7 @@ export type RecorderMessage =
  * Writer contract (implemented by session.ts + opus-writer.ts):
  * - Two Ogg Opus files: me.opus, them.opus.
  * - Flush one Ogg page per second, so a crash or sleep keeps what was captured.
- * - Gaps (startup, pause, device change) are written as SILENCE so file time ==
+ * - Gaps (startup, device change) are written as SILENCE so file time ==
  *   meeting time; otherwise every downstream timestamp is wrong.
  * - On crash-restart: me.N.opus / them.N.opus, stitched back by `join`.
  * - Clock drift: mic (getUserMedia) and loopback (CoreAudio tap) are

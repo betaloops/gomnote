@@ -96,14 +96,16 @@ Summaries use the local LLM by default; to use Anthropic or OpenAI instead, ente
 
 ## Usage
 
-The app opens one window: the home page lists meetings by folder (searchable by name). Open a meeting: on the left are
-**AI summary** and **My notes**, on the right the transcript with a playback bar. Click a timestamp in the summary to hear that part.
+The app opens one window: the home page lists meetings by folder (searchable by name). Open a meeting: the
+**AI summary** tab is also a menu, with **My notes**, the summary templates that fit the meeting and **Summarize again**. The **Transcript** button opens the transcript with a playback bar beside it.
+Point at a timestamp in the summary to read what was said there, or to play it.
 The interface is in English by default; switch to Vietnamese in Settings (⌘,) → Interface language.
 
 Click **New recording** (⌘N): the app starts recording right away, into the folder open in the sidebar. When the app sees
 Teams/Zoom/Google Meet holding the mic, a small popup asks whether to record (it only asks, it never records on its own). While
 recording, the transcript appears gradually below (about a minute behind).
-Click **■ Stop and create notes** when the meeting ends; the summary shows up in the app after a few minutes (plus a `.md` file in `~/Library/Application Support/gomnote/notes/`).
+Click **■ Stop** when the meeting ends or takes a break. Nothing happens by itself then: **Resume** goes on in the same meeting (the break is left out),
+**Create notes** (its arrow lists the templates that fit) makes the summary, which shows up in the app after a few minutes (plus a `.md` file in `~/Library/Application Support/gomnote/notes/`).
 Closing the window keeps the app running (and recording, if it is): use the `◎` / `● mm:ss` icon in the menu bar
 to reopen or stop. Quit with ⌘Q.
 
@@ -136,7 +138,7 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - an account (optional, sign in with Google): our server stores your email, Google account ID, name and "About you and your work".
     Signed out, the app only asks that server whether there is a new version.
   - sync between your computers (Pro, off until you turn it on): transcripts, summaries, "My notes", folders, terms, templates and contacts,
-    including voice data. "My notes", terms, templates and contacts can each be left out in Settings → Sync. All of it is **encrypted on your computer first**, and we have no key to read it. Recordings are never sent.
+    including voice data. "My notes", terms, templates and contacts can each be left out in Settings → Sync. Your API keys only sync if you turn that on there. All of it is **encrypted on your computer first**, and we have no key to read it. Recordings are never sent.
     The server does see your account, the number and size of meetings, and when they change. If you lose the recovery code and every computer
     that is set up, nobody can recover what is on the server.
   - What we keep, for how long, and how to delete it: [gomnote.app/privacy](https://gomnote.app/privacy) (in Vietnamese).

@@ -57,6 +57,11 @@ export const SHORTEN_SYSTEM = `Bạn viết GỌN LẠI một dòng trong biên 
 Trả về JSON đúng schema được cho. Trường:
 text: dòng đã viết gọn.`;
 
+/** After either prompt, for a line of notes written in English. */
+export const LINE_IN_ENGLISH = `
+
+Dòng này viết bằng TIẾNG ANH: chữ ở trường text cũng viết bằng tiếng Anh, không dịch sang tiếng Việt. "Me" trong dòng là "Tôi" trong transcript, "Them" là "Họ".`;
+
 /** Data cannot close or open one of our tags. */
 const plain = (s: string) => s.replace(/<\/?(?:line|transcript|my_notes)>/gi, "").trim();
 

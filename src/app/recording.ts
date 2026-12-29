@@ -1,7 +1,8 @@
 /**
  * The recording: one at a time. A RecordingSession (files, session.json) fed by a RecorderSource (the hidden
  * capture window, or audio-mock), plus its near-live worker. The window sees it as AppState.recording / busy.
- * Stopping hands the meeting to the processing queue unless told not to.
+ * Stopping only stops: the meeting waits, for as long as it takes, until the user continues it (a new part of the same
+ * meeting) or has its notes made (app/meeting-service.ts).
  */
 import type { MeetingLanguage } from "../core/asr.js";
 import { t } from "../core/i18n/index.js";
@@ -13,7 +14,7 @@ import type { Store } from "./store.js";
 
 export interface RecordingDeps {
   store: Store;
-  live: Pick<LiveWorker, "start" | "stop">;
+  live: Pick<LiveWorker, "start" | "stop"> & { load?: LiveWorker["load"] };
   /** Where sessions go (cfg.paths.recordingsDir). */
   root: () => string;
   /** Language of a new meeting (cfg.asr.language); the meeting keeps it. */
@@ -26,7 +27,6 @@ export interface RecordingDeps {
   /** Recording started / stopped some way: the detection popup asking for it goes away. */
   started: () => void;
   stopped: () => void;
-  enqueue: (id: string) => void;
   /** Template to suggest for a meeting starting at `startMs` (earlier meetings at the same time); null = none. */
   suggestTemplate?: (startMs: number) => string | null;
   log: (m: string) => void;
@@ -69,8 +69,10 @@ export class RecordingController {
         : RecordingSession.create(this.d.root(), { terms: [], language: this.d.language?.(), title: o.title?.trim() || undefined, folder });
       this.rec = rec;
       const id = rec.id;
+      s.stopped = null;
+      if (o.resumeDir) this.d.live.load?.(rec.dir); // before the window hears of the recording and asks for it
       if (!o.resumeDir) this.suggestTemplate(rec);
-      s.recording = { id, startedAt: rec.startEpochMs, paused: false, warnings: [], live: { mode: "off" } };
+      s.recording = { id, startedAt: rec.startEpochMs - rec.offsetMs, warnings: [], live: { mode: "off" } };
       this.d.started();
       rec.onWarn = (code) => {
         if (s.recording && !s.recording.warnings.includes(code)) s.recording.warnings.push(code);
@@ -96,7 +98,9 @@ export class RecordingController {
       void this.d.live.stop();
       if (this.rec) {
         this.rec.stop();
-        updateSession(this.rec.dir, { status: "failed", error: msg });
+        // A meeting that could not be continued still has what was recorded before.
+        if (o.resumeDir) s.stopped = this.rec.id;
+        else updateSession(this.rec.dir, { status: "failed", error: msg });
         this.rec = null;
       }
       s.recording = null;
@@ -120,7 +124,7 @@ export class RecordingController {
   }
 
   /** Resolves with the session folder, or null when nothing was being recorded. */
-  async stop(o: { process?: boolean } = {}): Promise<string | null> {
+  async stop(): Promise<string | null> {
     const s = this.state;
     const rec = this.rec;
     if (!s.recording || !rec || s.busy) return null;
@@ -139,19 +143,11 @@ export class RecordingController {
     if (this.tick) clearInterval(this.tick);
     this.tick = null;
     s.recording = null;
+    s.stopped = meta.id;
     s.busy = null;
     this.d.stopped();
-    if (o.process !== false) this.d.enqueue(meta.id);
     this.d.store.changed();
     this.d.meetingsChanged();
     return rec.dir;
-  }
-
-  togglePause(): void {
-    const r = this.state.recording;
-    if (!this.rec || !r) return;
-    r.paused = !r.paused;
-    this.rec.setPaused(r.paused);
-    this.d.store.changed();
   }
 }

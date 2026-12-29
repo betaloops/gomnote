@@ -1,16 +1,18 @@
 /**
  * The user edits the summary one line at a time (docs/design/notes.md "Editing the summary"): change the words of a line,
- * delete it, add one, move it, put it under the line above, turn a point into an action item or back. Only list lines ("- …", "- [ ] …"); headings and
- * timestamps are not edited. Pure, no I/O.
+ * delete it, add one, move it, put it under the line above, turn a point into an action item or back; and the words of a heading.
+ * Timestamps are not edited. Pure, no I/O.
  */
 import { t as tr } from "../../core/i18n/index.js";
-import { NO_TODOS, TODO_HEADING } from "../summarize/note.js";
-import { OTHER_HEADING } from "../prompts/summary.js";
+import { plainMarks } from "./marks.js";
+import { isNoTodos, isTodoHeading, NOTE_WORDS, noteLanguage, type NoteWords } from "../prompts/language.js";
 
 /** `line`: its number in the summary; `was`: the whole line as the window shows it, so an edit never lands on another one. `sub`: under the
  * line above, or not any more; not given = as it is. Two levels, as the page and the PDF show. */
 export type SummaryEdit =
   | { op: "text"; line: number; was: string; text: string; sub?: boolean }
+  /** The words of a heading ("## …"), plain text. */
+  | { op: "heading"; line: number; was: string; text: string }
   /** With the lines under it. */
   | { op: "delete"; line: number; was: string }
   /** A new line of the same kind below it. */
@@ -24,9 +26,9 @@ export type SummaryEdit =
 
 const ITEM_RE = /^(\s*[-*•]\s+)(\[[ xX]\]\s+)?(.*)$/;
 const HEADING_RE = /^#{1,4}\s+(.*)$/;
-const TODO_HEADING_RE = /^#{1,4}\s+vi[eệ]c c[aầ]n l[aà]m/iu;
 const TS_RE = /\[(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\]/g;
 const TEXT_MAX = 2000;
+const HEADING_MAX = 200;
 
 /** One line of plain words: typed text cannot start a heading, a checkbox or a second line. */
 function clean(text: string): string {
@@ -74,8 +76,8 @@ export function lineOver(summary: string, e: { line: number; was: string }): str
 }
 
 /** The line meant: where it was, or the only one like it when lines moved. A tick changed meanwhile does not matter. */
-function find(lines: string[], e: { line: number; was: string }): number {
-  const same = (l: string | undefined) => l !== undefined && isItem(l) && untick(l) === untick(e.was);
+function find(lines: string[], e: { line: number; was: string }, kind: (l: string) => boolean = isItem): number {
+  const same = (l: string | undefined) => l !== undefined && kind(l) && untick(l) === untick(e.was);
   if (same(lines[e.line])) return e.line;
   const hits = lines.flatMap((l, i) => (same(l) ? [i] : []));
   if (hits.length !== 1) throw new Error(tr("This line has changed meanwhile. Copy your text and edit the line again."));
@@ -89,7 +91,24 @@ function section(lines: string[], h: number): { from: number; to: number } {
   return { from: h + 1, to };
 }
 
-const todoHeading = (lines: string[]) => lines.findIndex((l) => TODO_HEADING_RE.test(l));
+const isHeading = (l: string) => HEADING_RE.test(l);
+
+/**
+ * The heading of the action items, -1 = none. The user may have renamed it: then it is the first one with an action item, or
+ * the line for an empty list, under it. The window finds it the same way (renderer/app/todo-heading.ts; a test compares them).
+ */
+export function todoHeading(lines: string[]): number {
+  const heads = lines.flatMap((l, i) => (isHeading(l) ? [i] : []));
+  const named = heads.filter((h) => isTodoHeading(HEADING_RE.exec(lines[h]!)![1]!));
+  const full = (h: number) => {
+    const { from, to } = section(lines, h);
+    return lines.slice(from, to).some((l) => isTodo(l) || isNoTodos(l));
+  };
+  return named.find(full) ?? heads.find(full) ?? named[0] ?? -1;
+}
+
+/** What code writes into this summary, in the language it is in. */
+const wordsOf = (lines: string[]): NoteWords => NOTE_WORDS[noteLanguage(lines.join("\n"))];
 
 /** Below the last line with text of the section. */
 function endOf(lines: string[], h: number): number {
@@ -102,11 +121,11 @@ function endOf(lines: string[], h: number): number {
 function addTodo(lines: string[], text: string, sub?: boolean, under: string[] = []): void {
   let h = todoHeading(lines);
   if (h < 0) {
-    lines.unshift(`## ${TODO_HEADING}`, "");
+    lines.unshift(`## ${wordsOf(lines).todos}`, "");
     h = 0;
   }
   const { from, to } = section(lines, h);
-  const none = lines.findIndex((l, i) => i >= from && i < to && l.trim() === NO_TODOS);
+  const none = lines.findIndex((l, i) => i >= from && i < to && isNoTodos(l));
   if (none >= 0) lines.splice(none, 1);
   const at = endOf(lines, h);
   lines.splice(at, 0, `${level(lines, at, "- ", sub)}[ ] ${text}`, ...under);
@@ -114,13 +133,15 @@ function addTodo(lines: string[], text: string, sub?: boolean, under: string[] =
 
 /** Take line `i` (and those up to `count`) out. An action list left empty says so again; another section left empty goes with its heading. */
 function remove(lines: string[], i: number, count = 1): void {
+  // Before the lines go: they may be what tells which list it is.
+  const list = todoHeading(lines);
   lines.splice(i, count);
   let h = i - 1;
   while (h >= 0 && !HEADING_RE.test(lines[h]!)) h--;
   if (h < 0) return;
   const { from, to } = section(lines, h);
   if (lines.slice(from, to).some((l) => l.trim())) return;
-  if (TODO_HEADING_RE.test(lines[h]!)) lines.splice(from, 0, NO_TODOS);
+  if (h === list) lines.splice(from, 0, wordsOf(lines).noTodos);
   else lines.splice(h, to - h);
   while (lines.length && !lines[lines.length - 1]!.trim()) lines.pop();
 }
@@ -151,7 +172,7 @@ function addPoint(lines: string[], text: string, under: string[] = []): string {
     let h = lines.length - 1;
     while (h >= 0 && (h === list || !HEADING_RE.test(lines[h]!))) h--;
     if (h < 0) {
-      lines.push("", `## ${OTHER_HEADING}`);
+      lines.push("", `## ${wordsOf(lines).other}`);
       h = lines.length - 1;
     }
     at = endOf(lines, h);
@@ -191,7 +212,7 @@ function move(lines: string[], i: number, j: number, side: "before" | "after"): 
   if (j >= i && j < end) return undefined;
   const [from, to] = [headingOf(lines, i), headingOf(lines, j)];
   const target = lines[j]!;
-  const todo = isTodo(target) || target.trim() === NO_TODOS;
+  const todo = isTodo(target) || isNoTodos(target);
   const moved = lines.slice(i, end).map((l, k) => {
     const [, bullet, box, rest] = ITEM_RE.exec(l)!;
     // The line takes the kind of its new place; what is under it only loses its boxes among plain points.
@@ -202,7 +223,7 @@ function move(lines: string[], i: number, j: number, side: "before" | "after"): 
   lines.splice(at, 0, ...moved);
   remove(lines, at <= i ? i + moved.length : i, moved.length);
   if (todo) {
-    const none = lines.findIndex((l) => l.trim() === NO_TODOS);
+    const none = lines.findIndex(isNoTodos);
     const { from: a, to: b } = section(lines, todoHeading(lines));
     if (none >= a && none < b) lines.splice(none, 1);
   }
@@ -215,6 +236,14 @@ export function editSummary(summary: string, e: SummaryEdit): { summary: string;
   const done = (to?: string) => ({ summary: lines.join("\n"), ...(to === undefined ? {} : { to }) });
   if (e.op === "todo") {
     addTodo(lines, clean(e.text), e.sub);
+    return done();
+  }
+  if (e.op === "heading") {
+    const i = find(lines, e, isHeading);
+    const text = clean(plainMarks(e.text).replace(/^[\s#]+/, ""))
+      .slice(0, HEADING_MAX)
+      .trim();
+    lines[i] = `${/^#+/.exec(lines[i]!)![0]} ${text}`;
     return done();
   }
   const i = find(lines, e);
@@ -242,7 +271,7 @@ export function editSummary(summary: string, e: SummaryEdit): { summary: string;
       remove(lines, i, end - i);
       if (box) return done(addPoint(lines, rest.trim(), under));
       addTodo(lines, rest.trim(), false, under);
-      return done(TODO_HEADING);
+      return done(headingOf(lines, todoHeading(lines)));
     }
     case "move":
       return done(move(lines, i, find(lines, e.to), e.to.side));

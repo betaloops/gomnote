@@ -7,7 +7,8 @@ import { S } from "./state.js";
 import { esc, trusted, type Html } from "./html.js";
 import { marksHtml, plain, toRuns } from "./marks.js";
 import { richHtml } from "./rich.js";
-import { ICON, tr } from "./ui.js";
+import { isNoTodos, todoHeading } from "./todo-heading.js";
+import { ICON, clock, tr } from "./ui.js";
 
 // ───────────────────────── mini markdown (summary) ─────────────────────────
 
@@ -20,7 +21,7 @@ export function inline(s: string): string {
   // [hh:mm:ss] or [mm:ss] → jump into the transcript
   h = h.replace(TS_RE, (_m, hh: string | undefined, mm: string, ss: string) => {
     const sec = (hh ? parseInt(hh, 10) * 3600 : 0) + parseInt(mm, 10) * 60 + parseInt(ss, 10);
-    return `<button class="ts" data-action="jump" data-t="${sec}">${hh ? hh : ""}${mm}:${ss}</button>`;
+    return `<button class="ts" data-action="jump" data-t="${sec}">${clock(sec)}</button>`;
   });
   return h;
 }
@@ -37,13 +38,14 @@ export interface TodoOwner {
 
 const UNKNOWN_OWNER = /^(?:kh[oô]ng r[oõ]|ch[uư]a r[oõ]|unknown|n\/a)$/iu;
 
+/** "Tôi", or "Me" in notes written in English. */
+const isToi = (name: string) => /^(?:tôi|me)$/iu.test(name);
+
 /** The user, written "Tôi" or by the name from the profile. */
-const isMe = (name: string, myName: string) =>
-  name.toLocaleLowerCase("vi") === "tôi" || (!!myName && name.toLocaleLowerCase("vi") === myName.toLocaleLowerCase("vi"));
+const isMe = (name: string, myName: string) => isToi(name) || (!!myName && name.toLocaleLowerCase("vi") === myName.toLocaleLowerCase("vi"));
 
 /** Where "Tôi" sits in the item text, so the user's own name can be shown instead; null when there is no name to show. */
-const toiAt = (name: string, myName: string, at: number) =>
-  name.toLocaleLowerCase("vi") === "tôi" && myName ? { at, len: name.length } : null;
+const toiAt = (name: string, myName: string, at: number) => (isToi(name) && myName ? { at, len: name.length } : null);
 
 /**
  * Owner of "(<Tên>) <việc>", as renderNote writes it (domain/summarize/note.ts): the name in brackets at the
@@ -112,9 +114,6 @@ export function summaryLine(raw: string): { todo: boolean; text: string } | null
 /** A list line under the one above it. */
 export const isSub = (raw: string) => /^\s{2,}[-*•]\s/.test(raw);
 
-/** Stands for an empty list (domain/summarize/note.ts NO_TODOS): not a line of the user's. */
-const NO_TODOS = /^Không có việc cụ thể\.?$/;
-
 /** `lines`: they can be edited (grip, click on the words); `edit`: the one being edited (line-edit.ts); `ask`: a card below a line (line-ask.ts). */
 export function markdown(
   md: string,
@@ -168,6 +167,12 @@ export function markdown(
     n === editAt && edit!.kind === "text"
       ? editor()
       : `<span class="what"${o.lines ? ` data-action="lineEdit" data-line="${n}"` : ""}>${inner}</span>`;
+  /** A heading is plain text: no bold or italic of its own. */
+  const headingWords = (n: number, words: string) =>
+    n === editAt && edit!.kind === "heading"
+      ? `<span class="sec" id="lineEditor" contenteditable="plaintext-only" role="textbox" aria-label="${tr("Edit line")}">${esc(edit!.text)}</span>`
+      : `<span class="sec"${o.lines ? ` data-action="lineEdit" data-line="${n}"` : ""}>${inline(words)}</span>`;
+  const todosAt = todoHeading(lines);
   let editorShown = editAt >= 0;
   let inTodos = false;
   /** End of the action items: a new one is typed here. */
@@ -217,7 +222,7 @@ export function markdown(
       closeList();
       const level = Math.min(3, Math.max(2, m[1]!.length));
       // The action items heading carries the filter and the count: "VIỆC CẦN LÀM   [Tất cả ▾]  3/18".
-      inTodos = /^vi[eệ]c c[aầ]n l[aà]m/i.test(m[2]!.trim());
+      inTodos = i === todosAt;
       const isTodos = todoLines.length > 0 && inTodos;
       const progress = isTodos
         ? `${filterBtn()}<span class="todo-progress${todoDone === todoLines.length ? " full" : ""}" title="${tr(
@@ -228,7 +233,7 @@ export function markdown(
             },
           )}">${todoDone}/${todoLines.length}</span>`
         : "";
-      out.push(`<h${level}${progress ? ' class="has-progress"' : ""}><span>${inline(m[2]!)}</span>${progress}</h${level}>`);
+      out.push(`<h${level}${progress ? ' class="has-progress"' : ""}>${headingWords(i, m[2]!)}${progress}</h${level}>`);
     } else if ((m = /^(\s*)[-*•]\s+(.*)$/.exec(line))) {
       if (list !== "ul") {
         closeList();
@@ -237,7 +242,7 @@ export function markdown(
       }
       const sub = (i === editAt && edit!.kind === "text" ? edit!.sub : isSub(line)) ? " sub" : "";
       // "- [ ] việc [hh:mm:ss]" (action items): click to tick, saved to the note (domain/output/todos.ts).
-      // The index counts items in order, as setTodo does. Timestamps move to the right edge.
+      // The index counts items in order, as setTodo does. Timestamps go after the last word, as on a point.
       const todo = /^\[([ xX])\]\s+(.*)$/.exec(m[2]!);
       if (todo) {
         const owner = todoOwner(todo[2]!, people, mid);
@@ -255,11 +260,11 @@ export function markdown(
         out.push(
           `<li class="todo${sub}${done ? " done" : ""}"${at(i)}>${grip(i)}<span class="box" data-action="todo" data-i="${n}" role="checkbox" aria-checked="${done}" tabindex="0"` +
             ` aria-label="${esc(plain(toRuns(words)))}" title="${done ? tr("Mark as not done") : tr("Mark as done")}">${ICON.check}</span>` +
-            `${what(i, inline(words))}${inline(stamps.join(" "))}</li>`,
+            `${i === editAt && edit!.kind === "text" ? `${editor()}${inline(stamps.join(" "))}` : what(i, inline([words, ...stamps].join(" ")))}</li>`,
         );
       } else if (i === editAt && edit!.kind === "text")
         out.push(`<li class="${sub.trim()}"${at(i)}>${grip(i)}${editor()} ${inline((m[2]!.match(TS_RE) ?? []).join(" "))}</li>`);
-      else if (inTodos && NO_TODOS.test(m[2]!.trim())) out.push(edit?.kind === "todo" ? "" : `<li${at(i)}>${inline(m[2]!)}</li>`);
+      else if (inTodos && isNoTodos(line)) out.push(edit?.kind === "todo" ? "" : `<li${at(i)}>${inline(m[2]!)}</li>`);
       else out.push(`<li class="${sub.trim()}"${at(i)}>${grip(i)}${what(i, inline(m[2]!))}</li>`);
       if (i === o.ask?.line) out.push(`<li class="line-ask${sub}" id="lineAsk">${o.ask.card}</li>`);
       if (i === editAt && edit!.kind === "below") out.push(newLine(!!todo, edit!.sub ? " sub" : ""));

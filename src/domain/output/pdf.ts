@@ -123,7 +123,7 @@ const OWNER = /^\(((?:[^()]|\([^()]*\))+)\)/;
 const TODO = /^(\s*[-*•]\s+\[[ xX]\]\s+)(.*)$/;
 
 /**
- * "Tôi" as the owner of an action item → the user's name: the reader is someone else. Only the owner ("(Tôi, Lan) …", or
+ * "Tôi" ("Me" in English notes) as the owner of an action item → the user's name: the reader is someone else. Only the owner ("(Tôi, Lan) …", or
  * "Tôi …" in notes from before the brackets), never "tôi" inside a sentence.
  */
 function nameMe(summary: string, me: string): string {
@@ -134,7 +134,7 @@ function nameMe(summary: string, me: string): string {
     const s = whole.slice(marks.length);
     const brackets = OWNER.exec(s);
     if (!brackets) return s.replace(/^(\*\*)?Tôi(?=(?:\*\*)?(?:[\s:,–-]|$))/u, (_m, bold = "") => `${bold}${me}`);
-    const owners = brackets[1]!.split(",").map((o) => (/^tôi$/iu.test(o.trim()) ? me : o.trim()));
+    const owners = brackets[1]!.split(",").map((o) => (/^(?:tôi|me)$/iu.test(o.trim()) ? me : o.trim()));
     return `${marks}(${owners.join(", ")})${s.slice(brackets[0].length)}`;
   };
   return summary

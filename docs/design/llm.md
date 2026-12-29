@@ -261,6 +261,8 @@ The measurements in this file are for a prompt that names one field; the domain-
 Not done: detecting the field with an LLM when the meeting has no terms (the summary passes read the whole transcript so they understand on their own;
 layer 4 only sees one window at a time, so it has the meeting's terms).
 
+The language of the summary (`auto` / `vi` / `en`): [language-layers.md](language-layers.md#summary-language). The measurements in this file are for Vietnamese notes.
+
 ## Summary-only for gomnote-lab
 
 - `cli summarize --transcript <file> [--notes f] [--config c] [--llm p] [--llm-model m] [-o out.json]`: runs only the summary

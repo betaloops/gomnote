@@ -2,7 +2,7 @@
  * Settings → AI models. Two tasks, each the same way: a service, then one of its models (two menus side by side), one line
  * on what was picked, and below it the cards of the cloud services (ai-connect.ts).
  *   1. Speech model: the recording → text, with the meeting's language beside the title.
- *   2. Text model: everything done with that text.
+ *   2. Text model: everything done with that text, with the summary's language beside the title.
  * Then the models on this computer. A pick counts at once. What still has to come (a key, a download) never holds it up:
  * main lets the model on this computer work until then, and the page says so.
  */
@@ -46,6 +46,12 @@ interface Choice {
 const MEETING_LANGUAGE: Record<MeetingLanguage, () => string> = {
   vi: () => tr("Vietnamese (with English)"),
   en: () => tr("English"),
+};
+
+const SUMMARY_LANGUAGE: Record<SummaryLanguage, { name: () => string; sub: () => string }> = {
+  auto: { name: () => tr("Auto"), sub: () => tr("The language spoken most in the meeting") },
+  vi: { name: () => tr("Vietnamese"), sub: () => "" },
+  en: { name: () => tr("English"), sub: () => "" },
 };
 
 export function viewAiModels(): Html {
@@ -201,11 +207,16 @@ function block(task: Task, s: AiSettings, m: ModelsView): Html {
     <div class="ai-head">${h.icon}<div class="grow"><h2>${h.title()}</h2><p>${h.sub()}</p></div>${
       task === "asr"
         ? pick("lang", tr("Meeting language"), MEETING_LANGUAGE[s.asr.language](), "", tr("Applies from the next recording"))
-        : ""
+        : pick(
+            "written",
+            tr("Summary language"),
+            tr("Summary: {language}", { language: SUMMARY_LANGUAGE[s.summaryLanguage].name() }),
+            "",
+            tr("Applies from the next summary"),
+          )
     }</div>
     <div class="ai-pair">${pick(`${task}-service`, tr("Service"), name, tile(name))}<span aria-hidden="true">/</span>${pick(`${task}-model`, tr("Model"), c?.name ?? id)}</div>
     <p class="ai-about">${c?.blurb ? html`<b>${c.blurb}.</b> ` : ""}<span title="${estimate}">${c?.price ?? ""}.</span></p>
-    ${task === "asr" && s.asr.language === "en" ? html`<p class="ai-about">${tr("Summaries are still written in Vietnamese.")}</p>` : ""}
     ${x === "cloud" ? privacy(task) : ""}
     ${customField(task, x)}
     ${standInLine(task, s, m)}${downloads(task, x, s, m)}${problem(task, x, s, m)}
@@ -381,9 +392,14 @@ function openMenu(b: HTMLElement): void {
   const items =
     id === "lang"
       ? s.asr.languages.map((l) => item({ action: "aiLang", v: l, on: l === s.asr.language }, "", MEETING_LANGUAGE[l](), ""))
-      : what === "service"
-        ? serviceItems(task, s)
-        : modelItems(task, s, m);
+      : id === "written"
+        ? s.summaryLanguages.map((l) => {
+            const { name, sub } = SUMMARY_LANGUAGE[l];
+            return item({ action: "aiWritten", v: l, on: l === s.summaryLanguage }, "", name(), sub());
+          })
+        : what === "service"
+          ? serviceItems(task, s)
+          : modelItems(task, s, m);
   menu.dataset.for = b.id;
   showMenu(b, items, { left: what === "service", min: b.offsetWidth });
   b.setAttribute("aria-expanded", "true");
@@ -461,12 +477,16 @@ export async function aiAct(action: string, el: HTMLElement): Promise<boolean> {
       openMenu(el);
       return true;
     case "aiLang":
+    case "aiWritten":
     case "aiService":
     case "aiModel": {
       const from = $("#menu")!.dataset.for;
       closeMenu();
       if (action === "aiLang") {
         S.settings = await B.setMeetingLanguage(v as MeetingLanguage);
+        renderMain();
+      } else if (action === "aiWritten") {
+        S.settings = await B.setSummaryLanguage(v as SummaryLanguage);
         renderMain();
       } else if (action === "aiService") await pickService(task, v as Service);
       else await pickModel(task, v);

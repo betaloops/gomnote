@@ -26,19 +26,37 @@ Design notes: how this part works, why, and the measurements we have.
   menu, capture permissions, audio playback protocol, crash recovery dialog, selftest/screenshot, app lifecycle). `main/`: `menus.ts`
   (menu/tray templates), `windows.ts` (app/capture/popup windows), `pdf.ts` (prints a page to a PDF file), `ipc-handlers.ts` (every IPC command, thin: dialogs, Finder/Trash,
   calls into `app/`). Next to `main.ts`: `preload.cts`, `media.ts` (serves audio with Range), `with-keys.ts` (`scripts/with-keys.sh`).
-  `renderer/`: `capture.*` (hidden window, capture only), `app.*` (UI following the App_UI design, not in the repo: Home = sidebar + list;
-  meeting = full window, notes on the left + transcript cards on the right; separate Settings. Parts of the design out of scope for v1 are not built:
+  `renderer/`: `capture.*` (hidden window, capture only), `app.*` (the app window, see [Look](#look): Home = sidebar + list;
+  meeting = full window, notes on the left + transcript on the right, closed once there is a summary: [notes.md](notes.md#the-transcript-beside-the-summary); separate Settings. Parts of the design out of scope for v1 are not built:
   sharing, note editor, profile (folders and the UI language choice do exist: see below and `src/core/i18n/`). CSP blocks `style=""` → everything that changes is a class; separate tsconfig
   `tsconfig.renderer.json`; markup is built with the `` html`…` `` tag (`renderer/app/html.ts`): every interpolated value is escaped except `Html` built with that tag; it enters the page
   only through `setHtml`/`replaceHtml`; `trusted()` only for code-generated markup (icons, `markdown.ts` escapes first, then adds tags).)
   The app window is an **ES module without a bundler** (`<script type="module">`, relative imports `./x.js`, imports nothing outside
   `renderer/`): `app.ts` = entry (calls each module's `install…()` in order, receives events from main, first render), `app/` = one
-  module per view (`home`, `meeting`, `transcript`, `player`, `live`, `settings`, `ai-models`, `ai-connect`, `pdf-dialog`, `onboarding`, `shell`, `profile-menu`, `markdown`, `line-edit`, `line-ask`, `line-drag`, `marks`, `bullets`, `rich`, `notes-edit`, `actions`
+  module per view (`home`, `meeting`, `transcript`, `peek` + `passage` (what was said around a timestamp), `player`, `live`, `settings`, `ai-models`, `ai-connect`, `pdf-dialog`, `onboarding`, `shell`, `profile-menu`, `markdown`, `line-edit`, `line-ask`, `line-drag`, `marks`, `bullets`, `rich`, `notes-edit`, `actions`
   = every user action) + `state.ts` (shared state = **one object `S`**; no module-level `let` anywhere else) +
   `ui.ts` (`tr`, time formatting, icons, toast) + `search.ts` (every search box ignores case and finds marked Vietnamese typed
   without marks; in the transcript, a query typed with marks finds only those marks, so "gặp" does not bring up "gấp"). Modules only declare; DOM listeners live in `install…()`.
   `test/electron/renderer-modules.test.ts` enforces those rules. `capture.ts` / `prompt.ts` are still plain scripts (IIFE).
   Closing the app window = hiding it; recording lives in the capture window, so it is not affected.
+
+### Look
+
+The page is the content, not the containers around it. Every screen follows the same rules (tokens at the top of `app.css`; the detection popup has its own copy in `prompt.css`):
+
+- **Few boxes.** Space and type tell parts apart. A frame (`.group-card`) is only for a list of settings, contacts or speakers, where each row has a control. Lists of
+  meetings, the summary, "My notes" and the steps of a run have none. The transcript has the speakers' coloured bubbles, without a frame ([speakers.md](speakers.md)).
+- **Two tones**: the page (`--bg`) and what stands beside it (`--side`: sidebar, transcript). They meet without a line. Both are slightly warm, in light and dark.
+- **Titles in a serif** (`--title`: Georgia), of a page or a meeting only; everything else is the system font. `ui-serif` and "New York" do not work in Chromium. Georgia is on macOS and
+  Windows with every Vietnamese letter; Charter and Iowan Old Style draw the marks of "ư" and "ế" wrong. Its digits are old-style (48 dips below the line).
+- **Headings** of groups are small, grey, in sentence case (`.sec`), never in capitals. Weights are 400, 500 and 600.
+- **Colour means something**: red = recording, amber = switches and the playback position, a person's colour = their name and what they said. The main button is black (light on dark), one per state.
+  Icons are of one colour.
+- **One row under the title** (`metaOf`, `.doc-bar`), in every state of a meeting: tabs once there are notes, date (not while the title is still only the date and time, `untitled`), folder, and at its end what this state offers: the recorder
+  (time, level, stop), Resume + Create notes, the progress, or the button of the transcript. It stays in sight on scrolling. It is one line: a long
+  folder name is cut first; in a narrow column the weekday, the folder's name and the word "Transcript" go; only below that it wraps, from the left.
+- **The top bar** has only the way back, Export and ⋯.
+- Times are shown short (`clock`: 00:30, 1:02:15); copied text and the .md keep hours (`stamp`).
 
 ### Profile button
 
@@ -88,7 +106,7 @@ x64, installed ([release.md](release.md#windows-installer)) or run from source. 
 
 ## UI language
 
-- `src/core/i18n/` UI language (**UI only**; the meeting language is a separate setting, summaries/.md/LLM
+- `src/core/i18n/` UI language (**UI only**; the meeting language and the summary language are separate settings, LLM
   prompts stay Vietnamese). **English by default, English keys**. gettext style: the English string in
   code **is the key** (`t("New recording")` in main, `tr(...)` in the renderer because `t` is a common local variable name in app.ts);
   `vi.json` = key → Vietnamese (every key), `en.json` only holds singular/plural forms (key = the `other` form, `{one, other}` by `n`).
@@ -121,12 +139,16 @@ only changes context on the next stream it opens (context off by default). Alrea
 
 **New recording**: the button, ⌘N and the tray start
 recording **immediately** (`startNew` in the renderer): folder = the folder open in the sidebar, terms = empty (the app adds them while recording, [terms.md](terms.md));
-terms are not carried over from the previous meeting, because there is no form to check them. Recording screen: pick a
-folder in place (only when folders exist) and the **context** card (no input field): after ~4 minutes the LLM offers 1–3 options with scores,
-the highest-scoring one is used right away and guessed again until minute 15 unless the user picks; "My notes" are read too; click another or "None of these" (IPC `chooseAbout`), the sentence sent to whisper shows below
-(details: [language-layers.md](language-layers.md); screenshot `GOMNOTE_SCREENSHOT_VIEW=live:context`). The "Terms heard" card: chips for terms added automatically (× = not this) +
-suggestions still asking ([terms.md](terms.md)). The headphones / tell-participants reminder sits at the bottom of the left column.
-Pressing stop (button, tray, detection popup) = save notes and stop at once (`requestStop`), no further questions.
+terms are not carried over from the previous meeting, because there is no form to check them. Recording screen: date and
+folder as pills under the title, the same as on a finished meeting (`metaOf`; without a folder only the "add to a folder" icon), and the **context** line at the top of the transcript (no input field; it shows the guess in use, click to open the options; closes after a pick): after ~4 minutes the LLM offers 1–3 options with scores,
+the highest-scoring one is used right away and guessed again until minute 15 unless the user picks; "My notes" are read too; click another or "None of these" (IPC `chooseAbout`), the sentence sent to whisper shows below them
+(details: [language-layers.md](language-layers.md); screenshot `GOMNOTE_SCREENSHOT_VIEW=live:context`). The recorder (`#recBar`) is a frame of fixed size at the right end of the row under the title: time, one small level meter
+for both sides (the louder one; a side that is not heard is told by the `no-mic` / `no-system-audio` warning), stop. "Terms heard", below the notes: chips for terms added automatically (× = not this) +
+suggestions still asking ([terms.md](terms.md)). The headphones / tell-participants reminder is one line at the end of the left column, above the pinned row of the notes ([notes.md](notes.md#my-notes-line-by-line)).
+Pressing stop (button, tray, detection popup) stops at once, no question asked. The page stays as it was: notes on the left, the transcript so far on the right
+(`app/live-transcript.ts` reads it back from `live.jsonl`), and the recorder's frame (`.rec-slot`, same place and size) now holds the time and **Resume**, its red dot where the stop button was, with **Create notes** to the left (`stoppedBar`): nothing on the page moves when recording stops or goes on. The second click of a double-click on stop does not resume. "Create notes" takes the meeting's template without asking (named below the notes, `stoppedTemplate`, unless it is General); the arrow joined to it lists those that fit
+(`createMenu`), and picking one makes the notes with it. Nothing starts by
+itself ([recorder.md](recorder.md#stop-continue)). The tray offers the same two for the meeting stopped last (`AppState.stopped`); stopping from the tray or the popup opens the window at the meeting.
 
 ## Onboarding
 

@@ -29,6 +29,18 @@ Design notes: how this part works, why, and the measurements so far.
   `OggOpusFile` fsyncs at most 2 times per real-clock second (during normal recording still every page). Measured (M1, 1 track, 3944 s of silence): 0.06 s.
   Encoding every frame + fsync on every page took 55 s (fsync ~19 s): pressing Stop **froze the app for ~2 minutes**.
 
+## Stop, continue
+
+- Stop only stops: the mic is released, the files are closed, `session.json` is `stopped`. Nothing is made of it until the user presses "Create notes",
+  however long that takes (a lunch, the computer closed, the app quit): there is no countdown. There is no pause: stop + continue does the same, with the mic off.
+- "Continue recording" (`RecordingSession.resume`, `MeetingService.continueRecording`) records a new part into the same folder. Allowed while the meeting is
+  `stopped`, recorded on this computer, without notes and not in the queue; not after there are notes.
+- **Two kinds of gap** (`domain/recorder/parts.ts`). After a crash the meeting went on, so the gap counts and `join` writes silence. A break after a stop is
+  not part of the meeting: the part gets `offsetMs` in `session.json` = where the one before it ended. The clock, the live transcript, the joined file and the player all use it, so an hour's
+  lunch is not an hour of silence to play, store or send to a cloud speech service.
+- A part without an end (a crash) gets it from its audio (`closeOpenParts`), or the meeting would look shorter than it is.
+- If continuing fails (no mic), the meeting stays `stopped` with what it had.
+
 ## audio-mock
 
 **audio-mock.** `MockFileSource` (`adapters/recorder/mock/mock-source.ts`) implements `RecorderSource` and plays a WAV/Opus/m4a file instead of a device:

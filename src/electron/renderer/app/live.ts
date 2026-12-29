@@ -1,43 +1,24 @@
-/** The meeting being recorded: live transcript, level meter, status. */
-import { $, B, S, WAVE, levels } from "./state.js";
+/** The meeting being recorded: recorder bar, context, live transcript, status. */
+import { $, B, S } from "./state.js";
 import { EMPTY, html, replaceHtml, setHtml, type Html } from "./html.js";
-import {
-  ICON,
-  LOCALE,
-  WARN_TEXT,
-  banner,
-  clock,
-  dayLabel,
-  folderOf,
-  folders,
-  hhmm,
-  statusOf,
-  templateName,
-  templateOf,
-  toast,
-  tr,
-  syncMark,
-} from "./ui.js";
+import { ICON, LOCALE, WARN_TEXT, banner, clock, statusOf, templateIcon, templateName, templateOf, toast, tr } from "./ui.js";
 import { asrWhere, renderMain } from "./shell.js";
-import { notesBox, templateSuggestBar, titleInput } from "./meeting.js";
+import { metaOf, notesBox, notesFoot, templateSuggestBar, titleInput } from "./meeting.js";
 import { liveRows, txHead } from "./transcript.js";
 
 // ───────────────────────── recording ─────────────────────────
 
 /**
- * Recording screen. Left: title, the folder picker, then the user's own notes. Right: live transcript.
- * Status ticks re-render only #liveTop and the transcript card (patchLive), never the notes editor.
+ * Recording screen. Left: title, date and folder with the recorder at the end of their row, the user's own notes, terms heard.
+ * Right: live transcript. Status ticks re-render only what is around the notes editor (patchLive), never the editor.
  */
 export function viewLive(d: MeetingDetail): Html {
   return html`<div class="split" data-live="${d.id}"><div class="doc"><div class="doc-inner">
     <div id="liveTop">${liveTop(d)}</div>
     ${notesBox(d, "live")}
-    <ul class="live-foot">
-      <li>${tr("Wear headphones so the “Me” track does not pick up the speakers.")}</li>
-      <li>${tr("Turn off music and notification sounds: everything your computer plays is recorded.")}</li>
-      <li>${tr("Let everyone in the meeting know you are recording.")}</li>
-      <li>${tr("Closing the window keeps recording; the menu bar shows the status. The summary and action items come after you stop.")}</li>
-    </ul>
+    <div id="liveTerms">${liveTerms()}</div>
+    <p class="live-foot">${tr("Wear headphones, turn off music and notifications, and let everyone know you are recording. Closing the window keeps recording.")}</p>
+    ${notesFoot(d)}
   </div></div>${liveAside()}</div>`;
 }
 
@@ -45,19 +26,26 @@ export function viewLive(d: MeetingDetail): Html {
 export function patchLive(d: MeetingDetail): boolean {
   if (statusOf(d) !== "recording" || !$(`.split[data-live="${CSS.escape(d.id)}"]`)) return false;
   const top = $("#liveTop");
+  const terms = $("#liveTerms");
+  const bar = $("#recBar");
   const aside = $(".split[data-live] > aside.tx");
-  if (!top || !aside) return false;
-  // Typing the title or choosing a folder: leave that part alone until the next change.
-  const editing = ["title", "liveFolder"].includes(document.activeElement?.id ?? "");
-  if (!editing) setHtml(top, liveTop(d));
+  if (!top || !terms || !bar || !aside) return false;
+  // Typing the title: leave that part alone until the next change, but for the recorder.
+  if (document.activeElement?.id !== "title") setHtml(top, liveTop(d));
+  else replaceHtml(bar, recorder());
+  setHtml(terms, liveTerms());
   replaceHtml(aside, liveAside());
   return true;
 }
 
 function liveTop(d: MeetingDetail): Html {
   const r = S.st!.recording!;
-  const date = html`<div class="meta"><span>${`${dayLabel(d.createdAt)} · ${hhmm(d.createdAt)}`}</span><span class="dot" aria-hidden="true">·</span><button class="meta-pick" data-action="templateMenu" title="${tr("Summary template")}" aria-haspopup="menu">${tr("Template: {name}", { name: templateName(templateOf(d)) })}${ICON.caret}</button>${d.localOnly ? html`<span class="dot" aria-hidden="true">·</span>${syncMark(d, true)}` : ""}</div>`;
-  return html`${titleInput(d)}${date}${templateSuggestBar(d)}${r.warnings.map((w) => banner(WARN_TEXT[w]))}${liveBanner(r.live)}${setupCard(d)}${contextCard(r)}${termsCard(r.termHints ?? [], r.termsAdded ?? [])}`;
+  return html`${titleInput(d)}${metaOf(d, html`<span class="doc-end">${recorder()}</span>`)}${templateSuggestBar(d)}${r.warnings.map((w) => banner(WARN_TEXT[w]))}${liveBanner(r.live)}`;
+}
+
+function liveTerms(): Html {
+  const r = S.st!.recording!;
+  return termsCard(r.termHints ?? [], r.termsAdded ?? []);
 }
 
 /**
@@ -92,53 +80,59 @@ function termsCard(hints: LiveTermView[], added: LiveTermView[]): Html {
       .join(" · ");
     return html`<span class="lt-chip" title="${tip}">${h.term}<button class="lt-x" data-action="liveTermReject" data-key="${h.key}" aria-label="${tr("Not “{term}”: take it out", { term: h.term })}" title="${tr("Not this term: take it out")}">×</button></span>`;
   };
-  return html`<section class="setup done lterms" aria-label="${tr("Terms heard")}">
-    <div class="setup-head">${tr("Terms heard")}<span class="setup-sub">${tr("In the hint sentence for the rest of this meeting")}</span></div>
-    ${added.length ? html`<div class="lt-chips">${added.map(chip)}</div>` : EMPTY}
+  return html`<section class="lterms" aria-label="${tr("Terms heard")}">
+    ${added.length ? html`<div class="lt-chips"><span class="lt-head" title="${tr("In the hint sentence for the rest of this meeting")}">${tr("Terms heard")}</span>${added.map(chip)}</div>` : EMPTY}
     ${hints.slice(0, 3).map(row)}
   </section>`;
 }
 
 /**
- * What the meeting is about, guessed from the transcript so far (app/live-context.ts): nothing to type. Until then, a
- * line saying when; then the guesses, best first, the one in use marked. The best is used without a click, and guessed
- * again a few times until the user picks (the one in use too: it then stays). Picking another (or none) changes the
- * hint sentence from the next part of the transcript.
+ * What the meeting is about, guessed from the transcript so far (app/live-context.ts): nothing to type. One line in the
+ * transcript card, with the guess in use (a wrong one must be seen to be corrected); it opens to the guesses, best
+ * first, and the sentence sent. The best is used without a click, and guessed again a few times until the user picks
+ * (the one in use too: it then stays). Picking another (or none) changes the hint sentence from the next part of the
+ * transcript, and closes the list.
  */
-function contextCard(r: NonNullable<AppState["recording"]>): Html {
+function contextLine(r: NonNullable<AppState["recording"]>): Html {
   const c = r.context;
   if (!c || c.reason === "no-prompt" || c.reason === "disabled") return EMPTY;
   const opts = r.aboutOptions ?? [];
-  const head = (sub: string) => html`<div class="setup-head">${tr("Meeting context")}<span class="setup-sub">${sub}</span></div>`;
-  const preview = r.prompt ? html`<div class="about-prompt">${tr("Sent to the recognizer:")} <q>${r.prompt}</q></div>` : EMPTY;
-  if (!opts.length) {
-    const sub =
-      c.state === "guessing"
-        ? tr("Guessing what the meeting is about…")
-        : c.reason === "no-api"
-          ? tr("Guessing it needs an Anthropic or OpenAI key (Settings → Preferences)")
-          : c.reason === "gave-up"
-            ? tr("Not clear enough to guess: the hint sentence uses the terms heard")
-            : c.tries
-              ? tr("Not clear yet: guessing again as the meeting goes on")
-              : tr("Guessed from the first minutes of the meeting (about 4)");
-    return html`<section class="setup done ctx" aria-label="${tr("Meeting context")}">${head(sub)}${preview}</section>`;
-  }
   const chosen = opts.findIndex((o) => o.about === r.about);
-  const opt = (o: { about: string; score: number }, i: number) =>
+  const pct = (score: number) => html`<span class="ctx-score" title="${tr("How sure the AI is")}">${Math.round(score * 100)}%</span>`;
+  // [on the closed line, in full when open]
+  const [short, full] = opts.length
+    ? [
+        chosen >= 0 ? opts[chosen]!.about : tr("not used"),
+        r.aboutAuto
+          ? c.state === "waiting" || c.state === "guessing"
+            ? tr("The best one is in use, guessed again later. Pick one to keep it.")
+            : tr("The most likely one is in use. Pick another if it is wrong.")
+          : chosen >= 0
+            ? tr("Your pick is in use.")
+            : tr("None in use: the hint sentence uses the terms heard."),
+      ]
+    : c.state === "guessing"
+      ? [tr("guessing…"), tr("Guessing what the meeting is about…")]
+      : c.reason === "no-api"
+        ? [tr("needs an API key"), tr("Guessing it needs an Anthropic or OpenAI key (Settings → Preferences)")]
+        : c.reason === "gave-up"
+          ? [tr("not clear enough"), tr("Not clear enough to guess: the hint sentence uses the terms heard")]
+          : c.tries
+            ? [tr("not clear yet"), tr("Not clear yet: guessing again as the meeting goes on")]
+            : [tr("guessed after a few minutes"), tr("Guessed from the first minutes of the meeting (about 4)")];
+  const opt = (i: number, text: string, score?: number) =>
     html`<button class="ctx-opt${i === chosen ? " on" : ""}" data-action="aboutPick" data-index="${i}" aria-pressed="${i === chosen}">
-      <span class="ctx-text">${o.about}</span><span class="ctx-score" title="${tr("How sure the AI is")}">${Math.round(o.score * 100)}%</span></button>`;
-  const sub = r.aboutAuto
-    ? c.state === "waiting" || c.state === "guessing"
-      ? tr("The best one is in use, guessed again later. Pick one to keep it.")
-      : tr("The most likely one is in use. Pick another if it is wrong.")
-    : chosen >= 0
-      ? tr("Your pick is in use.")
-      : tr("None in use: the hint sentence uses the terms heard.");
-  return html`<section class="setup done ctx" aria-label="${tr("Meeting context")}">${head(sub)}
-    <div class="ctx-opts" role="group">${opts.map(opt)}
-      <button class="ctx-opt ctx-none${chosen < 0 ? " on" : ""}" data-action="aboutPick" data-index="-1" aria-pressed="${chosen < 0}">${tr("None of these")}</button>
-    </div>${preview}</section>`;
+      <span class="ctx-text">${text}</span>${score === undefined ? EMPTY : pct(score)}${i === chosen ? ICON.check : EMPTY}</button>`;
+  const open = S.ctxOpen === r.id;
+  const body = html`<div class="run-body"><p class="ctx-how">${full}</p>${
+    opts.length
+      ? html`<div class="ctx-opts" role="group" aria-label="${tr("Meeting context")}">${opts.map((o, i) => opt(i, o.about, o.score))}${opt(-1, tr("None of these"))}</div>`
+      : EMPTY
+  }${r.prompt ? html`<p class="ctx-how">${tr("Sent to the recognizer:")} <q>${r.prompt}</q></p>` : EMPTY}</div>`;
+  return html`<section class="tx-ctx${open ? " open" : ""}">
+    <button class="run-head" data-action="ctxToggle" aria-expanded="${open}"><span>${tr("Context:")}</span><span class="ctx-now${chosen >= 0 ? " ctx-used" : ""}" title="${short}">${short}</span>${
+      chosen >= 0 ? pct(opts[chosen]!.score) : EMPTY
+    }<span class="grow"></span>${ICON.chev}</button>${open ? body : EMPTY}</section>`;
 }
 
 /** A guessed context picked (or none: -1). */
@@ -146,7 +140,9 @@ export async function pickAbout(index: number): Promise<void> {
   const id = S.st?.recording?.id;
   if (!id) return;
   const r = await B.chooseAbout(id, index);
-  if (!r.ok) toast(tr("That suggestion is gone."), 3000);
+  if (!r.ok) return toast(tr("That suggestion is gone."), 3000);
+  S.ctxOpen = null;
+  renderMain(true);
 }
 
 export async function liveTermAct(action: "liveTermUse" | "liveTermSkip" | "liveTermLater" | "liveTermReject", key: string): Promise<void> {
@@ -161,47 +157,57 @@ export async function liveTermAct(action: "liveTermUse" | "liveTermSkip" | "live
   if (!r.ok) toast(tr("That suggestion is gone."), 3000);
 }
 
-/** Folder of the meeting being recorded, inline (no menu). Nothing when there are no folders. */
-function setupCard(d: MeetingDetail): Html {
-  const opts = [
-    html`<option value="">${tr("Unfiled")}</option>`,
-    ...folders().map((f) => html`<option value="${f.id}"${f.id === (folderOf(d)?.id ?? "") ? " selected" : ""}>${f.name}</option>`),
-  ];
-  const folderRow = folders().length
-    ? html`<div class="setup-row"><label class="setup-label" for="liveFolder">${tr("Folder")}</label><select id="liveFolder" class="select">${opts}</select></div>`
-    : EMPTY;
-  return folderRow === EMPTY ? EMPTY : html`<section class="setup done" aria-label="${tr("Meeting setup")}">${folderRow}</section>`;
-}
-
-/** Move the live meeting to another folder. */
-export async function setLiveFolder(d: MeetingDetail, to: string | null): Promise<void> {
-  const r = await B.setFolder(d.id, to);
-  if (!r.ok) {
-    toast(r.error ?? tr("Could not move."), 4000);
-    return renderMain(true);
-  }
-  d.folder = to;
-  renderMain();
-}
-
 const lagText = (l: LiveStatus) =>
   l.latencyMs !== undefined ? ` · ${tr("~{n} seconds behind", { n: Math.max(1, Math.round(l.latencyMs / 1000)) })}` : "";
 
+const METER = html`<span class="meter" aria-hidden="true"><i></i><i></i><i></i><i></i></span>`;
+
+/** Below this it is background noise (level: RMS, −60…0 dBFS as 0…1). */
+const SOUND = 0.35;
+
+/** 10 times a second: the bars (the louder of the two tracks), and whether someone is speaking. */
+export function patchLevels(l: { me: number; them: number }): void {
+  const v = Math.max(l.me, l.them);
+  const el = $("#recLevel");
+  el?.classList.toggle("on", v > SOUND);
+  el?.style.setProperty("--level", String(Math.max(0, Math.min(1, (v - 0.25) / 0.6))));
+  if (v > SOUND) S.lastSpeechAt = Date.now();
+  $("#txList.listening")?.classList.toggle("speaking", speakingNow());
+}
+
+/**
+ * Stopped, no notes yet: what can come next. Resume is the recorder's own frame (.rec-slot: same place, same size), so
+ * stopping and going on only change what is in it (the time stays, the red dot is where the stop button was); "Create notes" comes in to its left. Nothing happens by itself: the
+ * break can be a lunch, with the computer closed.
+ */
+export function stoppedBar(d: MeetingDetail): Html {
+  const time = clock(d.durationSec);
+  const go = d.canContinue
+    ? html`<button class="rec-slot resume${d.durationSec >= 3600 ? " long" : ""}" data-action="continueRecording" ${S.st?.busy || S.st?.recording ? "disabled" : ""} title="${tr("Record on into this meeting; the break is left out")}"><b>${time}</b><span class="rec-go">${tr("Resume")}<span class="wdot"></span></span></button>`
+    : html`<b class="stopped-at" title="${tr("Stopped at {time}", { time })}">${time}</b>`;
+  const name = templateName(d.autoTemplate ?? templateOf(d));
+  return html`<span class="doc-end"><span class="btn-split"><button class="btn primary" data-action="process" title="${tr("With the template {name}", { name })}">${ICON.sparkle}${tr("Create notes")}</button><button class="btn primary" data-action="createMenu" aria-haspopup="menu" aria-label="${tr("Create notes with template")}" title="${tr("Create notes with template")}">${ICON.caret}</button></span>${go}</span>`;
+}
+
+/** Under the notes of a stopped meeting: the template its summary will have. */
+export function stoppedTemplate(d: MeetingDetail): Html {
+  // The template is said before the button is pressed; the general one goes without saying.
+  const id = d.autoTemplate ?? templateOf(d);
+  const name = templateName(id);
+  return id === "general"
+    ? EMPTY
+    : html`<button class="rec-tpl" data-action="createMenu" aria-haspopup="menu" title="${tr("Create notes with template")}">${templateIcon(id)}<span><b>${name}</b>${d.autoTemplate ? html` · ${tr("template picked from what was said")}` : ""}</span>${ICON.caret}</button>`;
+}
+
+/** Time, level, stop. The bars move with the sound of either side (patchLevels); a side that is not heard has its own warning. */
+function recorder(): Html {
+  const t = clock((Date.now() - S.st!.recording!.startedAt) / 1000);
+  const stopping = S.st?.busy === "stopping";
+  return html`<div class="rec-slot" id="recBar"><b id="timer">${t}</b><span class="lv" id="recLevel" title="${stopping ? tr("Stopping…") : tr("Sound being recorded, yours and theirs")}">${METER}</span><button class="round stop" data-action="stop" ${S.st?.busy ? "disabled" : ""} aria-label="${tr("Stop recording")}" title="${tr("Stop: you can continue later, or create the notes")}">${ICON.stop}</button></div>`;
+}
+
 function liveAside(): Html {
   const r = S.st!.recording!;
-  const t = clock((Date.now() - r.startedAt) / 1000);
-  const card = html`<div class="rec-card${r.paused ? " paused" : ""}">
-      <div class="wave" id="wave" aria-hidden="true">${Array.from({ length: WAVE }, () => html`<i></i>`)}</div>
-      <div class="rec-ctl">
-        <button class="round" data-action="pause" aria-label="${r.paused ? tr("Keep recording") : tr("Pause recording")}" title="${r.paused ? tr("Resume") : tr("Pause")}">${
-          r.paused ? ICON.play : ICON.pause
-        }</button>
-        <button class="round stop" data-action="stop" ${S.st?.busy ? "disabled" : ""} aria-label="${tr("Stop recording and create notes")}" title="${tr("Stop and create notes")}">${ICON.stop}</button>
-        <div class="rec-time"><b id="timer">${r.paused ? tr("{time} — paused", { time: t }) : t}</b>
-          <small><span class="lv" id="lvMe"><i></i>${tr("Me (mic)")}</span><span class="lv" id="lvThem"><i></i>${tr("Them (computer)")}</span></small></div>
-        <span class="rec-state">${S.st?.busy === "stopping" ? tr("Stopping…") : r.paused ? tr("Paused") : tr("Listening")}</span>
-      </div>
-    </div>`;
   const l = r.live;
   const foot =
     l.mode === "realtime"
@@ -212,29 +218,29 @@ function liveAside(): Html {
           ? html`<span class="gdot warn"></span><span>${tr("Live transcript paused · still recording")}</span>`
           : l.reason === "models"
             ? html`<span class="gdot off"></span><span>${tr("Transcript comes once the models are downloaded")}</span>`
-            : html`<span class="gdot off"></span><span>${tr("Transcript comes after recording stops")}</span>`;
+            : html`<span class="gdot off"></span><span>${tr("Transcript comes with the notes")}</span>`;
   const body =
     l.mode === "off"
       ? html`<div class="tx-empty">${
           l.reason === "models"
             ? tr(
-                "Recording normally. The speech recognition model is not downloaded yet (the download waits while you record, to keep your call smooth): the transcript and summary are made after you stop, once it is downloaded.",
+                "Recording normally. The speech recognition model is not downloaded yet (the download waits while you record, to keep your call smooth): the transcript and summary are made when you create the notes, once it is downloaded.",
               )
-            : tr("The transcript and summary come after recording stops.")
+            : tr("The transcript and summary come when you create the notes.")
         }</div>`
       : html`<div id="txList" class="${listClass(r)}">${liveRows()}</div>`;
-  return html`<aside class="tx">${txHead(tr("Live transcript"))}${card}
+  return html`<aside class="tx">${txHead(tr("Live transcript"))}${contextLine(r)}
     <div class="tx-body" id="txBody">${body}</div><div class="tx-foot">${foot}</div></aside>`;
 }
 
 /**
  * Caret blinking after the newest text of the live transcript (CSS ::after on the last
  * paragraph, or on the empty-state line): the app is listening and recognizing. Only while
- * recording with live transcription on (not paused, not degraded). Accent and quicker while a
+ * recording with live transcription on (not degraded). Accent and quicker while a
  * track has speech (levels), dim and slower in silence. Visual only (no sound, quy tắc #2).
  */
 function listClass(r: NonNullable<AppState["recording"]>): string {
-  if (r.paused || (r.live.mode !== "near-live" && r.live.mode !== "realtime")) return "";
+  if (r.live.mode !== "near-live" && r.live.mode !== "realtime") return "";
   return speakingNow() ? "listening speaking" : "listening";
 }
 
@@ -267,17 +273,4 @@ function liveBanner(l: NonNullable<AppState["recording"]>["live"]): Html {
     return banner(tr("The transcript is {n} seconds behind.", { n: Math.round(l.latencyMs / 1000) }));
   }
   return EMPTY;
-}
-
-export function drawWave(): void {
-  const w = $("#wave");
-  if (!w) return;
-  const bars = w.children;
-  const paused = !!S.st?.recording?.paused;
-  for (let i = 0; i < bars.length; i++) {
-    const v = paused ? 0 : (levels[i] ?? 0);
-    // Levels are dB mapped to 0..1 (−60 dB → 0, see domain/recorder/level.ts levelOf): room noise sits
-    // below ~0.3, speech around 0.5–0.8. Stretch that range over the bar height.
-    (bars[i] as HTMLElement).style.transform = `scaleY(${Math.max(0.08, Math.min(1, (v - 0.3) / 0.5)).toFixed(3)})`;
-  }
 }

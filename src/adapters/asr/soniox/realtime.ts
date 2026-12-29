@@ -14,7 +14,7 @@ import { sonioxContext, tokensToSegments, type SonioxToken } from "./soniox.js";
 export const RT_SAMPLE_RATE = 16000;
 /** A message carries at most ~2 MB of audio; stay well under it. */
 const MAX_FRAME_BYTES = 256 * 1024;
-/** No audio for this long (a paused recording): send a keepalive, or Soniox closes the stream. */
+/** No audio for this long (the capture is being reopened): send a keepalive, or Soniox closes the stream. */
 export const RT_KEEPALIVE_MS = 5000;
 const SENTENCE_END = /[.?!…]["”')\]]?$/;
 /** Close a segment without punctuation once its finals span this long. */

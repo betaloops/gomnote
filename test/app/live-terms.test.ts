@@ -30,7 +30,7 @@ beforeEach(() => {
   for (const t of ["SkyTalk", "Pipeline"]) g.addTerm(t);
   rec = RecordingSession.create(root, { terms: ["project"], now: Date.UTC(2026, 11, 9, 9, 0), fsync: false });
   store = new Store({
-    recording: { id: rec.id, startedAt: 0, paused: false, warnings: [], live: { mode: "near-live" } },
+    recording: { id: rec.id, startedAt: 0, warnings: [], live: { mode: "near-live" } },
   } as unknown as AppState);
   enabled = true;
 });

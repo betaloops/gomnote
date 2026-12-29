@@ -29,8 +29,8 @@ export function viewSettings(): Html {
       <nav class="nav">${nav("profile", ICON.user, tr("Profile"))}${nav("prefs", ICON.gear, tr("Preferences"))}${nav("models", ICON.chip, tr("AI models"))}${nav("terms", ICON.tag, tr("Terms"))}${nav("templates", ICON.note, tr("Summary templates"))}${hasSync() ? nav("sync", ICON.sync, tr("Sync")) : ""}</nav>
     </aside>
     <div class="set-main">
-      <div class="set-head drag"><button class="back" data-action="back" title="${tr("Back (⌘[)")}" aria-label="${tr("Back")}">${ICON.back}</button><span class="grow">${PANES[S.setPane].title()}</span>${PANES[S.setPane].tools?.() ?? ""}</div>
-      <div class="set-body${S.setPane === "templates" ? " tpl" : ""}" data-pane="${S.setPane}">${PANES[S.setPane].body()}</div>
+      <div class="set-head drag"><button class="back" data-action="back" title="${tr("Back (⌘[)")}" aria-label="${tr("Back")}">${ICON.back}</button><span class="grow"></span>${PANES[S.setPane].tools?.() ?? ""}</div>
+      <div class="set-body${S.setPane === "templates" ? " tpl" : ""}" data-pane="${S.setPane}"><div class="set-inner"><h1 class="h1">${PANES[S.setPane].title()}</h1>${PANES[S.setPane].body()}</div></div>
     </div>
   </div>`;
 }
@@ -45,29 +45,24 @@ const PANES: Record<SetPane, { title: () => string; body: () => Html; tools?: ()
 };
 
 function prefsPane(): Html {
-  const themeOpt = (
-    t: Theme,
-    cls: string,
-    label: string,
-  ) => html`<button class="theme ${cls}${S.theme === t ? " on" : ""}" data-action="theme" data-t="${t}" role="radio" aria-checked="${S.theme === t}">
-      <span class="frame"><i></i><b></b></span><span class="lbl"><span class="radio"></span>${label}</span></button>`;
+  const themeOpt = (t: Theme, label: string) =>
+    html`<button class="${S.theme === t ? "on" : ""}" data-action="theme" data-t="${t}" role="radio" aria-checked="${S.theme === t}">${label}</button>`;
   // Language names in their own language: someone who cannot read the current one still finds theirs.
   const langOpt = (l: LangPref, label: string) => html`<option value="${l}"${S.st?.language === l ? " selected" : ""}>${label}</option>`;
   const langOpts = html`${langOpt("system", tr("Same as the system"))}${langOpt("vi", "Tiếng Việt")}${langOpt("en", "English")}`;
   return html`
-${meetingDetectSec(true)}
-    <div class="group-card lang-card">
+${meetingDetectSec()}
+    <div class="sec">${tr("Appearance")}</div>
+    <div class="group-card">
+      <div class="grow-row"><span class="label">${tr("Theme")}</span>
+        <div class="segmented" role="radiogroup" aria-label="${tr("Theme")}">${themeOpt("system", tr("System"))}${themeOpt("light", tr("Light"))}${themeOpt("dark", tr("Dark"))}</div></div>
       <div class="grow-row"><span class="label">${tr("Interface language")}<small>${tr("Changes the interface text only. The meeting language is set in AI models")}</small></span>
         <select class="select" id="uiLang" aria-label="${tr("Interface language")}">${langOpts}</select></div>
-    </div>
-    <div class="sec sec-gap">${tr("Appearance")}</div>
-    <div class="themes" role="radiogroup" aria-label="${tr("Appearance")}">
-      ${themeOpt("system", "sys", tr("System"))}${themeOpt("light", "light", tr("Light"))}${themeOpt("dark", "dark", tr("Dark"))}
     </div>`;
 }
 
 /** Cài đặt → Tuỳ chọn: meeting detection (the popup itself is a separate window: prompt.ts). */
-function meetingDetectSec(first = false): Html {
+function meetingDetectSec(): Html {
   const md = S.st?.meetingDetect;
   if (!md) return EMPTY;
   const hhmm = (t: number) => new Date(t).toLocaleTimeString(LOCALE, { hour: "2-digit", minute: "2-digit" });
@@ -93,7 +88,7 @@ function meetingDetectSec(first = false): Html {
               .join(" "),
           };
   return html`
-    <div class="sec${first ? "" : " sec-gap"}">${tr("Meeting detection")}</div>
+    <div class="sec">${tr("Meeting detection")}</div>
     <div class="group-card">
       <div class="grow-row"><span class="label">${md.web ? tr("Detect Teams, Zoom and Google Meet meetings") : tr("Detect Teams and Zoom meetings")}<small>${tr("A popup in the screen corner asks whether to record, and whether to stop when the meeting ends")}</small></span>
         <button class="switch" type="button" role="switch" aria-checked="${md.enabled || S.webAsking}" aria-label="${tr("Detect meetings")}" data-action="meetingDetect"${S.webAsking ? " disabled" : ""}><i aria-hidden="true"></i></button></div>
@@ -101,7 +96,7 @@ function meetingDetectSec(first = false): Html {
     <div class="note${status.bad ? " bad" : ""}">${ICON.info}<span>${status.text}</span></div>
     ${md.enabled && md.webPermission && S.webAsking ? html`<div class="note note-tight">${ICON.info}<span>${tr("Asking for permission to read tabs: macOS may show a dialog for each open browser; choose “Allow”.")}</span></div>` : ""}
     ${md.enabled && md.webError ? html`<div class="note note-tight bad">${ICON.info}<span>${md.webError}</span></div>` : ""}
-    ${md.enabled && md.web && !md.webError && !S.webAsking ? html`<div class="note note-tight">${ICON.info}<span>${md.webPermission ? tr("Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the tab addresses to tell whether it is a meeting (nothing is sent anywhere; macOS asks once per browser). Works with Chrome, Edge, Brave, Arc and Safari; not Firefox.", { app: S.st?.appName ?? "" }) : tr("Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the address of the tab in front of each window to tell whether it is a meeting (nothing is sent anywhere). Works with Chrome, Edge, Brave and Firefox.", { app: S.st?.appName ?? "" })}</span></div>` : ""}`;
+    ${md.enabled && md.web && !md.webError && !S.webAsking ? html`<details class="note note-tight note-more"><summary>${tr("Which browsers are supported?")}</summary><span>${md.webPermission ? tr("Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the tab addresses to tell whether it is a meeting (nothing is sent anywhere; macOS asks once per browser). Works with Chrome, Edge, Brave, Arc and Safari; not Firefox.", { app: S.st?.appName ?? "" }) : tr("Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the address of the tab in front of each window to tell whether it is a meeting (nothing is sent anywhere). Works with Chrome, Edge, Brave and Firefox.", { app: S.st?.appName ?? "" })}</span></details>` : ""}`;
 }
 
 /** = ABOUT_MAX (domain/prompts/context.ts; the renderer compiles only src/electron). Main checks it again. */
@@ -115,7 +110,7 @@ function profilePane(): Html {
     <div class="sec">${tr("My name")}</div>
     <div class="group-card">
       <div class="grow-row">
-        <input id="profileName" class="input key-input" type="text" maxlength="60" placeholder="${tr("E.g. the name you go by in meetings")}" value="${S.st?.profileName ?? ""}" autocomplete="off" spellcheck="false">
+        <input id="profileName" class="input name-input" type="text" maxlength="60" placeholder="${tr("E.g. the name you go by in meetings")}" value="${S.st?.profileName ?? ""}" autocomplete="off" spellcheck="false">
         <button class="btn primary" data-action="saveProfile">${tr("Save")}</button>
       </div>
     </div>

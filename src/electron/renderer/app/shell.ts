@@ -3,10 +3,21 @@ import { $, S } from "./state.js";
 import { html, setHtml, type Html } from "./html.js";
 import { ICON, clock, folderOf, folders, selFolder, statusOf, tr } from "./ui.js";
 import { rowSub, viewHome } from "./home.js";
-import { holdNotes, keepNotes, notesIncoming, patchSteps, stageNote, tellNotesFocus, topMeeting, viewMeeting } from "./meeting.js";
+import {
+  holdNotes,
+  keepNotes,
+  notesIncoming,
+  patchSteps,
+  patchTopTitle,
+  stageNote,
+  tellNotesFocus,
+  topMeeting,
+  topTitle,
+  viewMeeting,
+} from "./meeting.js";
 import { focusLine, lineCaret } from "./line-edit.js";
 import { patchPlayer } from "./player.js";
-import { drawWave, patchLive } from "./live.js";
+import { patchLive } from "./live.js";
 import { modelsKey } from "./ai-models.js";
 import { syncPaneKey } from "./sync.js";
 import { viewSettings } from "./settings.js";
@@ -41,7 +52,7 @@ export function renderSidebar(): void {
     html`<button class="nav-item contacts${S.route.view === "contacts" ? " on" : ""}" data-action="contacts">${ICON.voice}<span class="label">${tr("Contacts")}</span><span class="n">${S.voices.length || ""}</span></button>`,
   ];
   nav.push(
-    html`<div class="nav-head"><span class="grow">${tr("FOLDERS")}</span><button class="nav-add" data-action="addFolder" title="${tr("New folder")}" aria-label="${tr("New folder")}">${ICON.plus}</button></div>`,
+    html`<div class="nav-head"><span class="grow">${tr("Folders")}</span><button class="nav-add" data-action="addFolder" title="${tr("New folder")}" aria-label="${tr("New folder")}">${ICON.plus}</button></div>`,
   );
   // "Chưa phân loại" là mục cố định, luôn đứng đầu danh sách thư mục.
   nav.push(
@@ -87,27 +98,24 @@ export function tick(): void {
   const m = S.meetings.find((x) => x.id === S.st!.recording!.id);
   if (row && m) row.textContent = rowSub(m);
   const timer = $("#timer");
-  if (timer) timer.textContent = S.st.recording.paused ? tr("{time} — paused", { time: t }) : t;
+  if (timer) timer.textContent = t;
 }
 
 // ───────────────────────── main views ─────────────────────────
 
 function viewKey(): string {
-  if (S.route.view === "contacts")
-    return `contacts:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.recording?.paused ?? ""}:${S.st?.busy ?? ""}:${contactsKey()}`;
+  if (S.route.view === "contacts") return `contacts:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.busy ?? ""}:${contactsKey()}`;
   if (S.route.view === "settings")
     return `settings:${S.setPane}:${JSON.stringify(S.st?.account ?? null)}:${JSON.stringify(S.st?.features ?? null)}:${JSON.stringify(S.st?.sync ?? null)}:${S.theme}:${JSON.stringify(S.profileStatus)}:${S.st?.profileName ?? ""}:${JSON.stringify(S.aboutStatus)}:${S.st?.profileAbout ?? ""}:${JSON.stringify(S.settings)}:${JSON.stringify(S.st?.meetingDetect ?? null)}:${S.webAsking}:${modelsKey()}:${S.setPane === "terms" ? termsKey() : ""}:${S.setPane === "templates" ? tplKey() : ""}:${S.setPane === "sync" ? syncPaneKey() : ""}:${S.st?.termsPending ?? 0}`;
   if (S.route.view === "home")
-    return `home:${S.st?.modelsLater ?? 0}:${S.st?.update ? `${S.st.update.version}/${S.st.update.ready}/${S.st.busy ?? ""}` : ""}:${S.st?.sync?.stopped ? `${S.st.sync.stopped}/${S.st.account?.state}` : ""}:${S.folderSel}:${JSON.stringify(folders())}:${S.query}:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.recording?.paused ?? ""}:${S.st?.processing?.id ?? ""}:${S.st?.queue.join() ?? ""}:${S.meetings
+    return `home:${S.st?.modelsLater ?? 0}:${S.st?.update ? `${S.st.update.version}/${S.st.update.ready}/${S.st.busy ?? ""}` : ""}:${S.st?.sync?.stopped ? `${S.st.sync.stopped}/${S.st.account?.state}` : ""}:${S.folderSel}:${JSON.stringify(folders())}:${S.query}:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.processing?.id ?? ""}:${S.st?.queue.join() ?? ""}:${S.meetings
       .map(
         (m) =>
           `${m.id}/${m.status}/${m.title}/${m.hasNote}/${m.todos?.done ?? ""}/${m.todos?.total ?? ""}/${m.folder}/${m.sync}/${m.localOnly}`,
       )
       .join("|")}`;
   const s = S.detail ? statusOf(S.detail) : "loading";
-  return `m:${S.route.id}:${s}:${s === "queued" ? (S.st?.modelsLater ?? 0) : ""}:${S.tab}:${S.todoWho}:${S.detail?.folder}:${S.detail?.template}:${JSON.stringify(S.detail?.templateSuggest ?? null)}:${JSON.stringify(S.st?.templates ?? [])}:${JSON.stringify(folders())}:${S.st?.profileName ?? ""}:${S.detail?.title}:${S.detail?.summary ?? ""}:${S.detail?.segments.length ?? 0}:${JSON.stringify(S.detail?.speakers ?? [])}:${
-    S.st?.recording?.paused ?? ""
-  }:${S.st?.recording?.warnings.join(",") ?? ""}:${S.st?.busy ?? ""}:${S.detail?.status}:${liveKey()}:${S.playing?.key ?? ""}:${S.runOpen === S.route.id}:${S.detail?.run?.endedAt ?? ""}:${JSON.stringify(S.detail?.context ?? null)}:${S.detail ? syncKey(S.detail) : ""}`;
+  return `m:${S.route.id}:${s}:${s === "queued" ? (S.st?.modelsLater ?? 0) : ""}:${S.tab}:${S.todoWho}:${S.detail?.folder}:${S.detail?.template}:${S.detail?.fitting.join() ?? ""}:${S.detail?.autoTemplate}:${JSON.stringify(S.detail?.templateSuggest ?? null)}:${JSON.stringify(S.st?.templates ?? [])}:${JSON.stringify(folders())}:${S.st?.profileName ?? ""}:${S.detail?.title}:${S.detail?.summary ?? ""}:${S.detail?.segments.length ?? 0}:${JSON.stringify(S.detail?.speakers ?? [])}:${S.st?.recording?.id ?? ""}:${S.detail?.canContinue}:${S.detail?.durationSec}:${S.st?.recording?.warnings.join(",") ?? ""}:${S.st?.busy ?? ""}:${S.detail?.status}:${liveKey()}:${S.playing?.key ?? ""}:${S.runOpen === S.route.id}:${S.ctxOpen === S.route.id}:${S.detail?.run?.endedAt ?? ""}:${JSON.stringify(S.detail?.context ?? null)}:${S.detail ? syncKey(S.detail) : ""}`;
 }
 
 /** What sync changes on a meeting's page: its mark and menu, notes typed elsewhere, versions, where the recording is. */
@@ -136,7 +144,7 @@ function liveKey(): string {
   const lag = l.latencyMs !== undefined ? Math.round(l.latencyMs / 10_000) : -1;
   // Term suggestions (app/live-terms.ts): a used or skipped one must leave the screen at once.
   const terms = (S.st?.recording?.termHints ?? []).map((h) => `${h.key}/${h.count}/${h.inNotes}`).join(",");
-  // The context card follows the guess, the pick and the prompt sent.
+  // The context line follows the guess, the pick and the prompt sent.
   const r = S.st?.recording;
   const added = (r?.termsAdded ?? []).map((h) => h.key).join(",");
   const context = `${r?.context?.state ?? ""}/${r?.context?.reason ?? ""}/${r?.context?.tries ?? 0}/${r?.aboutAuto ? 1 : 0}/${r?.about ?? ""}/${JSON.stringify(r?.aboutOptions ?? [])}`;
@@ -173,15 +181,15 @@ export function renderMain(force = false): void {
   v.dataset.route = JSON.stringify(S.route);
   if (!same) v.scrollTop = 0;
   if (S.route.view === "home") {
-    setHtml(top, topHome(S.folderSel === null ? tr("Home") : S.folderSel === "" ? tr("Unfiled") : (selFolder()?.name ?? tr("Home"))));
+    setHtml(top, topHome());
     setHtml(v, viewHome());
   } else if (S.route.view === "contacts") {
-    setHtml(top, topHome(tr("Contacts")));
+    setHtml(top, topHome());
     const typing = same && !force ? keepTyping() : null;
     setHtml(v, viewContacts());
     typing?.();
   } else if (S.route.view === "meeting") {
-    setHtml(top, S.detail ? topMeeting(S.detail) : "");
+    setHtml(top, S.detail ? html`${topMeeting(S.detail)}${topTitle(S.detail)}` : "");
     if (!(S.detail && same && patchLive(S.detail))) {
       const keep = holdNotes();
       const caret = lineCaret();
@@ -260,29 +268,30 @@ export function dropDraft(id: string, saved: string): void {
   if (f) f.value = f.defaultValue = saved;
 }
 
-/** In-place updates that must not rebuild the DOM (timer, stage text, waveform). */
+/** In-place updates that must not rebuild the DOM (timer, stage text). */
 function patchMain(): void {
   tellNotesFocus(); // the box may have gone with the last render
   tick();
   patchSteps();
+  patchTopTitle();
   const note = $("#stageNote");
   if (note) note.textContent = stageNote();
   patchPlayer(); // a re-render dropped the word highlight's text nodes
-  drawWave();
 }
 
 /** Nút trên top khi đang ghi: chỗ duy nhất ngoài màn hình ghi có đồng hồ (sidebar không còn mục "đang ghi"). */
 function recTop(time: string): string {
-  return S.st?.recording?.paused ? tr("Paused · {time}", { time }) : tr("Recording · {time}", { time });
+  return tr("Recording · {time}", { time });
 }
 
-function topHome(title: string): Html {
+/** No title here: the page has its own. */
+function topHome(): Html {
   const rec = S.st?.recording;
   return html`${S.sideHidden ? html`<button class="icon-btn" data-action="toggleSidebar" title="${tr("Show sidebar")}" aria-label="${tr("Show sidebar")}">${ICON.side}</button>` : ""}
-    <span class="title">${title}</span><span class="grow"></span>
+    <span class="grow"></span>
     ${
       rec
-        ? html`<button class="btn big${rec.paused ? " paused" : ""}" data-action="open" data-id="${rec.id}"><span class="rec-dot"></span><span data-rec-top>${recTop(clock((Date.now() - rec.startedAt) / 1000))}</span></button>`
+        ? html`<button class="btn big" data-action="open" data-id="${rec.id}"><span class="rec-dot"></span><span data-rec-top>${recTop(clock((Date.now() - rec.startedAt) / 1000))}</span></button>`
         : html`<button class="btn primary big" data-action="new" title="${tr("Start recording now (⌘N)")}" ${S.st?.busy || S.starting ? "disabled" : ""}><span class="wdot"></span>${
             S.st?.busy === "starting" ? tr("Opening the mic…") : tr("New recording")
           }</button>`

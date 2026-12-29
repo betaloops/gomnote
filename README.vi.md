@@ -95,13 +95,15 @@ Mặc định tóm tắt bằng LLM local; muốn dùng Anthropic hoặc OpenAI 
 
 ## Dùng
 
-App mở một cửa sổ: trang chủ là danh sách cuộc họp theo thư mục (tìm được theo tên). Mở một cuộc họp: bên trái là
-**Tóm tắt AI** và **Ghi chú của tôi**, bên phải là transcript kèm thanh nghe lại. Bấm mốc giờ trong tóm tắt để nghe đoạn đó.
+App mở một cửa sổ: trang chủ là danh sách cuộc họp theo thư mục (tìm được theo tên). Mở một cuộc họp: tab
+**Tóm tắt AI** cũng là menu, có **Ghi chú của tôi**, các mẫu tóm tắt hợp với cuộc họp và **Tóm tắt lại**. Nút **Transcript** mở transcript kèm thanh nghe lại ở bên phải.
+Rê chuột vào mốc giờ trong tóm tắt để đọc hoặc nghe đoạn đó.
 Giao diện mặc định tiếng Anh; đổi sang tiếng Việt ở Cài đặt (⌘,) → Interface language.
 
 Bấm **Ghi âm mới** (⌘N): app bắt đầu ghi ngay, vào thư mục đang mở ở thanh bên. Khi app nhận ra Teams/Zoom/Google
 Meet đang giữ mic, một popup nhỏ hỏi có ghi không (chỉ hỏi, không tự ghi). Trong lúc ghi, transcript hiện dần bên dưới (trễ khoảng một phút).
-Bấm **■ Dừng và tạo ghi chú** khi họp xong; tóm tắt hiện trong app sau vài phút (kèm file `.md` trong `~/Library/Application Support/gomnote/notes/`).
+Bấm **■ Dừng** khi họp xong hoặc nghỉ giữa chừng. Sau đó app chờ bạn: **Ghi tiếp** để ghi thêm vào cùng cuộc họp (thời gian nghỉ không tính),
+**Tạo tóm tắt** để có ghi chú (mũi tên bên cạnh để chọn mẫu hợp với cuộc họp); tóm tắt hiện trong app sau vài phút (kèm file `.md` trong `~/Library/Application Support/gomnote/notes/`).
 Đóng cửa sổ thì app vẫn chạy (và vẫn ghi nếu đang ghi): biểu tượng `◎` / `● mm:ss` trên thanh menu
 để mở lại hoặc dừng. Thoát hẳn bằng ⌘Q.
 
@@ -134,7 +136,7 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - tài khoản (không bắt buộc, đăng nhập bằng Google): server của chúng tôi lưu email, mã tài khoản Google, tên và phần "Về bạn và công việc".
     Không đăng nhập thì app chỉ hỏi server này xem có bản mới không.
   - đồng bộ giữa các máy của bạn (Pro, chỉ chạy khi bạn bật): transcript, tóm tắt, "Ghi chú của tôi", thư mục, thuật ngữ, mẫu tóm tắt và danh bạ,
-    kể cả đặc trưng giọng nói. "Ghi chú của tôi", thuật ngữ, mẫu tóm tắt và danh bạ có thể tắt riêng trong Cài đặt → Đồng bộ. Tất cả được **mã hoá trên máy bạn trước khi gửi**, chúng tôi không có khoá để đọc. File ghi âm không bao giờ được gửi.
+    kể cả đặc trưng giọng nói. "Ghi chú của tôi", thuật ngữ, mẫu tóm tắt và danh bạ có thể tắt riêng trong Cài đặt → Đồng bộ. API key chỉ đồng bộ khi bạn bật mục đó. Tất cả được **mã hoá trên máy bạn trước khi gửi**, chúng tôi không có khoá để đọc. File ghi âm không bao giờ được gửi.
     Server vẫn thấy tài khoản, số cuộc họp, dung lượng và thời điểm thay đổi. Nếu mất mã khôi phục và không còn máy nào đã bật đồng bộ,
     không ai mở lại được dữ liệu trên server.
   - Chúng tôi giữ gì, trong bao lâu và cách xoá: [gomnote.app/privacy](https://gomnote.app/privacy).

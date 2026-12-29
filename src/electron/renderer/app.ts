@@ -8,7 +8,7 @@
  * the first render. All data comes from main through window.bridge. Markup is built with the `html`
  * tag, which escapes every value that is not markup itself (app/html.ts).
  */
-import { $, B, S, WAVE, installState, levels } from "./app/state.js";
+import { $, B, S, installState } from "./app/state.js";
 import { installUi, toast } from "./app/ui.js";
 import { renderMain, renderSidebar, tick } from "./app/shell.js";
 import { renderFoot } from "./app/profile-menu.js";
@@ -16,8 +16,9 @@ import { installAiModels, patchModelProgress } from "./app/ai-models.js";
 import { startNew } from "./app/home.js";
 import { cmpTargets, loadCompare, requestStop, stopPlaying } from "./app/meeting.js";
 import { closePlayer, ensurePlayer, master, playerDur, seekPlayer } from "./app/player.js";
+import { closePeek, installPeek } from "./app/peek.js";
 import { renderTx } from "./app/transcript.js";
-import { drawWave, speakingNow } from "./app/live.js";
+import { patchLevels } from "./app/live.js";
 import { installLineDrag } from "./app/line-drag.js";
 import { installLineEdit } from "./app/line-edit.js";
 import { installNotesEdit } from "./app/notes-edit.js";
@@ -32,6 +33,7 @@ import { installOnboarding, onboardAccountChanged, openOnboard, renderOnboard } 
 installState();
 installUi();
 installActions();
+installPeek();
 installLineEdit();
 installRich();
 installNotesEdit();
@@ -60,11 +62,11 @@ B.on("state", (s) => {
   if (prev?.recording?.id !== s.recording?.id) {
     if (s.recording) {
       stopPlaying();
+      closePeek();
       closePlayer();
     }
     S.liveSegs = [];
     S.livePartials = {};
-    levels.fill(0);
     if (s.recording)
       void Promise.all([B.getLive(), B.getPartials()]).then(([x, p]) => {
         S.liveSegs = x;
@@ -118,13 +120,7 @@ B.on("live", (segs) => {
 });
 
 B.on("levels", (l) => {
-  levels.push(Math.max(l.me, l.them));
-  levels.splice(0, levels.length - WAVE);
-  drawWave();
-  $("#lvMe")?.classList.toggle("on", l.me > 0.35);
-  $("#lvThem")?.classList.toggle("on", l.them > 0.35);
-  if (Math.max(l.me, l.them) > 0.35 && !S.st?.recording?.paused) S.lastSpeechAt = Date.now();
-  $("#txList.listening")?.classList.toggle("speaking", speakingNow());
+  patchLevels(l);
 });
 
 B.on("meetings", () => {
@@ -144,7 +140,7 @@ B.on("nav", (n) => {
   // "Cuộc họp mới" (⌘N, tray): record right away, like the button.
   if (n.view === "new") void startNew();
   else if (n.view === "onboarding") openOnboard(n.step);
-  // Tray "Dừng và tạo ghi chú": save the notes being typed, then stop (requestStop).
+  // Tray "Dừng": save the notes being typed, then stop (requestStop).
   else if (n.view === "stop") void requestStop();
   else if (n.view === "terms") {
     S.setPane = "terms";
@@ -169,15 +165,20 @@ B.on("nav", (n) => {
   } else
     void go({ view: "meeting", id: n.id }, { tab: n.tab === "speakers" ? "speakers" : n.tab === "notes" ? "notes" : undefined }).then(
       () => {
+        // The dev screenshots below show the transcript column.
+        if (n.tab === "compare" || n.tab === "play" || n.tab === "steps") {
+          S.txFor = n.id;
+          renderMain(true);
+        }
         // Dev screenshot "<id>:compare": the transcript compared with the newest other version.
         const t = n.tab === "compare" && S.detail ? cmpTargets(S.detail) : [];
         if (S.detail && t.length) void loadCompare(S.detail.id, t[t.length - 1]!);
         // Dev screenshot "<id>:play": the player moved to 40% of the meeting (no sound), paragraph marked.
         const p = n.tab === "play" && S.detail ? ensurePlayer(S.detail) : null;
         if (p) master(p).addEventListener("loadedmetadata", () => seekPlayer(p, playerDur(p) * 0.4), { once: true });
-        // Dev screenshot "<id>:steps": the steps and context panel open.
+        // Dev screenshot "<id>:steps": the steps and the context panel open.
         if (n.tab === "steps" && S.detail) {
-          S.runOpen = S.detail.id;
+          S.runOpen = S.ctxOpen = S.detail.id;
           renderMain(true);
         }
       },

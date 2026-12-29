@@ -17,10 +17,16 @@ Design notes: how this part works, why, and the measurements we have.
   replaces the label in note.json, the summary and the .md. **Automatic matches are not written back to the voice library** (one wrong match cannot drag
   a voice off). Voice samples are not played while recording (rule #2). Voiceprints are biometric data: they never go into the dataset, and
   leave the computer only encrypted, once the user turns [sync](sync.md) on.
-  **Avatar colour**: one colour per person, from the palette `.tone0…7` in `app.css` (8 hues, set as
-  `--avatar` so every avatar reading that variable takes it; the tint is stronger in dark mode, `--tone-a`, where a pale tint on a dark card is hard to tell apart). In a transcript the colour comes from the speaker's place in the note's
-  speaker list, so two speakers of one meeting never share a colour; `me` keeps the green of "Me", a track with nobody identified stays grey,
-  and a live name from a saved voice (no list yet) takes its colour from the name (`tone`, renderer `ui.ts`). In Contacts the colour comes from the voice id,
+  **Colour**: one per person, `.tone0…7` in `app.css`. It sets `--avatar`, so every avatar reading that variable takes it (the tint is stronger in dark mode,
+  `--tone-a`, where a pale tint on a dark card is hard to tell apart). In a transcript there is no avatar: a paragraph is a bubble (`--bubble`) under the speaker's name (`--name`),
+  each pair picked by hand for light and dark. The bubbles are quiet and all of one lightness, the names deep: the name tells people apart, the bubble only groups what they said.
+  Bubbles twice as strong, with text in the full text colour, were tiring over a long read: the text is `--tx-text`, a step softer.
+  Plain text with only the name in colour was tried and dropped: the bubbles are what shows who is speaking at a glance.
+  Tried and dropped: one hue at different strengths for both, which is too bright to read through when strong and washed out when thin.
+  The colour comes from the speaker's place in the note's
+  speaker list, so it is the same through the meeting and two of its speakers share one only from the ninth on; neighbours in the list get hues far apart (`TONE_ORDER`, `transcript.ts`).
+  `me` is always green, a track with nobody identified stays grey,
+  and live names from saved voices (no list yet) take colours in the order they are recognized. In Contacts the colour comes from the voice id,
   so it stays when the person is renamed or the list is reordered — a transcript and Contacts therefore do not show the same person in the same colour.
   **Contacts**: the list of saved voices sits in the sidebar, right below Home
   (`renderer/app/contacts.ts`). Each voice is one person: edit **name** and **job title** in place (`title` in `voices.json`, not

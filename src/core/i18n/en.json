@@ -66,5 +66,9 @@
   "{n} meetings can be brought back": {
     "one": "1 meeting can be brought back",
     "other": "{n} meetings can be brought back"
+  },
+  "{n} open action items": {
+    "one": "1 open action item",
+    "other": "{n} open action items"
   }
 }

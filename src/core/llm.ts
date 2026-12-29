@@ -5,6 +5,10 @@
  */
 import type { z } from "zod";
 
+/** Language of the summary (config llm.summaryLanguage): "auto" = the one the transcript is mostly in. */
+export const SUMMARY_LANGUAGES = ["auto", "vi", "en"] as const;
+export type SummaryLanguage = (typeof SUMMARY_LANGUAGES)[number];
+
 export type Effort = "low" | "medium" | "high" | "xhigh" | "max";
 
 /**

@@ -8,6 +8,7 @@
  * prompts: no person, company or topic named as an example (Qwen3-8B copied them into notes).
  */
 import crypto from "node:crypto";
+import type { MeetingLanguage } from "../../core/asr.js";
 import type { SummaryTemplate, TemplateSection } from "../../core/data.js";
 import { t as tr } from "../../core/i18n/index.js";
 
@@ -150,6 +151,38 @@ export const BUILT_IN_TEMPLATES: readonly SummaryTemplate[] = [
     other: true,
   },
 ];
+
+/** Group headings of the built-in templates in notes written in English. */
+export const HEADINGS_EN: Readonly<Record<string, string>> = {
+  "Vướng mắc cần xử lý": "Blockers to resolve",
+  "Tình hình chung": "Overview",
+  "Quyết định và ưu tiên": "Decisions and priorities",
+  "Cập nhật công việc": "Work updates",
+  "Khó khăn và cần hỗ trợ": "Problems and support needed",
+  "Phát triển và định hướng": "Growth and direction",
+  "Định hướng chung": "Overall direction",
+  "Mục tiêu": "Goal",
+  "Các ý tưởng": "Ideas",
+  "Ý được chọn": "Ideas picked",
+  "Bối cảnh và mục tiêu": "Background and goals",
+  "Yêu cầu của khách": "Client requests",
+  "Phản hồi của khách": "Client feedback",
+  "Thống nhất hai bên": "Agreed by both sides",
+  "Thông tin ứng viên": "Candidate background",
+  "Câu hỏi của ứng viên": "Candidate's questions",
+  "Thoả thuận và bước tiếp theo": "Terms and next steps",
+  "Người được phỏng vấn": "Interviewee",
+  "Nhu cầu và vấn đề": "Needs and problems",
+  "Hành vi và trải nghiệm": "Behavior and experience",
+  "Mong muốn và đề xuất": "Wishes and suggestions",
+  "Câu nói đáng chú ý": "Notable quotes",
+};
+
+/** The template for notes in `language`: a built-in's own headings change, a heading the user wrote never does. */
+export function templateIn(t: SummaryTemplate, language: MeetingLanguage): SummaryTemplate {
+  if (language === "vi" || !builtInTemplate(t.id)) return t;
+  return { ...t, sections: t.sections.map((s) => (s.each ? s : { ...s, heading: HEADINGS_EN[s.heading] ?? s.heading })) };
+}
 
 /** A built-in template by id; null = no such built-in. */
 export function builtInTemplate(id: string | undefined): SummaryTemplate | null {

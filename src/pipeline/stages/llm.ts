@@ -7,6 +7,7 @@
 import { t as tr } from "../../core/i18n/index.js";
 import { GlossaryRepo } from "../../adapters/storage/glossary.js";
 import { refine } from "../../domain/lang/refine.js";
+import { mostSpoken, summaryLanguage } from "../../domain/lang/meeting-language.js";
 import { suggestTerms } from "../../domain/lang/term-hints.js";
 import type { PromptContext } from "../../domain/prompts/context.js";
 import type { LLMProvider } from "../../core/llm.js";
@@ -16,6 +17,12 @@ import { timed, type RunContext } from "../stage.js";
 /** What every prompt is told about the user (profile.about) and the language spoken. */
 function promptContext(ctx: RunContext): PromptContext {
   return { about: ctx.cfg.profile.about, language: ctx.cfg.asr.language };
+}
+
+/** For the summary: the language is the one of the transcript (Soniox writes what it hears, whatever the setting). */
+function summaryContext(ctx: RunContext): PromptContext {
+  const language = mostSpoken(ctx.segments, ctx.cfg.asr.language);
+  return { ...promptContext(ctx), language, write: summaryLanguage(ctx.cfg.llm.summaryLanguage, language) };
 }
 
 /** A step that uses the loaded LLM. */
@@ -105,7 +112,7 @@ export const summaryStage: LlmStage = async (ctx, llm) => {
         userNotes: ctx.input.userNotes,
         system: cfg.llm.summarySystem,
         template: ctx.input.template,
-        context: promptContext(ctx),
+        context: summaryContext(ctx),
         onStep: (step, done, total) => ctx.emit({ t: "summary", step, done, total }),
       }),
     );

@@ -11,10 +11,27 @@ Design notes: how this part works, why, and the measurements so far.
 with the session's language, the app with that of the meeting being recorded. `vi` = the config unchanged. `en`:
 - Layer 1: `"A meeting about {terms}."`, never the guessed context (a Vietnamese sentence; the guess is off).
 - Layer 3 off: it corrects Vietnamese phonetic spellings and look-alikes, and in English speech "headline" is a real word, not a misheard "deadline".
-- Layer 4 and the summary: same prompts + one block saying the transcript is English, don't translate it, write the notes in Vietnamese (`prompts/context.ts`).
+- Layer 4 and the summary: same prompts + one block saying the transcript is English, don't translate it (`prompts/context.ts`).
 - Term suggestions off (during and after the meeting): their candidates are words that cannot be Vietnamese, i.e. every English word.
 
-Checked on one synthetic 15 s clip (large-v3-turbo, no LLM). **Not measured yet** on a real English meeting; layer 4 + summary in `en` not tried yet.
+Checked on one synthetic 15 s clip (large-v3-turbo, no LLM). **Not measured yet** on a real English meeting; layer 4 in `en` not tried yet.
+
+## Summary language
+
+Config `llm.summaryLanguage`: `auto` (default), `vi` or `en`; Settings → AI models, beside "Text model". It counts from the next summary, "Summarize
+again" of an old meeting included.
+- **`auto` = the language most of the transcript is in** (`mostSpoken`, `domain/lang/meeting-language.ts`), not the meeting language setting: Soniox writes what it hears,
+  so a `vi` meeting held in English has an English transcript. Counted by words: a text where 30% or more carry Vietnamese marks is Vietnamese. Measured: README.vi.md 0.70,
+  the window's Vietnamese texts 0.81, a sentence crammed with English terms 0.41, English 0.00–0.02. The threshold is on the low side on purpose: Vietnamese with
+  English terms must stay Vietnamese. Under 20 words: the meeting's own language. This reads finished text; whisper itself is still forced ([ADR 0004](../decisions/0004-language-vi-hard.md)).
+- **Vietnamese notes use the measured prompt, byte for byte.** For English notes `prompts/language.ts` swaps the phrases of the Vietnamese prompts that would end up in the notes
+  or ask for Vietnamese (`IN_ENGLISH`; a test fails when one is no longer in a prompt), and the block of `prompts/context.ts` says it again at the end.
+- **What code writes** (`NOTE_WORDS`): "Action items", "No action items.", "Other", "Me"/"Them". The language of a summary is not stored: its action items heading
+  tells, or its words once the user renamed that (`noteLanguage`), and line edits, "Check" and "Make it shorter" follow it. "Người mới N" stays as it is, because naming the speaker replaces it in the text.
+- Built-in templates have English headings (`HEADINGS_EN`). Headings of the user's own templates stay as typed.
+- Still Vietnamese in the .md of an English summary: "Ghi chú của tôi" and the speaker labels of the transcript.
+- Tried on 2 made-up meetings of 1.5–2.5 minutes with Claude Opus 5.6 (English → English, Vietnamese → Vietnamese, and each into the other): right language, headings and owners in all 4.
+  **Not tried** with the local model or on a real meeting; quality of English notes not measured.
 
 ## Modules and layer 1 A/B
 
@@ -113,8 +130,8 @@ Checked on one synthetic 15 s clip (large-v3-turbo, no LLM). **Not measured yet*
   picked is dropped. Only **API** models (`liveLlm`: `resolveLlm` resolves to
   Anthropic/OpenAI; local LLM → no guessing, RAM rule: whisper is loaded), key obtained like other commands (`ai.childEnv`).
   The transcript so far (at most ~15 minutes) and the notes go to that API during the meeting (just as the summary sends the whole meeting afterwards). Off: `live.autoContext: false`; no
-  prompt sent (Soniox, layer 1 off, no near-live) → no guessing, no context card. State `AppState.recording.context`
-  (`waiting | guessing | done | off` + `no-api | disabled | no-prompt | gave-up`) → faded text in the card.
+  prompt sent (Soniox, layer 1 off, no near-live) → no guessing, no context line. State `AppState.recording.context`
+  (`waiting | guessing | done | off` + `no-api | disabled | no-prompt | gave-up`) → short text on that line, in full when open.
   The post-meeting pipeline (`run --session`) uses the session's `about` + `heardTerms`; the part before the guess is re-recognized (below).
 - **Re-recognizing the part before the context**: `run --session` (run by the app after recording stops) reads `live.jsonl` with
   `beforeContext(about)` (`pipeline/live/store.ts`): a chunk recognized with a prompt sentence that **does not yet contain** `about` (a chunk's sentence =
@@ -131,7 +148,7 @@ Checked on one synthetic 15 s clip (large-v3-turbo, no LLM). **Not measured yet*
   terms chosen from the heard list. `checkContext` checks each topic as above (drops "(cuộc) họp", cuts at a comma if > 14 words,
   proper names must be in the transcript), dedupes, clamps scores to 0–1, at most `CONTEXT_OPTIONS` (3), sorted by score; terms keep only those
   in `said`. The highest-scored option is **applied right away** (`setAbout(best, auto, options)`, stored in `session.json.aboutOptions`), without
-  waiting for the user. The recording screen shows a context card: the option list with % (the one in use highlighted), "None of these", and the sentence sent to
+  waiting for the user. The recording screen shows a context line in the transcript card (the one in use), which opens to the option list with % (the one in use highlighted), "None of these", and the sentence sent to
   whisper. Clicking an option = IPC `chooseAbout(id, index)` → `LiveContextGuesser.choose(i)`: writes that `about` (drops `aboutAuto`),
   stops guessing (clicking the one already in use keeps it); `-1` = none → drops `about`, layer 1 falls back to the list form. Changing the option makes chunks recognized with the old sentence
   get re-recognized after the meeting (`beforeContext(about)`, above). The score is the model's, not WER: not measured yet whether the score correlates with

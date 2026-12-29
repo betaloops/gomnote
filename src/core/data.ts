@@ -33,6 +33,15 @@ export interface TermHint {
   live?: boolean;
 }
 
+/** One stretch of recording (me.N.opus, them.N.opus). `offsetMs`: domain/recorder/parts.ts. */
+export interface RecordingPart {
+  n: number;
+  startEpochMs: number;
+  endEpochMs?: number;
+  /** Meeting time it starts at, when that is not the clock's: a break the user took before it is left out. */
+  offsetMs?: number;
+}
+
 export type SessionStatus = "recording" | "stopped" | "processing" | "done" | "failed";
 
 export interface SessionMeta {
@@ -84,7 +93,7 @@ export interface SessionMeta {
    * (Cài đặt → Thuật ngữ). Accepting or dismissing a term removes it from every meeting. Rewritten by each run.
    */
   termHints?: TermHint[];
-  parts: { n: number; startEpochMs: number; endEpochMs?: number }[];
+  parts: RecordingPart[];
   warnings: { code: WarnCode; part: number; ms: number }[];
   align: Record<RecorderTrack, AlignStats>;
   /** The .md note: absolute here, relative to the session folder on disk (adapters/storage/sessions.ts). */

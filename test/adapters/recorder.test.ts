@@ -7,7 +7,7 @@ import { oggPackets } from "../../src/adapters/audio/ogg.js";
 import { oggCrc } from "../../src/adapters/audio/ogg-mux.js";
 import { alignChunk, TrackAligner, type AlignedSink } from "../../src/domain/recorder/aligner.js";
 import { JsonlDecoder, encodeMessage } from "../../src/adapters/recorder/native-helper/jsonl.js";
-import { joinParts, sessionTrackFiles, trackParts } from "../../src/adapters/recorder/join.js";
+import { closeOpenParts, joinParts, sessionTrackFiles, trackParts } from "../../src/adapters/recorder/join.js";
 import { OpusTrackWriter } from "../../src/adapters/recorder/opus-writer.js";
 import { RecordingSession } from "../../src/adapters/recorder/session.js";
 import { readSession } from "../../src/adapters/storage/sessions.js";
@@ -180,11 +180,11 @@ describe("RecordingSession + join", () => {
     expect(rms(them, 0.5 * 48000, 1.5 * 48000)).toBeGreaterThan(0.2);
   });
 
-  it("pause leaves silence, both tracks end at the same time", () => {
+  it("a gap in the sound leaves silence, both tracks end at the same time", () => {
     const t0 = 1_700_000_000_000;
     const s = RecordingSession.create(tmp, { terms: [], now: t0, fsync: false });
     for (let ms = 0; ms < 3000; ms += 100) {
-      s.setPaused(ms >= 1000 && ms < 2000);
+      if (ms >= 1000 && ms < 2000) continue;
       s.onMessage({ t: "pcm", track: "me", ms, n: 1600 }, sine(1600, 300));
     }
     s.stop(t0 + 3500);
@@ -194,6 +194,38 @@ describe("RecordingSession + join", () => {
     expect(them.length).toBe(3.5 * 48000);
     expect(rms(me, 1.1 * 48000, 1.9 * 48000)).toBeLessThan(0.01);
     expect(rms(me, 2.1 * 48000, 2.9 * 48000)).toBeGreaterThan(0.2);
+  });
+
+  it("stopped, continued after a break: the break is not in the joined file", () => {
+    const t0 = 1_700_000_000_000;
+    const record = (s: RecordingSession, hz: number) => {
+      for (let ms = 0; ms < 2000; ms += 100)
+        for (const track of ["me", "them"] as const) s.onMessage({ t: "pcm", track, ms, n: 1600 }, sine(1600, hz));
+    };
+    const s = RecordingSession.create(tmp, { terms: [], now: t0, fsync: false });
+    record(s, 300);
+    s.stop(t0 + 2000);
+    const lunch = t0 + 5_400_000;
+    const r = RecordingSession.resume(s.dir, { now: lunch, fsync: false });
+    expect(r).toMatchObject({ part: 1, offsetMs: 2000 });
+    record(r, 500);
+    r.stop(lunch + 2000);
+    const files = sessionTrackFiles(s.dir);
+    for (const track of ["me", "them"] as const) {
+      const pcm = decodeOggOpusTo48k(fs.readFileSync(files[track]));
+      expect(pcm.length).toBe(4 * 48000);
+      expect(rms(pcm, 0.1 * 48000, 1.9 * 48000)).toBeGreaterThan(0.2);
+      expect(rms(pcm, 2.1 * 48000, 3.9 * 48000)).toBeGreaterThan(0.2);
+    }
+  });
+
+  it("closeOpenParts: a crashed part ends where its audio does; a missing file has no length", () => {
+    const s = RecordingSession.create(tmp, { terms: [], now: 1000, fsync: false });
+    for (let ms = 0; ms < 3000; ms += 100) s.onMessage({ t: "pcm", track: "me", ms, n: 1600 }, sine(1600, 300));
+    const [p] = closeOpenParts(s.dir, readSession(s.dir).parts);
+    expect(p!.endEpochMs! - 1000).toBeGreaterThan(1900);
+    expect(p!.endEpochMs! - 1000).toBeLessThanOrEqual(3000);
+    expect(closeOpenParts(path.join(tmp, "gone"), [{ n: 0, startEpochMs: 5 }])).toEqual([{ n: 0, startEpochMs: 5, endEpochMs: 5 }]);
   });
 
   it("joinParts handles a single part", () => {

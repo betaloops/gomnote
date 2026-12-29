@@ -27,6 +27,7 @@ import type {
   MicAccess,
   KeyOwner,
   MeetingLanguage,
+  SummaryLanguage,
   ModelsView,
   Msg,
   Nav,
@@ -65,7 +66,8 @@ export interface IpcMethods {
   // recording
   start: M<[o: { title: string; folder: string | null }], { ok: boolean; id?: string; error?: string }>;
   stop: M<[], unknown>;
-  pause: M<[], unknown>;
+  /** Record on into a stopped meeting that has no notes yet. */
+  continueRecording: M<[id: string], { ok: boolean; id?: string; error?: string }>;
   // meetings
   listMeetings: M<[], MeetingItem[]>;
   getMeeting: M<[id: string], MeetingDetail | null>;
@@ -173,6 +175,7 @@ export interface IpcMethods {
   setAsrEngine: M<[e: "whisper-local" | "soniox" | "hosted"], AiSettings>;
   /** Language of new meetings (config asr.language). */
   setMeetingLanguage: M<[l: MeetingLanguage], AiSettings>;
+  setSummaryLanguage: M<[l: SummaryLanguage], AiSettings>;
   setProfileName: M<[n: string], { ok: boolean; error?: string; name: string }>;
   setProfileAbout: M<[a: string], { ok: boolean; error?: string; about: string }>;
   setMeetingDetect: M<[on: boolean], MeetingDetectState>;
@@ -248,7 +251,7 @@ export const IPC_CHANNELS = {
   getPartials: "live:partials",
   start: "rec:start",
   stop: "rec:stop",
-  pause: "rec:pause",
+  continueRecording: "rec:continue",
   listMeetings: "meetings:list",
   getMeeting: "meetings:get",
   process: "meetings:process",
@@ -316,6 +319,7 @@ export const IPC_CHANNELS = {
   openClaudeCodeSetup: "settings:openClaudeCodeSetup",
   setAsrEngine: "settings:setAsrEngine",
   setMeetingLanguage: "settings:setMeetingLanguage",
+  setSummaryLanguage: "settings:setSummaryLanguage",
   setProfileName: "settings:setProfileName",
   setProfileAbout: "settings:setProfileAbout",
   setMeetingDetect: "settings:setMeetingDetect",

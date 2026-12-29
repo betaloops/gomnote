@@ -57,7 +57,7 @@ import { readUserNotes, updateSession } from "../adapters/storage/sessions.js";
 import { getMeeting, isMeetingId, isPlayTrack, listMeetings, meetingDir, playbackFile, saveMeetingRun } from "../app/meetings.js";
 import { AUDIO_SCHEME, fileResponse } from "./media.js";
 import { initialOnboarding, parseOnboardingView, showOnboarding } from "../app/onboarding.js";
-import { AiSettingsService } from "../app/ai-settings.js";
+import { AiSettingsService, KEY_IDS } from "../app/ai-settings.js";
 import { CloudLlm } from "../app/cloud-llm.js";
 import { ModelManager, neededModels } from "../app/models.js";
 import { CliRunner } from "../app/cli-runner.js";
@@ -70,7 +70,7 @@ import { VoiceRepo } from "../adapters/storage/voices.js";
 import { closeCrashed, crashedSessions, migrateMeetings, prepareData, recoverInterrupted } from "../app/startup.js";
 import { MeetingDetectController } from "../app/meeting-detect.js";
 import { FolderService } from "../app/folders.js";
-import { recurringSuggestion, templateForRun, TemplateService } from "../app/templates.js";
+import { recurringSuggestion, TemplateService } from "../app/templates.js";
 import { TermService } from "../app/terms.js";
 import { LiveTermSuggester, livePrompt, livePromptSent } from "../app/live-terms.js";
 import { LiveContextGuesser, liveLlm } from "../app/live-context.js";
@@ -81,6 +81,7 @@ import { removeStaleShortcut } from "./main/stale-shortcut.js";
 import { forMeetingLanguage } from "../domain/lang/meeting-language.js";
 import { LineAssistant } from "../app/line-ask.js";
 import { LiveWorker } from "../app/live.js";
+import { liveTranscript } from "../app/live-transcript.js";
 import { appMenuTemplate, trayMenuTemplate, trayTitle, type MenuActions } from "./main/menus.js";
 import { trayIcons, type TrayIcons } from "./main/tray-icon.js";
 import { PrefsFile } from "../app/prefs.js";
@@ -90,6 +91,7 @@ import { Store } from "../app/store.js";
 import { AccountService, MemorySlot } from "../app/account.js";
 import { SyncService } from "../app/sync.js";
 import { SyncEngine } from "../app/sync-engine.js";
+import { SyncedKeys } from "../app/sync-keys.js";
 import type { SyncView } from "./ipc/views.js";
 import { ProfileService } from "../app/profile.js";
 import { KeyStore } from "../app/settings.js";
@@ -131,6 +133,7 @@ const prefs = new PrefsFile(path.join(appSupportDir(), "app-state.json"), isolat
 const store = new Store({
   appName: APP.name,
   recording: null,
+  stopped: null,
   busy: null,
   processing: null,
   queue: [],
@@ -185,6 +188,8 @@ store.subscribe(() => update.appChanged());
 
 /** The project's own models; set in createCloud. */
 let cloudLlm: CloudLlm | null = null;
+/** The API keys between the user's computers; set in createCloud. */
+let syncedKeys: SyncedKeys | null = null;
 
 const ai = new AiSettingsService({
   cfg,
@@ -195,6 +200,10 @@ const ai = new AiSettingsService({
   env: process.env,
   lang,
   cloudLlm: () => cloudLlm,
+  keyChanged: (id, removed) => {
+    if (removed) syncedKeys?.removed(id);
+    cloud?.engine.edited();
+  },
   changed: ({ llm, asr, ownModels }) => {
     state.llm = llm;
     state.asr = asr;
@@ -267,6 +276,17 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
     },
     log,
   });
+  const apiKeys = new SyncedKeys({
+    slot: slot("syncedKeys"),
+    known: KEY_IDS,
+    read: () => ai.storedKeys(),
+    write: (keys) => {
+      state.settingsRev++;
+      ai.takeKeys(keys); // also tells the windows
+    },
+    active: () => cfg.sync.keys && !!sync.keys,
+  });
+  syncedKeys = apiKeys;
   const engine: SyncEngine = new SyncEngine({
     account,
     client,
@@ -289,6 +309,7 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
       voices: new VoiceRepo(cfg.paths.voicesFile, cfg.speakers.model),
       starter: () => new GlossaryRepo([cfg.paths.glossaryStarter]).load().terms,
     },
+    apiKeys,
     syncs: (kind) => cfg.sync[kind],
     computerName,
     appVersion: app.getVersion(),
@@ -469,6 +490,7 @@ const live = new LiveWorker({
     liveTerms.push(s);
     liveContext.push(s);
   },
+  earlier: (dir) => liveTranscript(ai.running(), dir, log),
   sendPartial: (p) => send("partial", p),
   log,
 });
@@ -478,7 +500,7 @@ const queue = new ProcessingQueue({
   run: (id, o) =>
     cli.pipeline(meetingDir(root(), id), new NoteRepo(cfg.paths.outputDir).pathFor(id), {
       mode: o.mode,
-      template: templateForRun(meetingDir(root(), id), state.folders, templates.own),
+      template: meetings.runTemplate(id),
       onEvent: o.event,
     }),
   saveRun: (id, run) => saveMeetingRun(root(), id, run),
@@ -518,6 +540,7 @@ const recording = new RecordingController({
   store,
   // Term suggestions follow the worker: empty at start; at stop (session.json free again) what is left goes to the queue.
   live: {
+    load: (dir) => live.load(dir),
     start: (dir, part) => {
       liveTerms.reset();
       live.start(dir, part);
@@ -549,7 +572,6 @@ const recording = new RecordingController({
     detect.recordingStarted();
   },
   stopped: () => detect.recordingStopped(),
-  enqueue: (id) => queue.enqueue(id),
   log,
 });
 
@@ -591,6 +613,7 @@ const meetings = new MeetingService({
   root,
   store,
   recording,
+  liveTranscript: (dir) => liveTranscript(ai.running(), dir, log),
   queue,
   folders,
   ai,
@@ -657,17 +680,32 @@ store.subscribe((s) => {
   send("state", s);
 });
 
-/** Tray "Dừng" (and the detection popup's "Dừng ghi"). */
+/** Tray "Dừng" (and the detection popup's "Dừng ghi"). Shows the meeting: what comes next is asked there. */
 function trayStop(): void {
-  if (!recording.session || !state.recording) return;
-  void recording.stop();
+  const id = state.recording?.id;
+  if (!recording.session || !id) return;
+  void recording.stop().then((dir) => {
+    if (dir) showWindow({ view: "meeting", id });
+  });
+}
+
+/** Tray "Ghi tiếp", for the meeting just stopped. */
+async function trayContinue(): Promise<void> {
+  const id = state.stopped;
+  if (!id) return;
+  const r = await meetings.continueRecording(id);
+  if (!r.ok) send("toast", state.lastError ?? r.error ?? "");
+  showWindow({ view: "meeting", id });
 }
 
 const menuActions: MenuActions = {
   show: () => showWindow(),
   newRecording: () => showWindow({ view: "new" }),
   stop: () => trayStop(),
-  togglePause: () => recording.togglePause(),
+  continueRecording: () => void trayContinue(),
+  createNotes: () => {
+    if (state.stopped) meetings.firstNotes(state.stopped);
+  },
   quit: () => app.quit(),
   settings: () => showWindow({ view: "settings" }),
   models: () => showWindow({ view: "settings", pane: "models" }),
@@ -822,7 +860,7 @@ async function selftest(): Promise<void> {
   }
   await new Promise((res) => setTimeout(res, selftestSec * 1000));
   const warnings = state.recording?.warnings ?? [];
-  const dir = await recording.stop({ process: false });
+  const dir = await recording.stop();
   if (dir) updateSession(dir, { status: "done" });
   log(`selftest done: ${dir}`);
   log(`selftest warnings: ${JSON.stringify(warnings)}`);
@@ -897,7 +935,7 @@ async function takeScreenshot(file: string): Promise<void> {
   }
   fs.writeFileSync(file, (await win.webContents.capturePage()).toPNG());
   log(`screenshot: ${file}`);
-  if (state.recording) await recording.stop({ process: false });
+  if (state.recording) await recording.stop();
   hardExit();
 }
 
@@ -959,7 +997,9 @@ if (!app.requestSingleInstanceLock()) {
       const choice = dialog.showMessageBoxSync({
         type: "warning",
         message: t("A meeting is being recorded."),
-        detail: t("Quitting stops the recording. What was recorded is kept, and you can create notes when you open the app again."),
+        detail: t(
+          "Quitting stops the recording. What was recorded is kept, and you can continue it or create notes when you open the app again.",
+        ),
         buttons: [t("Stop recording and quit"), t("Cancel")],
         defaultId: 1,
         cancelId: 1,
@@ -967,7 +1007,7 @@ if (!app.requestSingleInstanceLock()) {
       if (choice !== 0) return;
       quitting = true;
       cloud?.engine.stop();
-      void recording.stop({ process: false }).finally(() => app.quit());
+      void recording.stop().finally(() => app.quit());
       return;
     }
     leaving();

@@ -3,6 +3,7 @@ import { $, S } from "./state.js";
 import { EMPTY, html, replaceHtml, setHtml, type Html } from "./html.js";
 import { ICON, clock, toast, tr } from "./ui.js";
 import { recordingAway, stopPlaying } from "./meeting.js";
+import { patchPeek } from "./peek.js";
 
 // ───────────────────────── recording playback (transcript player) ─────────────────────────
 //
@@ -22,10 +23,13 @@ export function ensurePlayer(d: MeetingDetail): Player | null {
   if (S.player && S.player.id !== d.id) closePlayer();
   if (S.player || !d.audio.length || S.st?.recording) return S.player;
   const p: Player = { id: d.id, els: [], rate: 1, error: null, started: false, dragging: false };
+  // Each player its own address: Chromium keeps the length of an address it has seen, and a meeting that was continued is
+  // longer than before (seen: 00:42 for 00:47).
+  const fresh = `?${Date.now()}`;
   p.els = d.audio.map((track) => {
     const a = new Audio();
     a.preload = "metadata";
-    a.src = `${AUDIO_URL}/${encodeURIComponent(d.id)}/${track}`;
+    a.src = `${AUDIO_URL}/${encodeURIComponent(d.id)}/${track}${fresh}`;
     a.addEventListener("loadedmetadata", () => S.player === p && patchPlayer());
     a.addEventListener("seeked", () => S.player === p && patchPlayer());
     a.addEventListener("pause", () => S.player === p && patchPlayer());
@@ -69,7 +73,7 @@ export function master(p: Player): HTMLAudioElement {
 
 export const playerDur = (p: Player) => finite(master(p).duration) || (S.detail?.id === p.id ? S.detail.durationSec : 0);
 
-const playerTime = (p: Player) => master(p).currentTime;
+export const playerTime = (p: Player) => master(p).currentTime;
 
 export const isPlayingNow = (p: Player) => p.els.some((a) => !a.paused);
 
@@ -122,6 +126,8 @@ function playerFrame(): void {
   S.playerRaf = 0;
   if (!S.player) return;
   syncTracks(S.player);
+  // Played from a peek: to the end of what it shows.
+  if (S.peek?.played && !$("#txBody") && playerTime(S.player) >= S.peek.until) pausePlayer();
   patchPlayer();
 }
 
@@ -156,6 +162,7 @@ export function playerBar(d: MeetingDetail): Html {
 function renderPlayer(): void {
   const el = $("#txPlayer");
   if (el && S.detail) replaceHtml(el, playerBar(S.detail));
+  else if (S.peek && S.player?.error) toast(S.player.error, 4000);
   patchPlayer();
 }
 
@@ -172,6 +179,7 @@ export function patchPlayer(): void {
     btn.setAttribute("aria-label", on ? tr("Pause") : tr("Play"));
     btn.title = `${on ? tr("Pause") : tr("Play")} ${tr("(Space)")}`;
   }
+  patchPeek(on);
   const seek = $<HTMLInputElement>("#plSeek");
   const dur = playerDur(p);
   if (seek && !p.dragging) {
@@ -259,6 +267,9 @@ function textRange(el: HTMLElement, from: number, to: number): Range | null {
   return null;
 }
 
+/** Where the paragraphs are: the transcript column, or a peek at it while that is closed. */
+const paras = () => $("#txBody") ?? $("#peekBody");
+
 function clearWord(): void {
   S.wordKey = "";
   S.wordEls = [];
@@ -274,7 +285,7 @@ function markWord(t: number): void {
     clearWord();
     return;
   }
-  const body = $("#txBody");
+  const body = paras();
   const parts: { el: HTMLElement; tok: { from: number; to: number } }[] = [];
   for (const id of S.heard) {
     const s = S.segById.get(id) ?? S.detail?.segments.find((x) => x.id === id);
@@ -323,7 +334,7 @@ export function markHeard(t: number, force = false): void {
   const same = now.size === S.heard.size && [...now].every((x) => S.heard.has(x));
   if (same && !force) return;
   S.heard = now;
-  const body = $("#txBody");
+  const body = paras();
   if (!body) return;
   for (const el of body.querySelectorAll<HTMLElement>(".para.heard")) if (!now.has(el.dataset.seg!)) el.classList.remove("heard");
   let first: HTMLElement | null = null;
@@ -337,7 +348,30 @@ export function markHeard(t: number, force = false): void {
   if (!first || (!force && Date.now() - S.userScrollAt < 4000)) return;
   const b = body.getBoundingClientRect();
   const r = first.getBoundingClientRect();
-  if (force || r.top < b.top || r.bottom > b.top + b.height * 0.85) {
-    body.scrollTo({ top: body.scrollTop + (r.top - b.top) - b.height * 0.25, behavior: "smooth" });
-  }
+  const top = body.scrollTop + (r.top - b.top) - b.height * 0.25;
+  if (force) glide(body, top);
+  else if (r.top < b.top || r.bottom > b.top + b.height * 0.85) body.scrollTo({ top, behavior: "smooth" });
+}
+
+const GLIDE_MS = 140;
+
+/**
+ * Scroll to a place someone asked for: quick, and as quick from an hour away as from the next paragraph. The browser's own
+ * smooth scroll takes longer the farther it goes. Only the last stretch moves, enough to show the direction.
+ */
+export function glide(box: HTMLElement, top: number): void {
+  cancelAnimationFrame(S.glideRaf);
+  const to = Math.max(0, Math.min(top, box.scrollHeight - box.clientHeight));
+  const far = box.clientHeight * 0.4;
+  const from = Math.max(to - far, Math.min(to + far, box.scrollTop));
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  box.scrollTo({ top: still ? to : from, behavior: "instant" }); // also ends a smooth scroll under way
+  if (still) return;
+  const t0 = performance.now();
+  const step = (now: number) => {
+    const x = Math.min(1, Math.max(0, (now - t0) / GLIDE_MS));
+    box.scrollTop = from + (to - from) * (1 - (1 - x) ** 3);
+    if (x < 1) S.glideRaf = requestAnimationFrame(step);
+  };
+  S.glideRaf = requestAnimationFrame(step);
 }

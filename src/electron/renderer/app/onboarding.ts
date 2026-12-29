@@ -396,7 +396,7 @@ function obStepHtml(step: number): Html {
         <button class="switch" type="button" role="switch" aria-checked="${!!md?.enabled || S.webAsking}" aria-label="${tr("Detect meetings")}" data-action="obDetect"${S.webAsking ? " disabled" : ""}><i aria-hidden="true"></i></button></div>
     </div>
     <ul class="ob-points">
-      <li>${ICON.check}<span>${tr("Press ⌘N or the menu bar icon to record. Stop, and the notes are ready.")}</span></li>
+      <li>${ICON.check}<span>${tr("Press ⌘N or the menu bar icon to record. Stop, then create the notes.")}</span></li>
     </ul>`;
 }
 

@@ -95,6 +95,11 @@ function kindRows(kinds: SyncView["kinds"], brief = false): Html[] {
     toggle("terms", tr("Terms"), tr("Your term library and transcription fixes")),
     toggle("templates", tr("Summary templates"), tr("The ones you made or changed")),
     toggle("contacts", tr("Contacts and voices"), tr("Includes voice data, which is biometric. Never audio.")),
+    toggle(
+      "keys",
+      tr("API keys"),
+      tr("Your Anthropic, OpenAI and Soniox keys. A key you replace or remove here changes on every computer that syncs them."),
+    ),
     html`<div class="grow-row off"><span class="label">${tr("Recordings")}<small>${tr("Audio files stay on the computer that made them")}</small></span><span class="value">${ICON.lock}${tr("Never synced")}</span><button class="switch" type="button" role="switch" aria-checked="false" aria-label="${tr("Recordings")}" disabled><i aria-hidden="true"></i></button></div>`,
   ];
 }
@@ -102,7 +107,7 @@ function kindRows(kinds: SyncView["kinds"], brief = false): Html[] {
 function whatSyncs(sync: SyncView): Html {
   return html`<div class="sec">${tr("What syncs")}</div>
     <div class="group-card">${kindRows(sync.kinds)}</div>
-    <div class="note">${ICON.info}<span>${tr("The choice is for this computer: what you turn off is neither sent from here nor received here. What was synced before stays on the server until you delete the synced data. API keys, AI models and other settings are never synced.")}</span></div>`;
+    <div class="note">${ICON.info}<span>${tr("The choice is for this computer: what you turn off is neither sent from here nor received here. What was synced before stays on the server until you delete the synced data. AI models and other settings are never synced.")}</span></div>`;
 }
 
 export async function setSyncKind(kind: SyncKind): Promise<void> {
@@ -275,7 +280,7 @@ function computersCard(status: SyncStatus | null, count: number | null): Html {
     ${error ? html`<div class="note bad">${ICON.info}<span>${tr("Your other computers: {error}", { error })}</span></div>` : ""}
 ${
   list?.some((c) => !c.current)
-    ? html`<div class="note${error ? " note-tight" : ""}">${ICON.info}<span>${tr("A computer you remove keeps what is already on it.")}</span></div>`
+    ? html`<div class="note${error ? " note-tight" : ""}">${ICON.info}<span>${tr("A computer you remove keeps what is already on it.")}${S.st?.sync?.kinds.keys ? html` ${tr("That includes API keys: if you lost it, revoke them on the website of each service.")}` : ""}</span></div>`
     : ""
 }`;
 }

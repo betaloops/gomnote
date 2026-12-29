@@ -1,6 +1,6 @@
 /** A meeting: header, my notes, summary versions, speakers. */
 import { $, B, S } from "./state.js";
-import { EMPTY, html, joinHtml, replaceHtml, type Html } from "./html.js";
+import { EMPTY, html, replaceHtml, type Html } from "./html.js";
 import {
   HEADPHONE,
   ICON,
@@ -26,34 +26,34 @@ import { richLines, selected } from "./rich.js";
 import { markdown } from "./markdown.js";
 import { modelsLaterBar } from "./home.js";
 import { renderMain } from "./shell.js";
-import { txCard } from "./transcript.js";
-import { viewLive } from "./live.js";
+import { hidesTx, txCard, txToggle } from "./transcript.js";
+import { stoppedBar, stoppedTemplate, viewLive } from "./live.js";
 
 // ───────────────────────── meeting ─────────────────────────
 
 export function topMeeting(d: MeetingDetail): Html {
   const s = statusOf(d);
-  const back = html`<button class="back" data-action="home" title="${tr("Back (⌘[)")}" aria-label="${tr("Back to home")}">${ICON.back}</button>`;
+  const back = html`<button class="back" data-action="home" title="${tr("Back (⌘[)")}" aria-label="${tr("Back to home")}">${ICON.back}${ICON.home}</button>`;
   const more = html`<button class="btn icon" data-action="more" aria-label="${tr("More")}" title="${tr("More")}">${ICON.more}</button>`;
   if (s === "recording") {
-    const p = S.st!.recording!.paused;
-    return html`${back}<span class="pill rec${p ? " paused" : ""}"><span class="rec-dot"></span>${p ? tr("Pause") : tr("Recording")}</span><span class="grow"></span>${keepItem(d) ? more : ""}`;
+    return html`${back}<span class="grow"></span>${keepItem(d) ? more : ""}`;
   }
-  if (s === "processing" || s === "queued") {
-    return html`${back}<span class="pill"><span class="spinner"></span>${s === "queued" ? tr("Waiting") : tr("Creating notes")}</span><span class="grow"></span>${more}`;
-  }
-  if (s === "failed" && !d.notePath) {
-    return html`${back}<span class="pill fail">${tr("Could not create notes")}</span><span class="grow"></span>
-      <button class="btn primary" data-action="process">${tr("Retry")}</button>${more}`;
-  }
-  if (!d.notePath) {
-    return html`${back}<span class="pill">${tr("No notes yet")} · ${minutes(d.durationSec)}</span><span class="grow"></span>
-      <button class="btn primary" data-action="process">${tr("Create notes")}</button>${more}`;
-  }
-  return html`${back}<span class="pill ok">${ICON.check}${d.summary ? tr("Summarized") : tr("Transcript ready")} · ${minutes(d.durationSec)}</span>
-    <span class="grow"></span>
+  // The state and what comes next are on the page: the end of the row under the title, the card of a failed run.
+  if (s === "processing" || s === "queued" || !d.notePath) return html`${back}<span class="grow"></span>${more}`;
+  return html`${back}<span class="grow"></span>
     <button class="btn" data-action="exportMenu">${ICON.export}${tr("Export")}</button>
     ${more}`;
+}
+
+/** The title again, small, in the top bar: seen once the real one has scrolled away. A click goes back up to it. */
+export const topTitle = (d: MeetingDetail): Html =>
+  html`<button class="top-title" data-action="toTop" title="${tr("Back to the top")}" tabindex="-1">${d.title}</button>`;
+
+/** Whether the title is out of sight (on scrolling, and after a render). The bar has the class: it outlives a render. */
+export function patchTopTitle(): void {
+  const [doc, title] = [$(".doc"), $("#title")];
+  const gone = !!doc && !!title && title.getBoundingClientRect().bottom < doc.getBoundingClientRect().top + 6;
+  $("#topbar")!.classList.toggle("scrolled", gone);
 }
 
 /**
@@ -71,16 +71,26 @@ export function keepItem(d: MeetingDetail): Html | null {
 /** The recording is not here but on the user's other computer: its name. */
 export const recordingAway = (d: MeetingDetail): string | null => (d.audio.length ? null : d.recordedOn);
 
-/** One quiet line under the title: date · folder (click to move). Text, not pills; who spoke is the "Người nói" tab. */
-function metaOf(d: MeetingDetail): Html {
-  const parts = [html`<span>${`${dayLabel(d.createdAt)} · ${hhmm(d.createdAt)}`}</span>`];
+/**
+ * Under the title, the same while recording and after: when (unless the title is still only that), and the folder (a click moves it; only "add to a folder"
+ * while it has none). `end`: the one thing to do or see in this state, always in the same place: the recorder, "Create notes",
+ * the progress, the transcript's button. `tabs`: of finished notes, before the rest. The row stays in sight on scrolling.
+ * The summary template is chosen where the notes are made: "Create notes", the menu of the first tab.
+ */
+export function metaOf(d: MeetingDetail, end: Html = EMPTY, tabs: Html = EMPTY): Html {
   const f = folderOf(d);
-  parts.push(
-    html`<button class="meta-pick" data-action="folderMenu" title="${tr("Move to another folder")}" aria-haspopup="menu">${f?.name ?? tr("Unfiled")}${ICON.caret}</button>`,
-    templateMeta(d),
-  );
-  if (syncText(d)) parts.push(syncMark(d, true));
-  return html`<div class="meta">${joinHtml(parts, html`<span class="dot" aria-hidden="true">·</span>`)}</div>`;
+  const folder = f
+    ? html`<button class="meta-pill" data-action="folderMenu" title="${tr("Move to another folder")}" aria-haspopup="menu">${ICON.folderFull}<span class="name">${f.name}</span></button>`
+    : html`<button class="meta-pill only" data-action="folderMenu" title="${tr("Add to a folder")}" aria-label="${tr("Add to a folder")}" aria-haspopup="menu">${ICON.folderAdd}</button>`;
+  const day = dayLabel(d.createdAt);
+  const cut = day.indexOf(", ") + 1; // "Thứ Hai, 28/12": the weekday goes first when the row is narrow
+  const weekday = cut ? html`<span class="wd">${day.slice(0, cut)} </span>` : EMPTY;
+  const when = d.untitled
+    ? EMPTY
+    : html`<span class="meta-pill when" title="${day}">${ICON.calendar}<span>${weekday}${`${day.slice(cut).trim()} · ${hhmm(d.createdAt)}`}</span></span>`;
+  return html`<div class="doc-bar">${tabs}${when}${folder}<span class="grow"></span>${end}</div>${
+    syncText(d) ? html`<div class="meta">${syncMark(d, true)}</div>` : EMPTY
+  }`;
 }
 
 /**
@@ -89,8 +99,9 @@ function metaOf(d: MeetingDetail): Html {
  */
 export function templateSuggestBar(d: MeetingDetail): Html {
   const sug = d.templateSuggest;
-  if (summaryShown(d)) return EMPTY; // a finished summary: another template only through "Tóm tắt lại…"
-  if (!sug || d.template !== null || sug.id === templateOf(d) || !templates().some((x) => x.id === sug.id)) return EMPTY;
+  if (summaryShown(d)) return EMPTY; // a finished summary: the menu of its tab has the templates
+  if (!sug || d.template !== null || sug.id === (d.autoTemplate ?? templateOf(d)) || !templates().some((x) => x.id === sug.id))
+    return EMPTY;
   const name = templateName(sug.id);
   const text =
     sug.from === "recurring"
@@ -99,19 +110,8 @@ export function templateSuggestBar(d: MeetingDetail): Html {
   return html`<div class="tpl-note tpl-suggest">${ICON.info}<span class="grow">${text}</span><button class="btn" data-action="setTemplate" data-template="${sug.id}">${tr("Use “{name}”", { name })}</button><button class="btn icon" data-action="dismissTemplateSuggest" title="${tr("Dismiss")}" aria-label="${tr("Dismiss")}">${ICON.close}</button></div>`;
 }
 
-/**
- * The summary shown: its template, as text (a finished summary is not re-chosen here; another
- * template only through "Tóm tắt lại…" / "Tạo lại ghi chú…", which ask). Before there is one: the picker.
- */
-function templateMeta(d: MeetingDetail): Html {
-  const v = summaryShown(d);
-  if (v)
-    return html`<span title="${tr("Summary template")}">${tr("Template: {name}", { name: templateName(v.template, v.templateName) })}</span>`;
-  return html`<button class="meta-pick" data-action="templateMenu" title="${tr("Summary template")}" aria-haspopup="menu">${tr("Template: {name}", { name: templateName(templateOf(d)) })}${ICON.caret}</button>`;
-}
-
 /** The version shown, when it has a summary and no new run is under way. */
-function summaryShown(d: MeetingDetail): MeetingDetail["summaries"][number] | null {
+export function summaryShown(d: MeetingDetail): MeetingDetail["summaries"][number] | null {
   const v = d.summaries[d.activeSummary];
   const s = statusOf(d);
   return v?.hasSummary && s !== "processing" && s !== "queued" ? v : null;
@@ -121,7 +121,7 @@ function summaryShown(d: MeetingDetail): MeetingDetail["summaries"][number] | nu
 export const titleInput = (d: MeetingDetail) =>
   html`<h1 class="title-input" id="title" data-was="${d.title}" contenteditable="plaintext-only" spellcheck="false" role="textbox" aria-label="${tr("Meeting title")}">${d.title}</h1>`;
 
-/** Stop button, tray's "Dừng", detection popup: save the notes (the summary reads notes.md), then stop. */
+/** Stop button: save the notes, then stop. What comes next is asked in the same place (live.ts stoppedBar). */
 export async function requestStop(): Promise<void> {
   if (!S.st?.recording || S.st.busy) return;
   await flushNotes();
@@ -161,24 +161,23 @@ function notesStatus(): string {
 }
 
 /** The editor. `live`: during the meeting. `tab`: the tab above already names it, no heading (by class: keepNotes). */
-export function notesBox(d: MeetingDetail, where: "live" | "tab" | "page" = "page"): Html {
+export function notesBox(d: MeetingDetail, where: "live" | "tab" | "part" = "part"): Html {
   const n = notesOf(d);
-  const live = where === "live";
   return html`<section class="notes ${where}" id="notesBox" data-id="${d.id}">
     <div class="sec">${tr("My notes")}</div>
     <div class="notes-wrap"><button id="notesGrip" class="grip" data-action="noteMenu" title="${tr("Drag to move, click for options")}" aria-label="${tr("Line options")}" aria-haspopup="menu" tabindex="-1" hidden>${ICON.grip}</button><div id="myNotes" class="notes-area${n.text ? "" : " empty"}" contenteditable="true" data-rich data-lines role="textbox" aria-multiline="true" spellcheck="false" aria-label="${tr("My notes")}" data-ph="${tr("Write here: key points, decisions, action items…")}">${richLines(n.text)}</div></div>
-    <div class="notes-foot"><div class="notes-hint">${
-      live
-        ? tr(
-            "Fed into the summary when you stop: your points end up in the minutes, and names and numbers you type are used to fix misrecognized words.",
-          )
-        : d.notePath
-          ? tr(
-              "Included in the .md file (updated as you edit) and fed into the summary. To have the summary use your edits, click “Summarize again” (⋯ menu).",
-            )
-          : tr("Fed into the summary and the .md file when the notes are created.")
-    }</div><span class="notes-status" id="notesStatus" aria-live="polite">${notesStatus()}</span></div>
   </section>`;
+}
+
+/**
+ * What the notes are for and whether they are saved: the last thing in the column of a page with the editor, pinned to the
+ * bottom of the window (the editor takes the height between). Outside #notesBox, which outlives a redraw (keepNotes).
+ */
+export function notesFoot(d: MeetingDetail): Html {
+  const hint = d.notePath
+    ? tr("Included in the .md file. To have the summary use your edits, click “Summarize again” in the menu above.")
+    : tr("Fed into the summary; names and numbers you type help fix misheard words.");
+  return html`<div class="notes-foot"><span class="notes-hint">${hint}</span><span class="notes-status" id="notesStatus" aria-live="polite">${notesStatus()}</span></div>`;
 }
 
 /** The notes on the page and the cursor in them, before the view is rebuilt. */
@@ -202,9 +201,6 @@ export function keepNotes(held: ReturnType<typeof holdNotes>): void {
   const area = prev.querySelector<HTMLElement>("#myNotes");
   prev.className = slot.className;
   if (area && S.notes && !S.notes.dirty && !had && !showsNotes(area, S.notes.text)) setNotes(area, S.notes.text);
-  const hint = prev.querySelector(".notes-hint");
-  const newHint = slot.querySelector(".notes-hint");
-  if (hint && newHint) hint.textContent = newHint.textContent; // live → after the meeting
   slot.replaceWith(prev);
   if (area && had) {
     area.focus({ preventScroll: true });
@@ -277,12 +273,14 @@ export function notesTyped(text: string): void {
 export function viewMeeting(d: MeetingDetail): Html {
   const s = statusOf(d);
   if (s === "recording") return viewLive(d);
-  const parts = [html`<div class="split"><div class="doc"><div class="doc-inner">`, titleInput(d), metaOf(d), templateSuggestBar(d)];
+  const parts = [html`<div class="split"><div class="doc"><div class="doc-inner">`, titleInput(d)];
   if (s === "processing" || s === "queued") {
+    const state = html`<span class="pill"><span class="spinner"></span>${s === "queued" ? tr("Waiting") : tr("Creating notes")}</span>`;
+    parts.push(metaOf(d, state), templateSuggestBar(d));
     const steps = s === "processing" && S.st?.processing?.id === d.id ? S.st.processing.steps : [];
     if (s === "queued") parts.push(modelsLaterBar());
     parts.push(
-      // Processing: the header pill already says "Creating notes" with a spinner; the card is only the steps.
+      // Processing: the row above already says "Creating notes" with a spinner; the card is only the steps.
       html`<div class="card">${
         s === "queued"
           ? html`<div class="stage"><span class="spinner"></span><span>${
@@ -293,24 +291,23 @@ export function viewMeeting(d: MeetingDetail): Html {
           : stepsList(steps)
       }<p class="stage-note" id="stageNote">${stageNote()}</p></div>`,
     );
-    if (d.context) parts.push(html`<div class="card run-ctx">${contextBlock(d.context)}</div>`);
-    parts.push(notesBox(d));
+    parts.push(notesBox(d), notesFoot(d));
   } else if (s === "stopped" && !d.notePath) {
-    parts.push(
-      html`<div class="card"><h3>${tr("Without notes")}</h3><p>${tr("The recording is saved. Create a transcript and summary from it.")}</p>
-      <div class="actions"><button class="btn primary" data-action="process">${tr("Create notes")}</button></div></div>`,
-      notesBox(d),
-    );
+    // As while recording: the page stays put when it stops.
+    parts.push(metaOf(d, stoppedBar(d)), templateSuggestBar(d), notesBox(d, "live"), stoppedTemplate(d), notesFoot(d));
   } else if (s === "failed" && !d.notePath) {
     parts.push(
+      metaOf(d),
+      templateSuggestBar(d),
       html`<div class="card"><h3>${tr("Could not create notes")}</h3><p>${d.error ?? tr("Unknown error.")}</p>${d.run ? stepsList(d.run.steps) : EMPTY}
       <div class="actions"><button class="btn primary" data-action="process">${tr("Retry")}</button><button class="btn" data-action="openLog">${tr("View log")}</button></div></div>`,
       notesBox(d),
+      notesFoot(d),
     );
   } else {
     parts.push(noteBody(d));
   }
-  parts.push(html`</div></div>`, txCard(d), html`</div>`);
+  parts.push(html`</div></div>`, hidesTx(d) ? EMPTY : txCard(d), html`</div>`);
   return html`${parts}`;
 }
 
@@ -318,15 +315,11 @@ function noteBody(d: MeetingDetail): Html {
   const warns = [...d.captureWarnings.map((w) => WARN_TEXT[w]), ...d.noteWarnings.filter((w) => !HEADPHONE.test(w))];
   const unnamed = d.speakers.filter((x) => !x.named).length;
   if (!d.speakers.length && S.tab === "speakers") S.tab = "summary";
-  const hasNotes = !!(S.notes?.id === d.id ? S.notes.text : d.myNotes).trim();
   const tabs = html`<div class="segmented" role="tablist">
-        <button role="tab" class="${S.tab === "summary" ? "on" : ""}" data-action="tab" data-tab="summary">${tr("AI summary")}</button>
-        <button role="tab" class="${S.tab === "notes" ? "on" : ""}" data-action="tab" data-tab="notes">${tr("My notes")}${
-          hasNotes ? html`<span class="dot" title="${tr("With notes")}"></span>` : ""
-        }</button>${
+        ${docTab(d)}${
           d.speakers.length
             ? html`
-        <button role="tab" class="${S.tab === "speakers" ? "on" : ""}" data-action="tab" data-tab="speakers">${tr("Speakers")}${
+        <button role="tab" class="${S.tab === "speakers" ? "on" : ""}" aria-selected="${S.tab === "speakers"}" data-action="tab" data-tab="speakers">${tr("Speakers")}${
           unnamed
             ? html`<span class="badge" title="${tr("{n} unnamed voices", { n: unnamed })}">${unnamed}</span>`
             : html`<span class="n">${d.speakers.length}</span>`
@@ -337,7 +330,7 @@ function noteBody(d: MeetingDetail): Html {
   const foot = d.noteWarnings.some((w) => HEADPHONE.test(w))
     ? html`<div class="doc-foot">${tr("Without headphones, the “Me” track may also contain other people's voices.")}</div>`
     : "";
-  return html`${runPanel(d)}${versionsBar(d)}${warns.map(banner)}${tabs}${S.tab === "summary" ? html`${summaryBody(d)}` : S.tab === "notes" ? notesBox(d, "tab") : speakersBody(d)}${foot}`;
+  return html`${metaOf(d, txToggle(d), tabs)}${templateSuggestBar(d)}${versionsBar(d)}${warns.map(banner)}${S.tab === "summary" ? html`${summaryBody(d)}` : S.tab === "notes" ? notesBox(d, "tab") : speakersBody(d)}${runPanel(d)}${foot}${S.tab === "notes" ? notesFoot(d) : EMPTY}`;
 }
 
 function summaryBody(d: MeetingDetail): Html {
@@ -358,10 +351,24 @@ function summaryBody(d: MeetingDetail): Html {
   })}</div>`;
 }
 
+/**
+ * The first tab: the summary or the user's own notes, whichever is chosen in its menu (docMenu). Named after what it
+ * shows; a summary by its template, once that is not the general one. From another tab, a click only comes back.
+ */
+function docTab(d: MeetingDetail): Html {
+  const on = S.tab !== "speakers";
+  const v = summaryShown(d);
+  const [icon, name] =
+    S.tab === "notes"
+      ? [ICON.note, tr("My notes")]
+      : [ICON.sparkle, v && v.template !== "general" ? templateName(v.template, v.templateName) : tr("AI summary")];
+  return html`<button role="tab" class="doc-tab${on ? " on" : ""}" aria-selected="${on}" data-action="${on ? "docMenu" : "tab"}" data-tab="summary"${on ? html` aria-haspopup="menu"` : ""}>${icon}<span class="name">${name}</span>${ICON.caret}</button>`;
+}
+
 /** Names that can own an action item. */
 export const summaryPeople = (d: MeetingDetail): string[] => [...d.speakers.map((x) => x.display), ...S.voices.map((v) => v.name)];
 
-// ───────────────────────── steps and context ─────────────────────────
+// ───────────────────────── steps ─────────────────────────
 
 /** "4 s", "3 min 12 s": how long a step (or the run) took. */
 export function duration(ms: number): string {
@@ -403,43 +410,17 @@ export function patchSteps(): void {
   replaceHtml(el, stepsList(p.steps));
 }
 
-/** The context guessed while recording (live.ts thẻ bối cảnh), read-only: the options, which one was used, terms heard. */
-function contextBlock(c: MeetingContext): Html {
-  const used = c.about === null ? -1 : c.options.findIndex((o) => o.about === c.about);
-  const how =
-    c.about === null
-      ? tr("You chose none of these, so no context was used.")
-      : c.auto
-        ? tr("Used the AI's best guess.")
-        : tr("You picked this one.");
-  const opts = c.options.length
-    ? c.options.map(
-        (o, i) =>
-          html`<li class="ctx-opt static${i === used ? " on" : ""}">${i === used ? ICON.check : EMPTY}<span class="ctx-text">${o.about}</span><span class="ctx-score" title="${tr("How sure the AI is")}">${Math.round(o.score * 100)}%</span></li>`,
-      )
-    : [html`<li class="ctx-opt static on">${ICON.check}<span class="ctx-text">${c.about ?? ""}</span></li>`];
-  return html`<div class="run-sec"><span class="sec">${tr("Meeting context")}</span><span class="run-how">${how}</span></div>
-    <ul class="ctx-opts">${opts}</ul>${
-      c.heard.length
-        ? html`<div class="run-heard"><span class="run-how">${tr("Terms heard:")}</span> ${c.heard.map((t) => html`<span class="run-chip">${t}</span>`)}</div>`
-        : EMPTY
-    }`;
-}
-
-/** After the notes are made: one quiet line ("✓ Notes created · 8 steps · 3 min"), opens to the steps and the context. */
+/** After the notes are made: one quiet line at the end of the page ("✓ Notes created · 8 steps · 3 min"), opens to the steps. */
 function runPanel(d: MeetingDetail): Html {
   const r = d.run;
-  if (!r && !d.context) return EMPTY;
+  if (!r) return EMPTY;
   const open = S.runOpen === d.id;
-  const head = r
-    ? html`${r.ok ? html`<span class="step-mark">${ICON.check}</span>` : html`<span class="step-mark fail">${ICON.close}</span>`}<span>${
-        r.mode === "summary" ? tr("Summarized again") : r.mode === "fresh" ? tr("Notes created again") : tr("Notes created")
-      }</span><span class="run-sub">${tr("{n} steps", { n: r.steps.length })} · ${duration(r.endedAt - r.startedAt)}</span>`
-    : html`<span>${tr("Meeting context")}</span>`;
-  const ctxHint = d.context?.about ? html`<span class="run-sub run-about">· ${d.context.about}</span>` : EMPTY;
+  const head = html`${r.ok ? html`<span class="step-mark">${ICON.check}</span>` : html`<span class="step-mark fail">${ICON.close}</span>`}<span>${
+    r.mode === "summary" ? tr("Summarized again") : r.mode === "fresh" ? tr("Notes created again") : tr("Notes created")
+  }</span><span class="run-sub">${tr("{n} steps", { n: r.steps.length })} · ${duration(r.endedAt - r.startedAt)}</span>`;
   return html`<section class="run${open ? " open" : ""}">
-    <button class="run-head" data-action="runToggle" aria-expanded="${open}">${head}${ctxHint}<span class="grow"></span>${ICON.chev}</button>${
-      open ? html`<div class="run-body">${r ? stepsList(r.steps) : EMPTY}${d.context ? contextBlock(d.context) : EMPTY}</div>` : EMPTY
+    <button class="run-head" data-action="runToggle" aria-expanded="${open}">${head}<span class="grow"></span>${ICON.chev}</button>${
+      open ? html`<div class="run-body">${stepsList(r.steps)}</div>` : EMPTY
     }</section>`;
 }
 

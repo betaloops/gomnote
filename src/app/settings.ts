@@ -8,6 +8,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { MEETING_LANGUAGES, type MeetingLanguage } from "../core/asr.js";
+import { SUMMARY_LANGUAGES, type SummaryLanguage } from "../core/llm.js";
 import type { OwnKind } from "../core/cloud.js";
 import type { Config } from "../core/config.js";
 import type { SyncKind } from "../core/schema/sync.js";
@@ -146,6 +147,15 @@ export function writeMeetingLanguage(configFile: string, language: MeetingLangua
   writeSetting(configFile, "asr", "language", language);
 }
 
+export function isSummaryLanguage(v: unknown): v is SummaryLanguage {
+  return typeof v === "string" && (SUMMARY_LANGUAGES as readonly string[]).includes(v);
+}
+
+/** Cài đặt → Model AI: the language summaries are written in. */
+export function writeSummaryLanguage(configFile: string, language: SummaryLanguage): void {
+  writeSetting(configFile, "llm", "summaryLanguage", language);
+}
+
 /** What encrypts the key: Electron's safeStorage in the app, a fake in tests. */
 export interface Cipher {
   isEncryptionAvailable(): boolean;
@@ -168,6 +178,15 @@ export class KeyStore {
       return this.cipher.decryptString(Buffer.from(v, "base64")) || null;
     } catch {
       return null; // unreadable (other user, Keychain reset): as if no key
+    }
+  }
+
+  /** There is one, but it cannot be decrypted, or the file cannot be read: not the same as none. */
+  get unreadable(): boolean {
+    try {
+      return !!readJson(this.file)[this.field] && this.get() === null;
+    } catch {
+      return true;
     }
   }
 

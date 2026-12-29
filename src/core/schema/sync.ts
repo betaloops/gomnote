@@ -102,8 +102,13 @@ export type Contents = {
 };
 export type PartName = keyof Contents & string;
 
+/** Part of the library item that holds the API keys. Never in a file of `sync/`, which is not encrypted (SyncStore.saveBase). */
+export const API_KEYS = "keys";
+const keys = z.looseObject({ keys: z.record(z.string(), z.string().regex(/^\S+$/).max(1000)) });
+export type KeysPart = z.infer<typeof keys>;
+
 /** What the user can leave out on a computer (config `sync`). Everything else goes with the meetings. */
-export const SYNC_KINDS = ["mine", "terms", "templates", "contacts"] as const;
+export const SYNC_KINDS = ["mine", "terms", "templates", "contacts", "keys"] as const;
 export type SyncKind = (typeof SYNC_KINDS)[number];
 
 const KIND_OF: Record<string, SyncKind> = {
@@ -114,11 +119,12 @@ const KIND_OF: Record<string, SyncKind> = {
   voices: "contacts",
   // The voices in a meeting are as biometric as the contacts they belong to.
   voice: "contacts",
+  [API_KEYS]: "keys",
 };
 /** The choice that decides about part `name`; null = always synced. */
 export const syncKindOf = (name: string): SyncKind | null => KIND_OF[name.split("/")[0]!] ?? null;
 
-const SCHEMAS: Record<string, z.ZodType> = { info, mine, voice, summary, transcript, ...LIBRARY_SCHEMAS };
+const SCHEMAS: Record<string, z.ZodType> = { info, mine, voice, summary, transcript, ...LIBRARY_SCHEMAS, [API_KEYS]: keys };
 
 /** Written by a newer app in a way this one cannot read: left alone, never sent back. */
 export class NewerPartError extends Error {}

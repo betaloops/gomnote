@@ -100,6 +100,19 @@ describe("meetings", () => {
     expect(d.segments[1]!.end).toBe(9);
   });
 
+  it("untitled = named neither by the user nor by a summary", () => {
+    const root = path.join(tmp, "rec");
+    const id = recordSession();
+    const untitled = () => listMeetings(root)[0]!.untitled;
+    renameMeeting(root, id, "");
+    expect(untitled()).toBe(true);
+    updateSession(path.join(root, id), { autoTitle: "Kế hoạch quý 1" });
+    expect(untitled()).toBe(false);
+    updateSession(path.join(root, id), { autoTitle: undefined });
+    renameMeeting(root, id, "Họp dự án tuần 48");
+    expect(untitled()).toBe(false);
+  });
+
   it("renames, and rejects ids that could escape the recordings folder", () => {
     const root = path.join(tmp, "rec");
     const id = recordSession();

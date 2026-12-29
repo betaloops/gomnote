@@ -2,7 +2,20 @@
 import { $, B, MAC, S, applyTheme, cmdKey, pref } from "./state.js";
 import type { Route, SetPane, Tab, Theme } from "./state.js";
 import { html, setHtml, type HtmlValue } from "./html.js";
-import { ICON, folderOf, folderTemplate, folders, selFolder, statusOf, templateName, templateOf, templates, toast, tr } from "./ui.js";
+import {
+  ICON,
+  folderOf,
+  folderTemplate,
+  folders,
+  selFolder,
+  statusOf,
+  templateIcon,
+  templateName,
+  templateOf,
+  templates,
+  toast,
+  tr,
+} from "./ui.js";
 import { dropDraft, renderMain, renderSidebar } from "./shell.js";
 import { startNew } from "./home.js";
 import {
@@ -10,10 +23,12 @@ import {
   flushNotes,
   keepItem,
   loadCompare,
+  patchTopTitle,
   recordingAway,
   requestStop,
   stepDiff,
   stopPlaying,
+  summaryShown,
   tellNotesFocus,
   toggleSample,
 } from "./meeting.js";
@@ -21,19 +36,22 @@ import {
   RATES,
   closePlayer,
   ensurePlayer,
+  glide,
   isPlayingNow,
   markHeard,
   patchPlayer,
   pausePlayer,
   playPlayer,
+  playerTime,
   seekPlayer,
   wordTimeAt,
 } from "./player.js";
-import { flipTodo, renderTx, todoIndex, todoText, transcriptText } from "./transcript.js";
+import { closePeek, pinPeek, playPeek, silence } from "./peek.js";
+import { flipTodo, hidesTx, renderTx, todoIndex, todoText, transcriptText } from "./transcript.js";
 import { askAction } from "./line-ask.js";
 import { lineAction, settleLine } from "./line-edit.js";
 import { noteAction } from "./notes-edit.js";
-import { liveTermAct, pickAbout, setLiveFolder } from "./live.js";
+import { liveTermAct, pickAbout } from "./live.js";
 import { loadSettings } from "./settings.js";
 import { aiAct } from "./ai-models.js";
 import { closeLockDialog, openLockDialog } from "./lock.js";
@@ -92,6 +110,8 @@ export async function go(r: Route, o: { tab?: Tab } = {}): Promise<void> {
   S.route = r;
   if (changed) {
     void flushNotes();
+    closePeek();
+    S.txFor = null;
     stopPlaying(); // a voice sample: its stop button is on the page being left
     if (r.view !== "meeting" || r.id !== S.player?.id) closePlayer();
     // Until loadDetail resolves, state pushes re-render: never draw (or act on) the previous meeting under this route.
@@ -163,14 +183,12 @@ function moreMenu(anchor: HTMLElement, d: MeetingDetail): void {
     d.summary ? html`<button data-action="copySummary">${tr("Copy summary")}</button>` : "",
     d.segments.length ? html`<button data-action="copyTranscript">${tr("Copy transcript")}</button>` : "",
   ].filter((x) => x !== "");
+  // Making the notes again is in the menu of the first tab (docMenu).
+  const create = !busy && !d.notePath;
   showMenu(anchor, [
-    busy
-      ? ""
-      : d.notePath
-        ? html`<button data-action="resummarizeMenu">${tr("Summarize again")}…</button><button data-action="processMenu"${away ? html` disabled` : ""}>${tr("Recreate notes")}…</button>${away ? html`<div class="menu-note">${tr("The recording is on {computer}.", { computer: away })}</div>` : ""}`
-        : html`<button data-action="process">${tr("Create notes")}</button>`,
-    copy.length ? html`${busy ? "" : html`<hr>`}${copy}` : "",
-    html`<hr><button data-action="moveMenu">${tr("Move to folder…")}</button>`,
+    create ? html`<button data-action="process">${tr("Create notes")}</button>` : "",
+    copy.length ? html`${create ? html`<hr>` : ""}${copy}` : "",
+    html`${create || copy.length ? html`<hr>` : ""}<button data-action="moveMenu">${tr("Move to folder…")}</button>`,
     keep ?? "",
     html`<hr><button data-action="reveal">${tr("Show in folder")}</button>`,
     away && !d.run ? "" : html`<button data-action="openLog">${tr("View processing log")}</button>`,
@@ -202,30 +220,104 @@ function templateItems(action: string, current: string): HtmlValue[] {
 /** Last item of the template menus: Cài đặt → Mẫu tóm tắt. */
 const manageTemplates = () => html`<button data-action="manageTemplates">${tr("Manage templates…")}</button>`;
 
-/** The meeting's summary template: one of them, or back to its folder's when it has one. */
-export function templateMenu(anchor: HTMLElement, d: MeetingDetail): void {
-  const fromFolder = folderTemplate(folderOf(d));
-  showMenu(anchor, [
-    html`<div class="menu-head">${tr("Summary template")}</div>`,
-    ...templateItems("setTemplate", templateOf(d)),
-    d.template !== null && fromFolder
-      ? html`<hr><button data-action="setTemplate" data-template="">${tr("Use the folder's template ({name})", { name: templateName(fromFolder) })}</button>`
-      : html`<hr>`,
-    manageTemplates(),
-  ]);
+/** The version a template already has: by the model of the one shown if there is one, else the newest. -1 = none. */
+function versionWith(d: MeetingDetail, template: string): number {
+  const has = d.summaries.flatMap((v, i) => (v.hasSummary && v.template === template ? [i] : []));
+  if (has.includes(d.activeSummary)) return d.activeSummary;
+  const model = d.summaries[d.activeSummary]?.llmModel;
+  return has.findLast((i) => d.summaries[i]!.llmModel === model) ?? has.at(-1) ?? -1;
+}
+
+/** `now` first, then the templates that fit this meeting (else the first of the list), then "general". */
+function shortList(d: MeetingDetail, now: string): { list: string[]; fits: boolean } {
+  const known = templates().map((x) => x.id);
+  const fit = d.fitting.filter((x) => known.includes(x));
+  const near = (fit.length ? fit : known.filter((x) => x !== "general")).filter((x) => x !== now).slice(0, 3);
+  return { list: [...new Set([now, ...near, "general"])], fits: fit.length > 0 };
+}
+
+/** Beside "Create notes" of a stopped meeting: a template makes the notes with it right away. The button alone takes the checked one. */
+function createMenu(anchor: HTMLElement, d: MeetingDetail): void {
+  const now = d.autoTemplate ?? templateOf(d);
+  const { list, fits } = shortList(d, now);
+  const item = (x: string) =>
+    html`<button data-action="process" data-template="${x}" role="menuitemradio" aria-checked="${x === now}" title="${templates().find((t) => t.id === x)?.hint ?? ""}">${templateIcon(x)}<span class="grow">${templateName(x)}</span>${x === now ? ICON.check : ""}</button>`;
+  showMenu(
+    anchor,
+    [
+      html`<div class="doc-menu"><div class="menu-head">${fits ? tr("Templates that fit this meeting") : tr("Create notes with template")}</div>${list.map(item)}
+        <hr><button data-action="createMenuAll">${ICON.grid}<span class="grow">${tr("All templates…")}</span></button></div>`,
+    ],
+    { min: 240 },
+  );
 }
 
 /**
- * "Tóm tắt lại" / "Tạo lại ghi chú" from the ⋯ menu: pick the template first (the meeting's is checked). Main asks to
+ * The menu of the first tab: what it shows (the user's notes, the summary), the templates that fit this meeting, and
+ * making the notes again. A template that has a summary already shows it; another one makes it (main asks first).
+ */
+function docMenu(anchor: HTMLElement, d: MeetingDetail): void {
+  const v = summaryShown(d);
+  const now = v?.template ?? templateOf(d);
+  const known = templates().map((x) => x.id);
+  const { list, fits } = shortList(d, now);
+  const away = recordingAway(d);
+  const notes = !!(S.notes?.id === d.id ? S.notes.text : d.myNotes).trim();
+  const show = (tab: Tab, icon: HtmlValue, name: string, end: HtmlValue) =>
+    html`<button data-action="tab" data-tab="${tab}" role="menuitemradio" aria-checked="${S.tab === tab}">${icon}<span class="grow">${name}</span>${end}${S.tab === tab ? ICON.check : ""}</button>`;
+  const template = (x: string) => {
+    const on = !!v && x === now;
+    const made = !on && versionWith(d, x) >= 0;
+    return html`<button data-action="useTemplate" data-template="${x}" role="menuitemradio" aria-checked="${on}" title="${templates().find((t) => t.id === x)?.hint ?? ""}">${templateIcon(x)}<span class="grow">${templateName(x, v?.templateName)}</span>${made ? html`<span class="menu-n">${tr("Already made")}</span>` : ""}${on ? ICON.check : ""}</button>`;
+  };
+  showMenu(
+    anchor,
+    [
+      html`<div class="doc-menu">
+        ${show("notes", ICON.note, tr("My notes"), notes ? html`<span class="dot" title="${tr("With notes")}"></span>` : "")}
+        ${show("summary", ICON.sparkle, tr("AI summary"), "")}
+        <hr><div class="menu-head">${fits ? tr("Templates that fit this meeting") : tr("Summary template")}</div>
+        ${list.map(template)}
+        <button data-action="resummarizeMenu">${ICON.grid}<span class="grow">${tr("All templates…")}</span></button>
+        <button data-action="newTemplate">${ICON.plus}<span class="grow">${tr("New template")}</span></button>
+        <hr><button data-action="resummarize" data-template="${known.includes(now) ? now : ""}">${ICON.redo}<span class="grow">${tr("Summarize again")}</span></button>
+        <button data-action="processMenu"${away ? html` disabled` : ""}>${ICON.wave}<span class="grow">${tr("Recreate notes")}…</span></button>
+        ${away ? html`<div class="menu-note">${tr("The recording is on {computer}.", { computer: away })}</div>` : ""}
+      </div>`,
+    ],
+    { left: true, min: 280 },
+  );
+}
+
+/**
+ * "All templates…" / "Recreate notes…" of that menu: pick the template first (the meeting's is checked). Main asks to
  * confirm and only then makes it the meeting's own.
  */
-function rerunMenu(anchor: HTMLElement, d: MeetingDetail, action: "resummarize" | "process"): void {
-  showMenu(anchor, [
-    html`<div class="menu-head">${action === "resummarize" ? tr("Summarize again with template") : tr("Recreate notes with template")}</div>`,
-    ...templateItems(action, templateOf(d)),
-    html`<hr>`,
-    manageTemplates(),
-  ]);
+function rerunMenu(anchor: HTMLElement, d: MeetingDetail, action: "useTemplate" | "process"): void {
+  showMenu(
+    anchor,
+    [
+      html`<div class="menu-head">${action === "useTemplate" ? tr("All templates") : d.notePath ? tr("Recreate notes with template") : tr("Create notes with template")}</div>`,
+      ...templateItems(action, summaryShown(d)?.template ?? d.autoTemplate ?? templateOf(d)),
+      html`<hr>`,
+      manageTemplates(),
+    ],
+    { left: true },
+  );
+}
+
+/** Show version `i` of the notes; false = it could not. */
+async function showVersion(id: string, i: number): Promise<boolean> {
+  const r = await B.selectSummary(id, i);
+  if (!r.ok) {
+    toast(r.error ?? tr("Could not switch versions"));
+    return false;
+  }
+  S.todoWho = ""; // another model may name other owners
+  S.txCmp = null; // compared with the version shown before
+  await loadDetail();
+  void loadMeetings(); // title and progress in the list follow the version shown
+  return true;
 }
 
 /** A folder's default template, for its meetings without one of their own. */
@@ -251,7 +343,7 @@ export function exportMenu(anchor: HTMLElement, d: MeetingDetail): void {
   ]);
 }
 
-/** Scroll the transcript to the segment at `sec` and keep it highlighted until the next jump. */
+/** The transcript column is open: scroll it to the segment at `sec` and keep it highlighted until the next jump. */
 function jumpTo(sec: number): void {
   if (S.txQuery !== null) {
     S.txQuery = null;
@@ -272,7 +364,9 @@ function jumpTo(sec: number): void {
   if (!target) return;
   S.activeAt = Number(target.dataset.start);
   for (const r of rows) r.classList.toggle("active", r === target);
-  target.scrollIntoView({ block: "center", behavior: "smooth" });
+  const body = $("#txBody")!;
+  const [b, r] = [body.getBoundingClientRect(), target.getBoundingClientRect()];
+  glide(body, body.scrollTop + (r.top - b.top) - Math.max(8, (b.height - r.height) / 2));
 }
 
 export async function back(): Promise<void> {
@@ -422,14 +516,6 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       toast(tr("Moved to “{folder}”", { folder: to ? (folders().find((f) => f.id === to)?.name ?? tr("folder")) : tr("Unfiled") }));
       return;
     }
-    case "templateMenu": {
-      if (!S.detail) return;
-      const m = $("#menu")!;
-      if (!m.hidden && m.dataset.for === action) return closeMenu();
-      m.dataset.for = action;
-      templateMenu(el, S.detail);
-      return;
-    }
     case "setTemplate": {
       closeMenu();
       if (!S.detail) return;
@@ -473,7 +559,39 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       S.sideHidden = !S.sideHidden;
       pref.set("sideHidden", S.sideHidden ? "1" : "0");
       return renderMain(true);
+    case "toTop":
+      $(".doc")?.scrollTo({ top: 0, behavior: "smooth" });
+      return;
+    case "docMenu": {
+      if (!S.detail) return;
+      const m = $("#menu")!;
+      if (!m.hidden && m.dataset.for === action) return closeMenu();
+      m.dataset.for = action;
+      docMenu(el, S.detail);
+      return;
+    }
+    case "useTemplate": {
+      closeMenu();
+      const d = S.detail;
+      const to = el.dataset.template!;
+      if (!d) return;
+      const i = versionWith(d, to);
+      if (i < 0) {
+        await flushNotes();
+        if (await B.resummarize(id, to)) S.tab = "summary";
+        return;
+      }
+      if (i !== d.activeSummary && !(await showVersion(id, i))) return;
+      S.tab = "summary";
+      return renderMain(true);
+    }
+    case "newTemplate":
+      closeMenu();
+      S.setPane = "templates";
+      await go({ view: "settings" });
+      return act("tplBlank", el);
     case "tab":
+      closeMenu();
       S.tab = el.dataset.tab as Tab;
       renderMain(true);
       // Nothing written yet: the cursor is there, ready to write.
@@ -482,7 +600,23 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
     case "runToggle":
       if (S.route.view === "meeting") S.runOpen = S.runOpen === S.route.id ? null : S.route.id;
       return renderMain(true);
+    case "ctxToggle":
+      if (S.route.view === "meeting") S.ctxOpen = S.ctxOpen === S.route.id ? null : S.route.id;
+      return renderMain(true);
+    case "txToggle": {
+      const open = !$("#txBody");
+      S.txFor = open ? (S.detail?.id ?? null) : null;
+      closePeek();
+      if (!open) {
+        S.txQuery = null;
+        S.txCmp = null;
+        S.activeAt = null;
+        silence(); // its player goes with it
+      }
+      return renderMain(true);
+    }
     case "txSearch":
+      if (S.detail && hidesTx(S.detail)) S.txFor = S.detail.id;
       S.txQuery = "";
       renderMain(true);
       $<HTMLInputElement>("#txSearch")?.focus();
@@ -507,15 +641,27 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return renderMain(true);
     case "stop":
       return requestStop();
-    case "pause":
-      await B.pause();
+    case "continueRecording": {
+      await flushNotes();
+      const r = await B.continueRecording(id);
+      if (!r.ok) toast(S.st?.lastError ?? r.error ?? tr("unknown error"), 6000);
       return;
+    }
     case "resummarizeMenu":
     case "processMenu":
+    case "createMenuAll":
       if (!S.detail) return;
       $("#menu")!.dataset.for = action;
-      rerunMenu($('[data-action="more"]') ?? el, S.detail, action === "processMenu" ? "process" : "resummarize");
+      rerunMenu($(".doc-tab") ?? $(".btn-split") ?? el, S.detail, action === "resummarizeMenu" ? "useTemplate" : "process");
       return;
+    case "createMenu": {
+      if (!S.detail) return;
+      const m = $("#menu")!;
+      if (!m.hidden && m.dataset.for === action) return closeMenu();
+      m.dataset.for = action;
+      createMenu(el, S.detail);
+      return;
+    }
     case "process":
       closeMenu();
       await flushNotes();
@@ -524,7 +670,7 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
     case "resummarize":
       closeMenu();
       await flushNotes();
-      await B.resummarize(id, el.dataset.template || undefined);
+      if (await B.resummarize(id, el.dataset.template || undefined)) S.tab = "summary";
       return;
     case "exportAudio": {
       closeMenu();
@@ -638,7 +784,18 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       }
       return;
     case "jump":
-      return jumpTo(Number(el.dataset.t!));
+      return S.detail && hidesTx(S.detail) ? pinPeek(el) : jumpTo(Number(el.dataset.t!));
+    case "peekPlay":
+      return playPeek();
+    case "peekOpen": {
+      if (!S.detail || !S.peek) return;
+      const { sec } = S.peek;
+      S.txFor = S.detail.id;
+      renderMain(true);
+      closePeek(); // the column is there: what plays goes on in it
+      const p = S.player;
+      return p && isPlayingNow(p) ? markHeard(playerTime(p), true) : jumpTo(sec);
+    }
     case "playToggle": {
       const p = S.detail ? ensurePlayer(S.detail) : null;
       if (!p) return;
@@ -659,6 +816,7 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       if (!p || S.detail?.id !== p.id) return;
       const at = S.lastClick ? wordTimeAt(el, S.lastClick.x, S.lastClick.y) : null;
       seekPlayer(p, at ?? Number(el.dataset.start!));
+      if (S.peek && el.closest("#peek")) S.peek.played = true;
       if (!isPlayingNow(p)) await playPlayer(p);
       return;
     }
@@ -709,16 +867,8 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
     case "summaryVersion": {
       const i = Number(el.dataset.i!);
       if (!S.detail || !id || i === S.detail.activeSummary) return;
-      const r = await B.selectSummary(id, i);
-      if (!r.ok) {
-        toast(r.error ?? tr("Could not switch versions"));
-        return;
-      }
-      S.todoWho = ""; // another model may name other owners
-      S.txCmp = null; // compared with the version shown before
-      await loadDetail();
-      void loadMeetings(); // title and progress in the list follow the version shown
-      return renderMain(true);
+      if (await showVersion(id, i)) renderMain(true);
+      return;
     }
     case "todoWhoMenu": {
       const m = $("#menu")!;
@@ -831,13 +981,16 @@ export function installActions(): void {
       return;
     }
     if (el.tagName === "BUTTON" && (el as HTMLButtonElement).disabled) return;
+    // Resume comes where the stop button was: the second click of a double-click on stop must not go on recording.
+    if (e.detail > 1 && el.dataset.action === "continueRecording") return;
     if (
       !el.closest("#menu") &&
       ![
         "more",
         "exportMenu",
         "folderMenu",
-        "templateMenu",
+        "docMenu",
+        "createMenu",
         "folderTemplateMenu",
         "todoWhoMenu",
         "lineMenu",
@@ -856,10 +1009,6 @@ export function installActions(): void {
     if (t.id === "plSeek" && S.player) {
       S.player.dragging = false;
       patchPlayer();
-      return;
-    }
-    if (t.id === "liveFolder" && S.detail) {
-      void setLiveFolder(S.detail, t.value || null);
       return;
     }
     if (t.id === "uiLang") {
@@ -944,7 +1093,7 @@ export function installActions(): void {
       e.preventDefault();
       void act("tplSave", t);
     }
-    if (cmdKey(e) && e.key === "f" && $("#txBody")) {
+    if (cmdKey(e) && e.key === "f" && ($("#txBody") || S.detail?.segments.length)) {
       e.preventDefault();
       if (S.txQuery === null) void act("txSearch", t);
       else $<HTMLInputElement>("#txSearch")?.focus();
@@ -957,11 +1106,16 @@ export function installActions(): void {
       !e.ctrlKey &&
       S.route.view === "meeting" &&
       S.detail?.audio.length &&
-      (t === document.body || t.classList.contains("para"))
+      ($("#txBody") || S.peek) && // else there is no player to be seen
+      (t === document.body || t.id === "peek" || t.classList.contains("para"))
     ) {
       e.preventDefault();
-      void act("playToggle", t);
+      void act($("#txBody") ? "playToggle" : "peekPlay", t);
     }
+  });
+  document.addEventListener("scroll", (e) => (e.target as HTMLElement).classList?.contains("doc") && patchTopTitle(), {
+    capture: true, // it does not bubble
+    passive: true,
   });
   // Scrolling the transcript by hand pauses "follow the audio" for a moment (the scrollbar: a press on the box itself).
   document.addEventListener("wheel", (e) => (e.target as HTMLElement).closest?.("#txBody") && (S.userScrollAt = Date.now()), {
@@ -1009,6 +1163,7 @@ export function installActions(): void {
       const v = (t.textContent ?? "").replace(/\s+/g, " ").trim().slice(0, 200);
       if (v && v !== t.dataset.was && v !== S.detail.title) {
         S.detail.title = t.dataset.was = v;
+        S.detail.untitled = false;
         void B.rename(S.detail.id, v).then(loadMeetings);
       } else t.textContent = S.detail.title;
     },

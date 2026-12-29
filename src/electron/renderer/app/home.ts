@@ -1,7 +1,7 @@
 /** Home: meeting list by folder, search, new recording. */
 import { B, S } from "./state.js";
 import { fold } from "./search.js";
-import { EMPTY, html, type Html, type HtmlValue } from "./html.js";
+import { EMPTY, html, type Html } from "./html.js";
 import {
   ICON,
   clock,
@@ -11,7 +11,6 @@ import {
   gb,
   hhmm,
   minutes,
-  pct,
   selFolder,
   statusOf,
   syncMark,
@@ -30,30 +29,26 @@ export function rowSub(m: MeetingItem): string {
   const tags = f ? ` · ${f.name}` : "";
   switch (statusOf(m)) {
     case "recording":
-      return S.st?.recording?.paused
-        ? tr("Pause")
-        : `${tr("recording")} · ${clock((Date.now() - (S.st?.recording?.startedAt ?? Date.now())) / 1000)}${tags}`;
+      return `${tr("recording")} · ${clock((Date.now() - (S.st?.recording?.startedAt ?? Date.now())) / 1000)}${tags}`;
     case "processing":
-      return `${minutes(m.durationSec)} · ${tr("creating notes…")}`;
+      return `${minutes(m.durationSec)}${tags}`;
     case "queued":
       return `${minutes(m.durationSec)} · ${S.st?.queueWait ?? tr("waiting")}`;
     case "stopped":
-      return `${minutes(m.durationSec)}${tags} · ${tr("no notes yet")}`;
+      return `${minutes(m.durationSec)}${tags}`;
     case "failed":
       return `${minutes(m.durationSec)} · ${m.error ? m.error : tr("error while creating notes")}`;
     default:
-      return `${minutes(m.durationSec)}${tags}${m.todos ? ` · ${tr("{done}/{total} items done ({pct}%)", { done: m.todos.done, total: m.todos.total, pct: pct(m.todos) })}` : ""}`;
+      return `${minutes(m.durationSec)}${tags}${m.todos ? ` · ${tr("{done}/{total} items done", { done: m.todos.done, total: m.todos.total })}` : ""}`;
   }
 }
 
 function rowPill(m: MeetingItem): Html {
   switch (statusOf(m)) {
     case "recording":
-      return S.st?.recording?.paused
-        ? html`<span class="tag-pill wait">${tr("Pause")}</span>`
-        : html`<span class="tag-pill rec"><i></i>${tr("Recording")}</span>`;
+      return html`<span class="tag-pill rec"><i></i>${tr("Recording")}</span>`;
     case "processing":
-      return html`<span class="tag-pill busy">${tr("Processing")}</span>`;
+      return html`<span class="tag-pill busy">${tr("Creating notes")}</span>`;
     case "queued":
       return html`<span class="tag-pill wait">${tr("Waiting")}</span>`;
     case "failed":
@@ -79,7 +74,7 @@ export function viewHome(): Html {
   if (q) list = list.filter((m) => fold(m.title).includes(q) || fold(folderOf(m)?.name ?? "").includes(q));
   const f = selFolder();
   const title = f ? folderHead(f) : html`<h1 class="h1">${S.folderSel === "" ? tr("Unfiled") : tr("Meetings")}</h1>`;
-  const head = html`${title}${f || S.folderSel !== null ? "" : html`${modelsLaterBar()}${syncStoppedBar()}${updateBar()}${homeStats()}`}`;
+  const head = html`${title}${f || S.folderSel !== null ? "" : html`${homeStats()}${modelsLaterBar()}${syncStoppedBar()}${updateBar()}`}`;
   if (f && !S.meetings.some((m) => m.folder === f.id)) {
     return html`<div class="page home">${head}<div class="list-empty"><h2>${tr("Empty folder")}</h2>
       <p>${tr("New recordings started here go into this folder. To move an existing meeting, open it and click the folder name under its title.")}</p>
@@ -87,7 +82,7 @@ export function viewHome(): Html {
   }
   if (!S.meetings.length) {
     return html`<div class="page home">${head}<div class="list-empty"><h2>${tr("No meetings yet")}</h2>
-      <p>${tr("Start recording before the meeting and stop when it ends. A few minutes later you get a transcript and a summary.")}</p>
+      <p>${tr("Start recording before the meeting and stop when it ends. Then create the notes: a few minutes later you get a transcript and a summary.")}</p>
       <button class="btn primary big" data-action="new"><span class="wdot"></span>${tr("New recording")}</button></div></div>`;
   }
   if (!list.length) return html`<div class="page home">${head}<div class="list-empty">${tr("No matching meetings.")}</div></div>`;
@@ -142,16 +137,13 @@ function updateBar(): Html {
   return html`<div class="tpl-note tpl-suggest update-bar">${ICON.info}<span class="grow">${text}${u.notes ? ` ${u.notes}` : ""}</span>${button}<button class="btn icon" data-action="dismissUpdate" title="${tr("Later")}" aria-label="${tr("Later")}">${ICON.close}</button></div>`;
 }
 
-/** Stats strip above the full list: meetings, time recorded, open action items. */
+/** One line under the title of the full list: time recorded, open action items. */
 function homeStats(): Html {
   if (!S.meetings.length) return EMPTY;
   const sec = S.meetings.reduce((a, m) => a + (m.durationSec || 0), 0);
   const open = S.meetings.reduce((a, m) => a + (m.todos ? m.todos.total - m.todos.done : 0), 0);
-  const h = Math.floor(sec / 3600);
-  const min = Math.round((sec % 3600) / 60);
-  const time = h ? html`${h}<small>h</small> ${min}<small>m</small>` : html`${min}<small>m</small>`;
-  const stat = (k: string, v: HtmlValue) => html`<div class="stat"><span class="k">${k}</span><span class="v">${v}</span></div>`;
-  return html`<div class="stats">${stat(tr("Meetings"), String(S.meetings.length))}${stat(tr("Time recorded"), time)}${stat(tr("Open action items"), String(open))}</div>`;
+  const parts = [tr("{time} recorded", { time: minutes(sec) }), open ? tr("{n} open action items", { n: open }) : ""];
+  return html`<p class="home-sum">${parts.filter(Boolean).join(" · ")}</p>`;
 }
 
 // ───────────────────────── new meeting ─────────────────────────

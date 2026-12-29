@@ -12,7 +12,8 @@ Design notes: how this part works, why, and the measurements so far.
    **Job interview**, **User interview**.
 2. **Custom templates exist**, with headings, a description per group **and rules**. This is a deliberate exception to "No prompt editing
    box in the app" ([llm.md](llm.md), "Prompts in one place"): the user writes only the template's part; the shared prompt, schema and todo rules stay as they are.
-3. **Automatic template suggestion exists** (suggestion only, the user confirms).
+3. **Automatic template suggestion exists** (suggestion only, the user confirms). For the first notes, when nobody chose a template, "Create notes" takes the kind
+   the meeting clearly is and says which one before it is pressed ([below](#the-template-create-notes-takes)).
 4. **Note versions: one version per (model, template)**. "Summarize again" with another template keeps the old version.
 
 ## Meeting types considered
@@ -33,7 +34,7 @@ produced 54 action items because reports were treated as action items), **Review
 team / item / question, and the heading is that thing's name. No groups = free groups as in the General template. Built-in templates are in
 `domain/prompts/templates.ts`. `name`/`hint` are English i18n keys; the labels in the app are in `app/templates.ts` `BUILT_IN_LABELS`
 (written as `t("…")` directly in code so the i18n test picks up the keys; the test ties them to the domain's `name`/`hint`). Headings, guides and
-rules sent to the LLM should be written in Vietnamese like every prompt, and must not use a specific person / company / topic as an example
+rules sent to the LLM should be written in Vietnamese like every prompt (notes in English: `HEADINGS_EN` has the headings, a test asks for each), and must not use a specific person / company / topic as an example
 (measured with Qwen3-8B: the model copied the example verbatim into the notes).
 
 **A template only replaces the sections part**, it does not change the `SummaryOutput` schema: `renderNote`, `todos.ts` (ticks, filter by person), version
@@ -67,24 +68,50 @@ Runs after `applyRules`, after adding missed topics and restored action items/de
 ## Choosing a template and the run flow
 
 - `session.json.template`: the template the user picked for the meeting (absent = follow the folder). In `folders.json` each folder has
-  `template` (absent = General). Choice: the meeting's template → the folder's → General; an id that no longer exists (a deleted custom template) is skipped
+  `template` (absent = General). Choice: the meeting's template → the folder's → for the first notes the kind it clearly is → General; an id that no longer exists (a deleted custom template) is skipped
   (`resolveTemplate`).
 - The CLI does not read `folders.json` (its path depends on the app's isolated mode), so **the app picks the template and passes
-  `run --template <id>`** (`templateForRun`, `cli-runner.ts`). When the CLI runs `run --session` on its own, it uses the meeting's template; `--template`
+  `run --template <id>`** (`MeetingService.runTemplate`, `cli-runner.ts`). When the CLI runs `run --session` on its own, it uses the meeting's template; `--template`
   wins. `summarize --template`, `prompt --template --json` (prints the template's `summarySystem`) for the lab. Unknown id → error (a typo must not
   silently summarize with General).
-- App: the meeting's meta line has "Template: X ▾" **only while there is no summary** (recording, notes not created, error, processing).
-  The menu lists the templates with descriptions, plus "Use the folder's template" when the meeting has its own template and the folder also has one. The folder page has
-  "Default template: X ▾". While recording, changing the template goes through `RecordingSession.setTemplate` (because the recorder holds session.json).
-- **Once there is a summary**: the meta line only shows
-  "Template: X" (plain text, not clickable), where X is the template of the **version being viewed**. The template suggestion bar does not show. To use another template,
-  the only way is "Summarize again…" / "Recreate notes…" in the ⋯ menu; both commands ask for the template.
-- "Summarize again…" / "Recreate notes…" in the ⋯ menu open the template list (the current template has ✓) →
-  IPC `resummarize(id, template)` / `process(id, template)` → a confirmation dialog with a "Template: X" line, and "will replace the old version" only when a version
+- App: the line under the title has no template (date and folder only). It is chosen where the notes are made: the arrow of "Create notes" on a stopped meeting, below for one
+  with a summary. While recording only the suggestion bar can set one. The folder page has
+  "Default template: X ▾". While recording, setting the template goes through `RecordingSession.setTemplate` (because the recorder holds session.json).
+- **Once there is a summary**: the templates are in the menu of the first tab ([notes.md](notes.md#the-first-tab)); the meta line and the suggestion bar no longer show one.
+  The menu has the template of the **version being viewed** (✓), up to 3 that fit the meeting (below), General, "All templates…" (the whole list, with descriptions) and "New template".
+  - A template that already has a summary ("Already made") shows that version at once: same model as the one viewed if there is one, else the newest. Nothing runs.
+  - Another one makes it: IPC `resummarize(id, template)`.
+  - "Summarize again" keeps the template viewed. "Recreate notes…" opens the list first → `process(id, template)`.
+- Both IPC calls show a confirmation dialog with a "Template: X" line, and "will replace the old version" only when a version
   with the same (model, template) exists (`reprocessPlan(id, template)`). The template chosen here becomes the meeting's template **only after confirming**;
   cancelling changes nothing.
 - Versions: `SummaryVersion.template` + `templateName` (the name at run time, for custom templates renamed/deleted later); absent = General.
   `addSummaryVersion` replaces the version with the same (model, template), unless the user edited it ([notes.md](notes.md#editing-the-summary)). The "Version" chip reads "<model> · <template>" when the template is not General.
+
+## Templates that fit
+
+`fittingTemplates` (`domain/summarize/template-match.ts`) orders the templates for the menu of a finished meeting and for the arrow beside "Create notes" of a stopped one; `MeetingService.view` sends the best 3 as `MeetingDetail.fitting`.
+In code, no LLM: it runs each time a meeting is opened.
+
+- Cue words per built-in template (Vietnamese and English, no industry terms), whole words only. In the title they count 3, in the summary 1.5, in the transcript by how often per 1000 words
+  (at most 1), as an hour of talk has every word once.
+- The number of people who really spoke (≥ 5% of the speech) and the length: more than two people is not a 1:1, over 40 minutes is not a stand-up.
+  Left out while the speakers are not told apart (the live transcript of a stopped meeting): Me + Them would always look like a 1:1.
+- The folder's template and the one already suggested for this meeting (below) get a head start.
+- A user's own template: how many neighbouring word pairs of its name, hint and headings the title and the summary share.
+- Under a minimum score nothing is said to fit: the menu then shows the first templates of the list, under "Summary template".
+
+### The template "Create notes" takes
+
+Most people press the button and never open its arrow. So when neither the meeting nor its folder has a template, `clearTemplate` picks the one the meeting clearly is
+(`MeetingDetail.autoTemplate`): score ≥ 3.5 and at least 1 ahead of the next. Not sure = General.
+- The name is below the notes before the button is pressed ("Weekly team meeting · template picked from what was said"); a click opens the list.
+- Only built-in kinds, edited ones included. A user's own template is matched by the words of its headings, and an hour of talk has them all. The suggestion and the folder do not count.
+- Not stored in `session.json.template`: the recurring suggestion learns from what people chose, and would repeat a wrong guess every week.
+- It needs the transcript made while recording. Without one (live transcript off, or the model not there) it is General.
+- Measured on 25 real meetings, the way they look right after Stop (no title, no summary, speakers not told apart): 6 got a template, 19 General. All 4 weekly
+  meetings whose transcript scored highest got Weekly (3.8–5.4) and 2 got Review (4.0, 4.2). Below the limit were the wrong ones: "client" at 3.0–3.2 for talks that were not client meetings.
+  A fifth weekly meeting (best score: "client" 2.0) stays General. The limits were set on these same meetings, so they are not proven on others.
 
 ## Not measured yet
 

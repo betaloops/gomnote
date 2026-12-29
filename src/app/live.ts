@@ -26,6 +26,8 @@ export interface LiveDeps {
   spawn: (dir: string, part: number, h: { onEvent: (e: LiveEvent) => void; onExit: (child: WorkerProcess) => void }) => WorkerProcess;
   /** Straight to the window (no state push). */
   sendSegments: (s: Segment[]) => void;
+  /** The transcript so far of a meeting that is continued (app/live-transcript.ts). */
+  earlier?: (dir: string) => Segment[];
   sendPartial: (p: { track: string; start: number; text: string }) => void;
   log: (m: string) => void;
   /** SIGTERM → SIGKILL after this long. */
@@ -50,8 +52,13 @@ export class LiveWorker {
     return this.parts;
   }
 
+  /** A meeting is about to be continued: the window gets its transcript so far, then what is said from here on. */
+  load(dir: string): void {
+    this.segs = this.d.earlier?.(dir) ?? [];
+  }
+
   start(dir: string, part: number): void {
-    this.segs = [];
+    if (part === 0) this.segs = [];
     this.parts = {};
     const r = this.d.store.state.recording;
     if (!this.d.enabled()) {

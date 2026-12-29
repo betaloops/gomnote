@@ -65,6 +65,7 @@ type AsrView = import("../ipc/views.js").AsrView;
 type ModelsView = import("../ipc/views.js").ModelsView;
 type DownloadSummary = import("../ipc/views.js").DownloadSummary;
 type MeetingLanguage = import("../ipc/views.js").MeetingLanguage;
+type SummaryLanguage = import("../ipc/views.js").SummaryLanguage;
 type ModelNote = import("../ipc/views.js").ModelNote;
 type ModelItem = import("../ipc/views.js").ModelItem;
 type Bridge = import("../ipc/contract.js").Bridge;

@@ -1,10 +1,11 @@
 /**
- * `join`: stitch crash-restart parts (me.opus, me.1.opus, …) into one file per
- * track, at the packet level (no re-encode). The gap between parts (time the
- * app was down) is filled with silence so file time stays meeting time.
+ * `join`: stitch the parts of a recording (me.opus, me.1.opus, …) into one file per
+ * track, at the packet level (no re-encode). The time the app was down after a crash is
+ * filled with silence, a break the user took is left out (domain/recorder/parts.ts), so file
+ * time stays meeting time.
  *
  * Part start times come from each file's OpusTags (<PREFIX>_START_MS), so this
- * works even if session.json is lost.
+ * works even if session.json is lost (a break is then silence too).
  */
 import fs from "node:fs";
 import path from "node:path";
@@ -16,6 +17,8 @@ import { FRAME, FRAME_48, OggOpusFile, PRE_SKIP, SAMPLE_RATE, TAG } from "./opus
 import type { RecorderTrack } from "../../core/recorder.js";
 import { partFile, readSession } from "../storage/sessions.js";
 import type { Track } from "../../core/types.js";
+import type { RecordingPart } from "../../core/data.js";
+import { partOffsetMs } from "../../domain/recorder/parts.js";
 
 export interface PartFile {
   file: string;
@@ -77,8 +80,30 @@ function silencePacket(): Buffer {
   }
 }
 
-/** Join part files (in time order) into `out`. */
-export function joinParts(files: string[], out: string): { parts: number; gapsSec: number[] } {
+/**
+ * Parts that were never closed (a crash) get their end from their audio: the meeting's length counts them, and a part
+ * recorded later knows where they end.
+ */
+export function closeOpenParts(dir: string, parts: readonly RecordingPart[]): RecordingPart[] {
+  const lengthMs = (file: string) => {
+    try {
+      return readPart(file).length48 / 48;
+    } catch {
+      return 0; // missing, or nothing but its header
+    }
+  };
+  return parts.map((p) =>
+    p.endEpochMs === undefined
+      ? {
+          ...p,
+          endEpochMs: p.startEpochMs + Math.round(Math.max(...(["me", "them"] as const).map((t) => lengthMs(partFile(dir, t, p.n))))),
+        }
+      : p,
+  );
+}
+
+/** Join part files (in time order) into `out`. `known`: the parts of session.json, for the breaks left out. */
+export function joinParts(files: string[], out: string, known: readonly RecordingPart[] = []): { parts: number; gapsSec: number[] } {
   const parts = files.map(readPart).sort((a, b) => a.startEpochMs - b.startEpochMs);
   if (!parts.length) throw new Error("no parts to join");
   const base = parts[0]!.startEpochMs;
@@ -94,7 +119,8 @@ export function joinParts(files: string[], out: string): { parts: number; gapsSe
   const gapsSec: number[] = [];
   let end = 0;
   for (const p of parts) {
-    const offset = Math.round((p.startEpochMs - base) * 48);
+    const ms = known.some((k) => k.n === p.n) ? partOffsetMs(known, p.n) : p.startEpochMs - base;
+    const offset = Math.round(ms * 48);
     const gap = offset - pos();
     if (gap > 0) gapsSec.push(gap / 48000);
     while (offset - pos() >= FRAME_48 / 2) ogg.writePacket(silence, FRAME_48);
@@ -119,7 +145,7 @@ export function joinParts(files: string[], out: string): { parts: number; gapsSe
 
 /**
  * Files to feed the pipeline for a session folder: me.opus / them.opus, or the
- * joined files when a crash left several parts.
+ * joined files when there are several parts.
  */
 export function sessionTrackFiles(dir: string, log: (m: string) => void = () => {}): Record<RecorderTrack, string> {
   const out = {} as Record<RecorderTrack, string>;
@@ -140,7 +166,8 @@ export function sessionTrackFiles(dir: string, log: (m: string) => void = () => 
  */
 export function sessionAudioFile(dir: string, track: Track): string | null {
   // Without session.json (lost) the parts still say when they started (OpusTags): not an imported file.
-  const source = fs.existsSync(path.join(dir, "session.json")) ? readSession(dir).source : undefined;
+  const meta = fs.existsSync(path.join(dir, "session.json")) ? readSession(dir) : undefined;
+  const source = meta?.source;
   if (source) return track === "mixed" && fs.existsSync(path.join(dir, source)) ? path.join(dir, source) : null;
   if (track === "mixed") return null;
   const parts = trackParts(dir, track).map((n) => partFile(dir, track, n));
@@ -149,7 +176,7 @@ export function sessionAudioFile(dir: string, track: Track): string | null {
   const newest = Math.max(...parts.map((f) => fs.statSync(f).mtimeMs));
   if (fs.existsSync(joined) && fs.statSync(joined).mtimeMs >= newest) return joined;
   const tmp = path.join(dir, `.${track}.joined.${process.pid}.tmp`);
-  joinParts(parts, tmp);
+  joinParts(parts, tmp, meta?.parts);
   replaceFile(tmp, joined);
   return joined;
 }

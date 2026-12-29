@@ -69,7 +69,7 @@ export class LineAssistant {
           if (run.stopped !== null) throw new Error("stopped");
           return ask === "check"
             ? await checkLine(llm, x.raw, { ...x, context, english: lang() === "en" })
-            : await shortenLine(llm, x.raw, context);
+            : await shortenLine(llm, x.raw, context, x.written);
         } finally {
           await llm.stop?.();
           if (this.run === run) this.run = null;

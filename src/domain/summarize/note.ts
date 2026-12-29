@@ -6,9 +6,10 @@
  * brackets or ranges, topic bullets repeating an action item) is a rule on fields. Pure, no I/O.
  */
 import { z } from "zod";
+import type { MeetingLanguage } from "../../core/asr.js";
 import type { SummaryTemplate } from "../../core/data.js";
 import { formatTime } from "../output/markdown.js";
-import { OTHER_HEADING } from "../prompts/summary.js";
+import { isTodoHeading, NOTE_WORDS } from "../prompts/language.js";
 
 /** A time the model gives: "hh:mm:ss" from the transcript, or "" when the idea needs none. */
 const Time = z.string();
@@ -48,11 +49,10 @@ export interface MeetingNote {
   sections: NoteSection[];
 }
 
-export const TODO_HEADING = "Việc cần làm";
-/** Decisions of the part notes the combined note dropped (summarize.ts restoreMarked), when no point is near in time. */
-export const RESTORED_DECISIONS = "Điều đã chốt khác";
-/** The line that stands for an empty action list. */
-export const NO_TODOS = "- Không có việc cụ thể.";
+/** The words code writes into Vietnamese notes; English ones: NOTE_WORDS.en. */
+export const TODO_HEADING = NOTE_WORDS.vi.todos;
+export const RESTORED_DECISIONS = NOTE_WORDS.vi.restored;
+export const NO_TODOS = NOTE_WORDS.vi.noTodos;
 
 const TS = String.raw`(\d{1,2}):(\d{2})(?::(\d{2}))?`;
 /** A timestamp written into the text: "[00:01:57]", "(00:01:57)", "[00:01:57–00:02:06]", "(a–b)". */
@@ -74,16 +74,16 @@ function cleanText(raw: string): { text: string; t: string | null } {
   const first = new RegExp(String.raw`[[(]\s*${TS}`).exec(s);
   s = s.replace(TS_IN_TEXT, "");
   // "(hạn: không rõ)": an unknown deadline is left out, as the prompt says.
-  s = s.replace(/\s*[(（]\s*(?:hạn|deadline)\s*[:：]\s*(?:không rõ|chưa rõ|chưa có)\s*[)）]/giu, "");
+  s = s.replace(/\s*[(（]\s*(?:hạn|deadline)\s*[:：]\s*(?:không rõ|chưa rõ|chưa có|unclear|unknown)\s*[)）]/giu, "");
   s = s.replace(/\s{2,}/g, " ").trim();
   return { text: s, t: first ? first[0].replace(/^[[(]\s*/, "") : null };
 }
 
-const PRONOUN = /^(?:em|anh|chị|chi|bạn|mình|ad|cậu|tớ)$/i;
-const UNKNOWN = /^\(?\s*(?:không rõ|chưa rõ|chưa có|n\/a|unknown)\s*\)?$/i;
+const PRONOUN = /^(?:em|anh|chị|chi|bạn|mình|ad|cậu|tớ|i|you|he|she|we|they)$/i;
+const UNKNOWN = /^\(?\s*(?:không rõ|chưa rõ|chưa có|n\/a|unknown|unclear|unassigned)\s*\)?$/i;
 /** "Em gửi file…" → the pronoun names nobody. A capitalized word after it is a name ("Anh Nam"). */
 const LEADING_PRONOUN = /^(?:[Ee]m|[Aa]nh|[Cc]hị|[Bb]ạn|[Mm]ình|[Aa]d|[Cc]ậu|[Tt]ớ)\s*[:,–-]?\s+(?=\p{Ll})/u;
-const LEADING_UNKNOWN = /^\(không rõ\)\s*[:,–-]?\s*/iu;
+const LEADING_UNKNOWN = /^\((?:không rõ|unclear)\)\s*[:,–-]?\s*/iu;
 
 /** Owner of a task: a name, or "" for a pronoun / "(không rõ)". The brackets are added when writing, not kept. */
 function cleanOwner(raw: string): string {
@@ -186,7 +186,7 @@ export function applyRules(out: SummaryOutput, o: { duration?: number } = {}): M
     const heading = cleanHeading(s.heading);
     const { points } = items({ points: s.points }, duration);
     // A section named like the action list: its points are actions the model put in the wrong place.
-    if (itemKey(heading) === itemKey(TODO_HEADING)) {
+    if (isTodoHeading(heading)) {
       // A task is one line: its details follow the colon.
       todos.push(
         ...points.map(({ text, t, details }) => ({
@@ -237,10 +237,11 @@ function sameGroup(a: string, b: string): boolean {
  * repeating slot ("one per person") in the model's order at that slot, and anything else last under "Khác" — content
  * is never dropped for not fitting. A template without groups leaves the note as it is.
  */
-export function fitTemplate(n: MeetingNote, t: SummaryTemplate | undefined): MeetingNote {
+export function fitTemplate(n: MeetingNote, t: SummaryTemplate | undefined, language: MeetingLanguage = "vi"): MeetingNote {
   if (!t?.sections.length) return n;
   const slots: NoteSection[][] = t.sections.map(() => []);
   const other: NotePoint[] = [];
+  const words = NOTE_WORDS[language];
   const each = t.sections.findIndex((x) => x.each);
   for (const s of n.sections) {
     const fixed = t.sections.findIndex((x) => !x.each && sameGroup(x.heading, s.heading));
@@ -248,12 +249,12 @@ export function fitTemplate(n: MeetingNote, t: SummaryTemplate | undefined): Mee
       const slot = slots[fixed]!;
       if (slot.length) slot[0]!.points.push(...s.points);
       else slot.push({ heading: t.sections[fixed]!.heading, points: [...s.points] });
-    } else if (each >= 0 && !sameGroup(s.heading, OTHER_HEADING) && !sameGroup(s.heading, RESTORED_DECISIONS))
+    } else if (each >= 0 && !sameGroup(s.heading, words.other) && !sameGroup(s.heading, words.restored))
       slots[each]!.push({ ...s, points: [...s.points] });
     else other.push(...s.points);
   }
   const sections = slots.flat().filter((s) => s.points.length);
-  if (other.length) sections.push({ heading: OTHER_HEADING, points: other });
+  if (other.length) sections.push({ heading: words.other, points: other });
   return { ...n, sections };
 }
 
@@ -280,10 +281,11 @@ export function addTopic(n: MeetingNote, name: string, add: { points: NotePoint[
  * `- [ ] (<Tên>) <việc> [hh:mm:ss]`; a point's details are indented under it; no task = one plain line, which is not a checkbox.
  * The owner in brackets so a glance down the list tells who takes what (renderer markdown.ts reads it back).
  */
-export function renderNote(n: MeetingNote): string {
+export function renderNote(n: MeetingNote, language: MeetingLanguage = "vi"): string {
+  const words = NOTE_WORDS[language];
   const at = (t: number | null) => (t === null ? "" : ` [${formatTime(t)}]`);
-  const todos = n.todos.length ? n.todos.map((x) => `- [ ] ${x.owner ? `(${x.owner}) ` : ""}${x.text}${at(x.t)}`) : [NO_TODOS];
+  const todos = n.todos.length ? n.todos.map((x) => `- [ ] ${x.owner ? `(${x.owner}) ` : ""}${x.text}${at(x.t)}`) : [words.noTodos];
   const lines = (p: NotePoint) => withDetails(p).map((x, i) => `${i ? "  " : ""}- ${x.text}${at(x.t)}`);
   const sections = n.sections.flatMap((s) => ["", `## ${s.heading}`, ...s.points.flatMap(lines)]);
-  return [`## ${TODO_HEADING}`, ...todos, ...sections].join("\n");
+  return [`## ${words.todos}`, ...todos, ...sections].join("\n");
 }

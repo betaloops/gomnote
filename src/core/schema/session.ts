@@ -52,7 +52,14 @@ export const SessionSchema = z.looseObject({
   heardTerms: z.array(z.string()).optional(),
   autoTitle: z.string().optional(),
   termHints: z.array(termHint).optional(),
-  parts: z.array(z.looseObject({ n: z.number().int().nonnegative(), startEpochMs: z.number(), endEpochMs: z.number().optional() })),
+  parts: z.array(
+    z.looseObject({
+      n: z.number().int().nonnegative(),
+      startEpochMs: z.number(),
+      endEpochMs: z.number().optional(),
+      offsetMs: z.number().nonnegative().optional(),
+    }),
+  ),
   warnings: z
     .array(z.looseObject({ code: z.enum(["no-system-audio", "device-changed", "no-mic"]), part: z.number(), ms: z.number() }))
     .default([]),

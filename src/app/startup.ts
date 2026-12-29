@@ -5,8 +5,9 @@
  */
 import fs from "node:fs";
 import type { Config } from "../core/config.js";
+import { closeOpenParts } from "../adapters/recorder/join.js";
 import { GlossaryRepo } from "../adapters/storage/glossary.js";
-import { updateSession, SessionRepo } from "../adapters/storage/sessions.js";
+import { readSession, updateSession, SessionRepo } from "../adapters/storage/sessions.js";
 import { relinkNotes } from "./meetings.js";
 import { appProvider, writeProvider } from "./settings.js";
 
@@ -76,6 +77,6 @@ export function crashedSessions(root: string): { dir: string; id: string; title:
 
 /** A crashed session the user does not continue: stopped, with what was recorded (`process`: notes made now). */
 export function closeCrashed(s: { dir: string; id: string }, o: { process: boolean; enqueue: (id: string) => void }): void {
-  updateSession(s.dir, { status: "stopped" });
+  updateSession(s.dir, { status: "stopped", parts: closeOpenParts(s.dir, readSession(s.dir).parts) });
   if (o.process) o.enqueue(s.id);
 }

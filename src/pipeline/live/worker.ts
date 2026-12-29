@@ -36,6 +36,7 @@ import type { Segment } from "../../core/types.js";
 import { renderChunk, type Chunk } from "../../domain/vad/chunker.js";
 import { SileroStream, VAD_FRAME_SEC } from "../../adapters/vad/silero.js";
 import { planLive } from "../../domain/live/plan.js";
+import { partOffsetMs } from "../../domain/recorder/parts.js";
 import { LiveTerms } from "./terms.js";
 import { appendLive, type LiveLine } from "./store.js";
 import { LatencyValve } from "../../domain/live/valve.js";
@@ -89,9 +90,9 @@ export async function runLive(
   const part = o.part ?? Math.max(...meta.parts.map((p) => p.n));
   const partInfo = meta.parts.find((p) => p.n === part);
   if (!partInfo) throw new Error(`live: no part ${part} in ${dir}`);
-  // Meeting time of this part's t=0 (join puts parts at their wall-clock offset).
+  // Meeting time of this part's t=0 (join puts it there too).
   const partStartEpoch = partInfo.startEpochMs;
-  const offsetSec = (partStartEpoch - meta.parts[0]!.startEpochMs) / 1000;
+  const offsetSec = partOffsetMs(meta.parts, part) / 1000;
   // Tags picked while recording reach the next chunk (prompt) and what the app shows (lexicon).
   const terms = new LiveTerms(cfg, dir, log);
   const vadModel = resolveModelPath("silero-vad", cfg.paths.modelsDir);
