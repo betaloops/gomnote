@@ -97,8 +97,14 @@ export interface State {
   settings: AiSettings | null;
   /** Per cloud service: result of the last check of its key. */
   keyStatus: Partial<Record<KeyOwner, Status>>;
-  /** Provider whose model is being typed by hand ("Nhập tên khác…"). */
-  customModel: ApiProviderId | "claude-code" | null;
+  /** The text service's model is being typed by hand ("Nhập tên khác…"). */
+  customModel: boolean;
+  /** The model a custom service is trying, by task. */
+  customTrying: Partial<Record<"asr" | "llm", string>>;
+  /** The form for the address and key of a custom service (ai-custom.ts); not in it = as it is, open only without an address. */
+  customForm: Partial<Record<"asr" | "llm", Status>>;
+  /** The model names it lists, once asked for. */
+  customOffered: Partial<Record<"asr" | "llm", Promise<string[]>>>;
   /** AI models pane: cards of cloud services the user opened or closed; not in it = open while it needs connecting. */
   aiCards: Partial<Record<KeyOwner | "claude-code", boolean>>;
   /** Services whose key is being replaced. */
@@ -313,7 +319,10 @@ export const S: State = {
   peekTimer: null,
   settings: null,
   keyStatus: {},
-  customModel: null,
+  customModel: false,
+  customTrying: {},
+  customForm: {},
+  customOffered: {},
   aiCards: {},
   keyEdit: {},
   claudeStatus: null,

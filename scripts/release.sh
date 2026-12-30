@@ -186,12 +186,16 @@ if (( ! adhoc )); then
   zip="release/$name-$version-arm64.zip"
   mv -f "$work/app.zip" "$zip"
   repoUrl="$(node -p 'require("./package.json").repository.url.replace(/^git\+|\.git$/g, "")')"
-  say "self-update: upload $zip next to the .dmg (release v$version on GitHub), then in src/release.ts of $id-cloud, last:"
+  say "self-update: upload $zip next to the .dmg (release v$version on GitHub), then in RELEASES, src/release.ts of $id-cloud, last:"
   cat >&2 <<END
-  mac: {
-    url: "$repoUrl/releases/download/v$version/$(basename "$zip")",
-    bytes: $(stat -f %z "$zip"),
-    sha256: "$(shasum -a 256 "$zip" | cut -d' ' -f1)",
+  "darwin-arm64": {
+    version: "$version",
+    notes: "",
+    file: {
+      url: "$repoUrl/releases/download/v$version/$(basename "$zip")",
+      bytes: $(stat -f %z "$zip"),
+      sha256: "$(shasum -a 256 "$zip" | cut -d' ' -f1)",
+    },
   },
 END
 fi

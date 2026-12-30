@@ -13,6 +13,24 @@ Design notes: how this area works, why, and the measurements we have.
   (the app's Settings are the exception: which engine to offer the user is a product question). Adding an engine = adapter + id in `ASR_ENGINES`
   + 1 entry in the table; the `Config` type and schema follow automatically.
 
+## Custom: a service by its base URL
+
+"Custom" in Settings → AI models → Speech model is `asr.engine: "openai-compatible"`: any service with OpenAI's `/audio/transcriptions` (OpenRouter, Groq, a Whisper server on this computer).
+What it has in common with Custom for text (address, key, sharing one service for both, https): [llm.md](llm.md#custom-a-service-by-its-base-url).
+
+- Config: `asr.cloud` (`baseUrl`, `model`, `models` = the names used so far). Near-live, one request per VAD chunk, layer 1 as `prompt`, the meeting's language forced.
+- **The key** is in `secrets.json` (`customSpeechApiKey`) and reaches the CLI as `GOMNOTE_CUSTOM_SPEECH_API_KEY`. A config written by hand can name another variable (`asr.cloud.apiKeyEnv`); a key
+  typed in the app replaces it.
+- **Timestamps.** `verbose_json` with segments is asked for. A model that turns it down (HTTP 400/422) is asked for `json`, and its chunk becomes one segment of up to 30 s: times are coarse, and a chunk
+  with several people gets one speaker. The card says so. OpenRouter: 30 of its 40 speech models list `verbose_json` (December 2026); only those are suggested, the others can be typed.
+- **Segments without a leading space** get one: `joinSplitWords` takes a missing space for a word cut in two and would glue "của" and "tôi" together.
+- **Names to suggest**: `GET /audio/transcriptions/models` (OpenRouter, whose `/models` has no speech models), else those of `/models` that sound like speech recognition (`src/adapters/custom-service.ts`).
+- **A new model is tried** with a two-second tone made by the app, never with a recording: it proves address, key, model and language, not quality.
+- 429, 5xx and no connection are tried again, 4 requests at most (2, 4, 8 s, or `Retry-After` up to 20 s).
+- **On this computer** the app calls it "on-device". Its memory is not ours to check: no RAM gate, and it is not unloaded before the local LLM.
+- **Not done:** word timestamps (they come outside the segments), so no split at long silences, no doubtful words, and the player marks sentences, not words.
+- **Not measured yet:** WER of any of these models. **Not run yet** against a real service with a key.
+
 ## Doubtful words by confidence
 
 - `src/domain/asr/confidence.ts` doubtful words by ASR confidence (step 1 of "doubtful word review",

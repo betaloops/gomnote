@@ -36,14 +36,14 @@ src/
   core/        shared types, no dependencies: app.ts (product name), types, config, schema/ (zod), i18n/, pipeline-events,
                errors.ts (errors recognized with instanceof: DataFileError, HttpError, SlowLlmError, RamError, TermExistsError);
                interfaces + data: asr.ts (AsrEngine), llm.ts (LLMProvider), recorder.ts (recorder protocol, RecorderSource),
-               live.ts (near-live worker events), cloud.ts (CloudClient: the optional account), data.ts (session.json, note.json, voices, glossary, folders, summary templates)
+               live.ts (near-live worker events), cloud.ts (CloudClient: the optional account), custom.ts ("Custom": a service by its base URL), data.ts (session.json, note.json, voices, glossary, folders, summary templates)
   domain/      pure logic, no I/O: prompts/ (all text sent to the LLM, built-in summary templates), vad/ (chunker, speech regions),
                asr/ (hallucination, confidence), lang/ (layers 1/3/4, term suggestions while recording, context guessing), speaker/ (clustering,
                voice library, vectors), output/ (notes, diff, action items, PDF page), summarize/ (summary, structured notes, template suggestion),
                live/ (chunk plan, valve), meeting-detect/ (detector, popup), recorder/ (aligner, level, parts), folders/, account/ (Pro feature states), sync/ (recovery code, meeting ↔ parts, merging meetings and the library)
   adapters/    interface implementations, with I/O; one subfolder per adapter: asr/ (whisper-local/, openai-compatible/,
                soniox/ (async + real-time protocol), hosted/ (our own, for Pro) + engine.ts), llm/ (anthropic/, openai/, llama-local/, claude-code/, cloud/ (our own, for Pro) + index.ts, apis.ts,
-               sse.ts), recorder/ (session, opus, join + desktop-capturer/ (Electron source, used only by electron/), mock/ (audio-mock),
+               sse.ts), custom-service.ts (what a "Custom" service offers), recorder/ (session, opus, join + desktop-capturer/ (Electron source, used only by electron/), mock/ (audio-mock),
                native-helper/ (JSON-lines)), audio/, vad/silero, speaker/ (CAM++, diarize, provisional names), models/ (registry, RAM gate,
                free-port), meeting-detect/ (helper), cloud/ (client of the project's server, sign-in listener, relay for our own models and what their errors mean, encryption of synced data), dataset/, storage/ (data file repos: SessionRepo, NoteRepo, VoiceRepo,
                GlossaryRepo + LexiconRepo, FolderRepo, TemplateRepo)
@@ -52,7 +52,7 @@ src/
   app/         app use cases, no Electron: recording, queue (creating notes), live, live-transcript (read back after a stop), live-terms + live-context (suggestions while recording), line-ask (the LLM on one line of a summary),
                meeting-service + meetings (editing meetings), folders, templates, terms + term-queue, models (model downloads),
                model-picks (what is said about each model), model-prices (cost estimate), ai-settings + settings, meeting-detect, account (optional sign-in, profile sync, Pro features), cloud-llm (our own models: versions, relay), sync, sync-engine, sync-files, sync-library (sync between computers: keys; sending, receiving, merging; the files of a meeting; folders, terms, templates, contacts), profile, startup, store (AppState), prefs, stage (progress), cli-runner, onboarding
-  electron/    main.ts (composition root) + main/ (windows, menus, tray icon outside macOS, pdf: page → PDF file, ipc-handlers: dialogs + calls into app/), ipc/, renderer/
+  electron/    main.ts (composition root) + main/ (windows, menus, tray icon outside macOS, presence: Dock + login item, pdf: page → PDF file, ipc-handlers: dialogs + calls into app/), ipc/, renderer/
   cli/
 test/          same layers as src/: core/, domain/, adapters/, pipeline/, app/, electron/ (tests for that layer's modules),
                architecture/ (dependency rules between layers), fixtures/

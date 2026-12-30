@@ -4,7 +4,6 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import {
   appProvider,
-  isAppAsrEngine,
   isProvider,
   KeyStore,
   keyHint,
@@ -104,8 +103,6 @@ describe("Soniox settings", () => {
     writeAsrEngine(f, "soniox");
     expect(JSON.parse(fs.readFileSync(f, "utf8"))).toEqual({ asr: { model: "small", engine: "soniox" }, llm: { provider: "local" } });
     expect(loadConfig(f).asr.engine).toBe("soniox");
-    expect(isAppAsrEngine("soniox")).toBe(true);
-    expect(isAppAsrEngine("openai-compatible")).toBe(false);
   });
   it("two keys share secrets.json without touching each other", () => {
     const f = path.join(tmp, "secrets.json");

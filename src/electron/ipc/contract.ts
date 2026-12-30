@@ -14,6 +14,7 @@
 import type {
   AiSettings,
   ApiProviderId,
+  AsrEngineId,
   AppState,
   BrowserAccess,
   FeatureId,
@@ -22,6 +23,7 @@ import type {
   LineProposal,
   LivePartial,
   MeetingDetail,
+  GeneralSwitch,
   MeetingDetectState,
   MeetingItem,
   MicAccess,
@@ -170,15 +172,23 @@ export interface IpcMethods {
   setClaudeCodeModel: M<[m: string], WithSettings>;
   /** Version of the project's own models (config llm.cloud.model, asr.hosted.model); refused without Pro. */
   setCloudModel: M<[kind: "text" | "speech", m: string], WithSettings>;
+  /** "Custom" (config llm.custom, asr.cloud): address and key, saved when the service answers. An empty key keeps the one of the same address. */
+  connectCustom: M<[kind: "text" | "speech", c: { baseUrl: string; key: string }], WithSettings>;
+  /** A new name is saved when the model answers a short question, or listens to a short tone. */
+  setCustomModel: M<[kind: "text" | "speech", m: string], WithSettings>;
+  /** The names the service lists. */
+  customModels: M<[kind: "text" | "speech"], string[]>;
+  removeCustom: M<[kind: "text" | "speech"], WithSettings>;
   /** Claude Code's install guide, in the browser. */
   openClaudeCodeSetup: M<[], void>;
-  setAsrEngine: M<[e: "whisper-local" | "soniox" | "hosted"], AiSettings>;
+  setAsrEngine: M<[e: AsrEngineId], AiSettings>;
   /** Language of new meetings (config asr.language). */
   setMeetingLanguage: M<[l: MeetingLanguage], AiSettings>;
   setSummaryLanguage: M<[l: SummaryLanguage], AiSettings>;
   setProfileName: M<[n: string], { ok: boolean; error?: string; name: string }>;
   setProfileAbout: M<[a: string], { ok: boolean; error?: string; about: string }>;
   setMeetingDetect: M<[on: boolean], MeetingDetectState>;
+  setGeneral: M<[key: GeneralSwitch, on: boolean], Result>;
   setLanguage: M<[l: LangPref], void>;
   setTheme: M<[t: "system" | "light" | "dark"], void>;
   setSonioxKey: M<[k: string | null], WithSettings>;
@@ -316,6 +326,10 @@ export const IPC_CHANNELS = {
   setModel: "settings:setModel",
   setClaudeCodeModel: "settings:setClaudeCodeModel",
   setCloudModel: "settings:setCloudModel",
+  connectCustom: "settings:connectCustom",
+  setCustomModel: "settings:setCustomModel",
+  customModels: "settings:customModels",
+  removeCustom: "settings:removeCustom",
   openClaudeCodeSetup: "settings:openClaudeCodeSetup",
   setAsrEngine: "settings:setAsrEngine",
   setMeetingLanguage: "settings:setMeetingLanguage",
@@ -323,6 +337,7 @@ export const IPC_CHANNELS = {
   setProfileName: "settings:setProfileName",
   setProfileAbout: "settings:setProfileAbout",
   setMeetingDetect: "settings:setMeetingDetect",
+  setGeneral: "settings:setGeneral",
   setLanguage: "settings:setLanguage",
   setTheme: "settings:setTheme",
   setSonioxKey: "settings:setSonioxKey",

@@ -5,6 +5,7 @@
 import { modelGate } from "../models/ram.js";
 import fs from "node:fs";
 import path from "node:path";
+import { CUSTOM, customHost, onThisComputer } from "../../core/custom.js";
 import type { Config } from "../../core/config.js";
 import { findModel, modelName } from "../models/registry.js";
 import { AnthropicProvider } from "./anthropic/anthropic.js";
@@ -24,6 +25,7 @@ export type LlmChoice =
   | { kind: "local"; label: string; modelPath: string }
   | { kind: "claude-code"; label: string; command: string }
   | { kind: "cloud"; label: string; relay: string }
+  | { kind: "custom"; label: string; baseUrl: string }
   | { kind: "none"; reason: string };
 
 function localModelPath(cfg: Config): string {
@@ -44,8 +46,8 @@ function claudeMissing(cfg: Config): string {
 }
 
 /** The LLM runs off this machine (no RAM to share with whisper): usable while recording (app/live-context.ts). */
-export function isRemoteLlm(kind: LlmChoice["kind"]): boolean {
-  return kind === "anthropic" || kind === "openai" || kind === "claude-code" || kind === "cloud";
+export function isRemoteLlm(c: LlmChoice): boolean {
+  return c.kind === "custom" ? !onThisComputer(c.baseUrl) : c.kind !== "local" && c.kind !== "none";
 }
 
 /** Use model `m` with the chosen provider (CLI --llm-model); false: that provider has no model to choose here. */
@@ -56,6 +58,10 @@ export function setChoiceModel(cfg: Config, kind: LlmChoice["kind"], m: string):
   }
   if (kind === "cloud") {
     cfg.llm.cloud.model = m;
+    return true;
+  }
+  if (kind === "custom") {
+    cfg.llm.custom.model = m;
     return true;
   }
   if (kind === "anthropic" || kind === "openai") {
@@ -81,6 +87,13 @@ export function resolveLlm(cfg: Config, env: NodeJS.ProcessEnv = process.env): L
     const relay = env[RELAY_ENV];
     if (!relay) return { kind: "none", reason: tr("{app} AI needs an account with Pro, signed in in the app", { app: APP.name }) };
     return { kind: "cloud", label: cloudLabel(cfg.llm.cloud.model), relay };
+  }
+  if (p === "custom") {
+    // Only when chosen. No key is fine: a server on this computer rarely has one.
+    const { baseUrl, model } = cfg.llm.custom;
+    if (!baseUrl) return { kind: "none", reason: tr("the custom service has no base URL yet") };
+    if (!model) return { kind: "none", reason: tr("no model is chosen for {host} yet", { host: customHost(baseUrl) }) };
+    return { kind: "custom", label: model, baseUrl };
   }
   if (p === "openai") {
     // Not a throw: this runs after ASR, and the transcript must survive a missing key.
@@ -113,6 +126,10 @@ const API_FACTORIES: Record<ApiProviderId, (cfg: Config, env: NodeJS.ProcessEnv)
   },
 };
 
+/** Stages as for the API models: layer 4 on, the summary in one pass. */
+export const customProvider = (baseUrl: string, model: string, apiKey: string, timeoutMs: number): LLMProvider =>
+  new OpenAICompatProvider({ name: customHost(baseUrl), baseUrl, model, apiKey, timeoutMs, looseJson: true });
+
 export function createProvider(cfg: Config, choice: LlmChoice, env: NodeJS.ProcessEnv = process.env): LLMProvider | null {
   if (choice.kind === "none") return null;
   if (choice.kind === "claude-code") {
@@ -121,6 +138,8 @@ export function createProvider(cfg: Config, choice: LlmChoice, env: NodeJS.Proce
     return new ClaudeCodeProvider({ command: choice.command, model: c.model, timeoutMs: c.timeoutMs, env });
   }
   if (choice.kind === "cloud") return new CloudLlmProvider({ relay: choice.relay, ...cfg.llm.cloud });
+  if (choice.kind === "custom")
+    return customProvider(choice.baseUrl, cfg.llm.custom.model, env[CUSTOM.text.keyEnv] ?? "", cfg.llm.custom.timeoutMs);
   if (choice.kind !== "local") return API_FACTORIES[choice.kind](cfg, env);
   const m = findModel(cfg.llm.local.model);
   if (m && m.kind !== "llm") throw new Error(`${cfg.llm.local.model} is not an LLM model`);

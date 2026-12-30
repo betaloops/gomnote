@@ -26,6 +26,7 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 - Bullets with Tab and Shift+Tab: in "My notes" a line becomes a bullet, then goes deeper; in the summary, the line being edited goes under the one above. "- " at the start of a
   note is a bullet too.
 - Ask the AI about one line of the summary: check it against the transcript, or make it shorter. It shows the change and the sentences it rests on; you decide.
+- "Custom" in Settings → AI models, for the speech model and the text model: any OpenAI-compatible API by base URL and key (OpenRouter, Groq, Ollama, LM Studio…). One service can do both.
 - Claude Code as a choice for proofreading and summaries: uses your own Claude plan, no API key.
 - First step towards Windows (x64): builds and runs from source, meeting detection, m4a/mp3 import and recording export included.
   - An installer for the current user, no administrator needed. Updating or uninstalling keeps recordings, notes and models.

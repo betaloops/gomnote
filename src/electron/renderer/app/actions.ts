@@ -119,7 +119,9 @@ export async function go(r: Route, o: { tab?: Tab } = {}): Promise<void> {
     S.tab = o.tab ?? "summary";
     S.keyStatus = {};
     S.keyEdit = {};
-    S.customModel = null;
+    S.customModel = false;
+    S.customForm = {};
+    S.customOffered = {};
     S.aiCards = {};
     S.aiError = {};
     S.claudeStatus = null;
@@ -149,6 +151,12 @@ export function showMenu(anchor: HTMLElement, items: HtmlValue[], o: { above?: b
   const m = $("#menu")!;
   setHtml(m, html`${items}`);
   m.hidden = false;
+  placeMenu(anchor, o);
+}
+
+/** Again when what is in it has grown (a list that came later). */
+export function placeMenu(anchor: HTMLElement, o: { above?: boolean; left?: boolean; min?: number } = {}): void {
+  const m = $("#menu")!;
   m.style.minWidth = o.min ? `${o.min}px` : "";
   $("#profileBtn")!.setAttribute("aria-expanded", String(anchor.id === "profileBtn"));
   const r = anchor.getBoundingClientRect();
@@ -445,6 +453,13 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       await toggleMeetingDetect(renderMain);
       $('[data-action="meetingDetect"]')?.focus();
       return;
+    case "general": {
+      const key = el.dataset.key as GeneralSwitch;
+      const r = await B.setGeneral(key, el.getAttribute("aria-checked") !== "true");
+      if (!r.ok) toast(r.error ?? tr("Could not save."), 4000);
+      $(`[data-action="general"][data-key="${key}"]`)?.focus();
+      return;
+    }
     case "syncKind":
       return setSyncKind(el.dataset.kind as SyncKind);
     case "openSync":
@@ -1077,6 +1092,7 @@ export function installActions(): void {
       const btn = document.querySelector<HTMLElement>(`button[data-action="aiKeyGo"][data-k="${t.dataset.key}"]`);
       if (btn) void act("aiKeyGo", btn);
     }
+    if (/^custom(Url|Key)-/.test(t.id) && e.key === "Enter") void act("aiServerSave", t);
     if (t.id === "customModel" && e.key === "Enter") void act("aiCustomSave", t);
     if (t.id === "txSearch" && e.key === "Escape") void act("txSearchClose", t);
     if (t.dataset.speaker && e.key === "Enter") {

@@ -43,7 +43,8 @@ audio → Silero VAD → chunk 25–30s → whisper large-v3 (vi, runs locally, 
 ```
 
 - Speech recognition runs **on your computer** (whisper.cpp). Refining and summarizing also run **on your computer** by default
-  (Qwen3.5-9B via llama.cpp): nothing leaves the machine. With an API key you can switch to Anthropic or OpenAI (model selectable).
+  (Qwen3.5-9B via llama.cpp): nothing leaves the machine. With an API key you can switch to Anthropic or OpenAI (model selectable),
+  or use any OpenAI-compatible service by its base URL (OpenRouter, Ollama…).
 - Speakers: the mic side is "Me". The speaker side (or an imported file) is split by voice into
   numbered speakers. Listen to a sample and name them in the app; later meetings label that person automatically. Only voice
   features (a list of numbers) are stored, no audio, on your computer (`~/Library/Application Support/gomnote/data/voices.json`);
@@ -129,11 +130,11 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - downloaded models: `~/Library/Application Support/gomnote/models/`;
   - API keys (if you add any): encrypted with the system keychain.
 - Data leaves your computer **only when you choose a cloud service or sign in yourself**:
-  - a cloud LLM (Anthropic or OpenAI with your API key, or your own Claude Code): the transcript and "My notes" (not audio) are sent for proofreading and summarizing, and when you ask the AI about a line of the summary;
+  - a cloud LLM (Anthropic or OpenAI with your API key, your own Claude Code, or a service whose base URL you enter): the transcript and "My notes" (not audio) are sent for proofreading and summarizing, and when you ask the AI about a line of the summary;
   - Gomnote AI (Pro, only when you choose it): as the text model, the same text goes to our server; as the speech model, the **audio** of the meeting and its terms do. Our server passes
     them on to outside AI services, listed on [gomnote.app/privacy](https://gomnote.app/privacy). This is not end-to-end encrypted, so our server could read it, but keeps none of it:
     only the time, model, amount of text or audio, cost and any error of each request, for 400 days;
-  - a cloud recognition engine (Soniox in Settings, or `asr.engine: "openai-compatible"`): audio **is sent** to that service.
+  - a cloud recognition engine (Soniox, or a service whose base URL you enter): audio **is sent** to that service.
     With Soniox, the app deletes the file and result on Soniox right after fetching them.
   - an account (optional, sign in with Google): our server stores your email, Google account ID, name and "About you and your work".
     Signed out, the app only asks that server whether there is a new version.
@@ -147,7 +148,7 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - once a day the app asks our server (`https://notes.gomnote.app/v1/latest.json`) for the newest version (it sends only the app name + version
     number, never your account).
     Turn it off with `"update": { "check": false }` in `config.json`;
-  - installed on macOS, the app then downloads the new version (from GitHub) and installs it when you quit. To be told only: `"update": { "install": false }`.
+  - installed on macOS, the app then downloads the new version (from GitHub) and installs it when you quit. To be told only, turn off "Download updates automatically" in Settings → Preferences.
 - The dataset (a copy of the audio + the transcript at each step, for measuring quality) is **off by default**. Turn it on with
   `"dataset": { "enabled": true }` in `config.json`; when on, it stays only on your computer
   (`~/Library/Application Support/gomnote/dataset/`).

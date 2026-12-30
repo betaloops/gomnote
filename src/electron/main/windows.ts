@@ -69,10 +69,13 @@ export class AppWindow {
     if (w.isMinimized()) w.restore();
     w.show();
     w.focus();
+    // Without a Dock icon macOS leaves the app behind the one in front.
+    if (app.dock && !app.dock.isVisible()) app.focus({ steal: true });
     if (nav) this.send("nav", nav);
   }
 
-  create(): BrowserWindow {
+  /** `show: false` = made, but not shown yet. */
+  create({ show = true } = {}): BrowserWindow {
     const { prefs, isolated } = this.o;
     const w = new BrowserWindow({
       ...windowBounds(
@@ -122,7 +125,7 @@ export class AppWindow {
       if (e.level === "error" || e.level === "warning") this.o.log(`ui: ${e.message}`);
     });
     w.once("ready-to-show", () => {
-      if (!isolated) w.show();
+      if (show && !isolated) w.show();
     });
     void w.loadFile(path.join(this.o.dir, "renderer", "app.html"));
     return w;

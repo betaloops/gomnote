@@ -37,6 +37,7 @@ type SetupChoice = import("../ipc/views.js").SetupChoice;
 type ModelsSetup = import("../ipc/views.js").ModelsSetup;
 type PromptAction = import("../ipc/views.js").PromptAction;
 type PromptView = import("../ipc/views.js").PromptView;
+type GeneralSwitch = import("../ipc/views.js").GeneralSwitch;
 type MeetingDetectState = import("../ipc/views.js").MeetingDetectState;
 type FeatureId = import("../ipc/views.js").FeatureId;
 type FeatureState = import("../ipc/views.js").FeatureState;

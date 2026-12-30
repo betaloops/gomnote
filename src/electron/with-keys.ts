@@ -15,6 +15,7 @@ import path from "node:path";
 import { app, safeStorage } from "electron";
 import { APP, appSupportDir } from "../core/app.js";
 import { loadConfig } from "../core/config.js";
+import { CUSTOM } from "../core/custom.js";
 import { API_PROVIDER_IDS, API_PROVIDERS } from "../adapters/llm/apis.js";
 import { KeyStore } from "../app/settings.js";
 
@@ -49,6 +50,12 @@ void app.whenReady().then(() => {
   if (sk) {
     env[cfg.asr.soniox.apiKeyEnv] = sk;
     loaded.push(cfg.asr.soniox.apiKeyEnv);
+  }
+  for (const { keyEnv, keyField } of Object.values(CUSTOM)) {
+    const ck = new KeyStore(file, safeStorage, keyField).get();
+    if (!ck) continue;
+    env[keyEnv] = ck;
+    loaded.push(keyEnv);
   }
   console.error(`[with-keys] ${loaded.length ? loaded.join(", ") : "no key saved in the app"}`);
 

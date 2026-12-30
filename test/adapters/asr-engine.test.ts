@@ -52,7 +52,7 @@ describe("engine selection by config", () => {
     process.env.TEST_ASR_KEY = "k-123";
     const cfg = defaultConfig();
     cfg.asr.engine = "openai-compatible";
-    cfg.asr.cloud = { baseUrl: `http://127.0.0.1:${port}/v1`, model: "whisper-x", apiKeyEnv: "TEST_ASR_KEY", timeoutMs: 5000 };
+    cfg.asr.cloud = { baseUrl: `http://127.0.0.1:${port}/v1`, model: "whisper-x", models: [], apiKeyEnv: "TEST_ASR_KEY", timeoutMs: 5000 };
     const engine = await createAsrEngine(cfg);
     await engine.start();
     const segs = await engine.transcribe(Buffer.alloc(44), { prompt: "Cuộc họp về project", temperature: 0.4 });
@@ -70,7 +70,7 @@ describe("engine selection by config", () => {
   it("fails fast when the cloud key is missing, before any audio is sent", async () => {
     const cfg = defaultConfig();
     cfg.asr.engine = "openai-compatible";
-    cfg.asr.cloud = { baseUrl: "http://127.0.0.1:9/v1", model: "m", apiKeyEnv: "NOT_SET_ANYWHERE_XYZ", timeoutMs: 1000 };
+    cfg.asr.cloud = { baseUrl: "http://127.0.0.1:9/v1", model: "m", models: [], apiKeyEnv: "NOT_SET_ANYWHERE_XYZ", timeoutMs: 1000 };
     const engine = await createAsrEngine(cfg);
     await expect(engine.start()).rejects.toThrow(/NOT_SET_ANYWHERE_XYZ/);
   });
@@ -229,6 +229,8 @@ describe("describeAsr (what the app and logs call the engine)", () => {
     expect(describeAsr(cfg)).toEqual({ engine: "soniox", cloud: true, name: "Soniox" });
     cfg.asr.engine = "openai-compatible";
     cfg.asr.cloud.baseUrl = "https://api.example.com/v1";
-    expect(describeAsr(cfg)).toMatchObject({ cloud: true, name: "api.example.com" });
+    expect(describeAsr(cfg)).toMatchObject({ cloud: true, name: "example.com" });
+    cfg.asr.cloud.baseUrl = "http://localhost:8000/v1";
+    expect(describeAsr(cfg)).toMatchObject({ cloud: false, name: "localhost:8000" });
   });
 });

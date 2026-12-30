@@ -43,7 +43,8 @@ audio → Silero VAD → chunk 25–30s → whisper large-v3 (vi, chạy local, 
 ```
 
 - Nhận dạng giọng nói chạy **trên máy** (whisper.cpp). Hiệu đính và tóm tắt mặc định cũng chạy **trên máy**
-  (Qwen3.5-9B qua llama.cpp): không gửi gì ra ngoài. Có API key thì đổi sang Anthropic hoặc OpenAI được (chọn được model).
+  (Qwen3.5-9B qua llama.cpp): không gửi gì ra ngoài. Có API key thì đổi sang Anthropic hoặc OpenAI được (chọn được model),
+  hoặc dùng dịch vụ bất kỳ tương thích OpenAI bằng base URL (OpenRouter, Ollama…).
 - Người nói: phía mic là "Tôi". Phía loa (hoặc file import) được tách theo giọng thành "Người mới 1", "Người mới 2"…
   Nghe thử rồi đặt tên trong app; các cuộc họp sau tự ghi tên người đó. Chỉ lưu đặc trưng giọng (dãy số), không lưu
   âm thanh, trên máy (`~/Library/Application Support/gomnote/data/voices.json`); xoá được trong Cài đặt.
@@ -127,11 +128,11 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - model đã tải: `~/Library/Application Support/gomnote/models/`;
   - API key (nếu có nhập): mã hoá bằng keychain của hệ thống.
 - Dữ liệu chỉ rời máy **khi chính bạn chọn dịch vụ đám mây hoặc đăng nhập**:
-  - LLM đám mây (Anthropic hoặc OpenAI bằng API key của bạn, hoặc Claude Code của bạn): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính, tóm tắt, và khi bạn nhờ AI kiểm hay viết gọn một dòng tóm tắt;
+  - LLM đám mây (Anthropic hoặc OpenAI bằng API key của bạn, Claude Code của bạn, hoặc dịch vụ bạn tự nhập base URL): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính, tóm tắt, và khi bạn nhờ AI kiểm hay viết gọn một dòng tóm tắt;
   - Gomnote AI (Pro, chỉ khi bạn chọn): nếu chọn làm Text model, cũng phần chữ đó được gửi tới server của chúng tôi; nếu chọn làm Speech model, **âm thanh** cuộc họp và thuật ngữ của nó được gửi. Server chuyển tiếp
     cho các dịch vụ AI bên ngoài, liệt kê ở [gomnote.app/privacy](https://gomnote.app/privacy). Phần này không mã hoá đầu cuối nên server đọc được, nhưng không lưu lại:
     chỉ giữ thời điểm, model, lượng chữ hoặc âm thanh, chi phí và lỗi (nếu có) của mỗi lần gọi, trong 400 ngày;
-  - engine nhận dạng đám mây (Soniox trong Cài đặt, hoặc `asr.engine: "openai-compatible"`): audio **được gửi** tới dịch vụ đó.
+  - engine nhận dạng đám mây (Soniox, hoặc dịch vụ bạn tự nhập base URL): audio **được gửi** tới dịch vụ đó.
     Với Soniox, app xoá file và kết quả trên Soniox ngay sau khi lấy về.
   - tài khoản (không bắt buộc, đăng nhập bằng Google): server của chúng tôi lưu email, mã tài khoản Google, tên và phần "Về bạn và công việc".
     Không đăng nhập thì app chỉ hỏi server này xem có bản mới không.
@@ -145,7 +146,7 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - mỗi ngày một lần app hỏi server của chúng tôi (`https://notes.gomnote.app/v1/latest.json`) xem có bản mới không (chỉ gửi tên app + số phiên bản,
     không gửi tài khoản).
     Tắt bằng `"update": { "check": false }` trong `config.json`;
-  - bản cài trên macOS sau đó tự tải bản mới (từ GitHub) và cài khi bạn thoát app. Chỉ muốn được báo: `"update": { "install": false }`.
+  - bản cài trên macOS sau đó tự tải bản mới (từ GitHub) và cài khi bạn thoát app. Chỉ muốn được báo: tắt "Tự động tải bản cập nhật" trong Cài đặt → Tuỳ chọn.
 - Dataset (bản chép audio + transcript từng bước, để đo chất lượng) **tắt mặc định**. Bật bằng
   `"dataset": { "enabled": true }` trong `config.json`; khi bật, nó chỉ nằm trên máy bạn
   (`~/Library/Application Support/gomnote/dataset/`).

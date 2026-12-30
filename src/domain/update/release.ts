@@ -3,13 +3,17 @@
  * this build. What the app does with it: app/update.ts.
  *
  * latest.json:
- *   { "version": "0.2.0", "url": "https://gomnote.app/download", "notes": "Một dòng về bản này" }
- * `version` is x.y.z (a "v" in front is accepted); `url` must be https (the app opens it in the browser);
- * `notes` is optional plain text. Extra fields are ignored, so the file can grow without breaking old builds.
+ *   { "version": "0.2.0", "url": "https://gomnote.app/download", "notes": "",
+ *     "platforms": {
+ *       "darwin-arm64": { "version": "0.3.0", "notes": "Một dòng về bản này", "file": { "url": "https://….zip", "bytes": 123, "sha256": "…" } },
+ *       "win32-x64": { "version": "0.2.0" } } }
+ * Each platform (platformKey) has its own newest release; one that is not listed has none, so nothing is shown there.
+ * `version` is x.y.z (a "v" in front is accepted); `url` must be https (the app opens it in the browser), a platform without
+ * one uses the common one; `notes` is optional plain text. Extra fields are ignored, so the file can grow without breaking old builds.
  *
- * `mac` is optional: the same version as a .zip the macOS app installs by itself. release.sh prints it.
- *   "mac": { "url": "https://….zip", "bytes": 123, "sha256": "…" }
- * Missing or malformed = the app only tells about the version.
+ * `file` is optional: what a copy that can replace itself installs. Missing or malformed = the app only tells about the version.
+ *
+ * `version` and `notes` at the top are for 0.1.0, which does not know `platforms`; read here only when there is no `platforms`.
  */
 import { z } from "zod";
 
@@ -18,7 +22,7 @@ export interface Release {
   url: string;
   /** "" = none. */
   notes: string;
-  mac?: UpdateFile;
+  file?: UpdateFile;
 }
 
 export interface UpdateFile {
@@ -33,7 +37,7 @@ const ReleaseSchema = z.object({
   version: z.string().regex(VERSION, "not x.y.z"),
   url: z.url({ protocol: /^https$/ }),
   notes: z.string().max(500).optional(),
-  mac: z
+  file: z
     .object({
       url: z.url({ protocol: /^https$/ }),
       bytes: z.number().int().positive(),
@@ -43,10 +47,18 @@ const ReleaseSchema = z.object({
     .catch(undefined),
 });
 
-/** latest.json → Release; anything else throws (a bad file must not show a banner). */
-export function parseRelease(raw: unknown): Release {
-  const r = ReleaseSchema.parse(raw);
-  return { version: r.version.replace(/^v/, ""), url: r.url, notes: r.notes?.trim() ?? "", ...(r.mac ? { mac: r.mac } : {}) };
+const LatestSchema = z.looseObject({ platforms: z.record(z.string(), z.looseObject({})).optional() });
+
+/** The name of a platform in latest.json, in Node's words: "darwin-arm64", "win32-x64", "linux-x64"… */
+export const platformKey = (platform: string, arch: string): string => `${platform}-${arch}`;
+
+/** latest.json → the newest release for `platform`, null = none there; anything malformed throws (a bad file must not show a banner). */
+export function parseRelease(raw: unknown, platform: string): Release | null {
+  const { platforms, ...common } = LatestSchema.parse(raw);
+  const own = platforms ? platforms[platform] : { ...common, file: undefined };
+  if (!own) return null;
+  const r = ReleaseSchema.parse({ url: common.url, ...own });
+  return { version: r.version.replace(/^v/, ""), url: r.url, notes: r.notes?.trim() ?? "", ...(r.file ? { file: r.file } : {}) };
 }
 
 function parts(v: string): [number, number, number] | null {

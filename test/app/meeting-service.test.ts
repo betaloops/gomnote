@@ -44,6 +44,7 @@ const state = (): AppState => ({
   queueWait: null,
   termsPending: 0,
   update: null,
+  general: { login: null, update: null, icons: null },
   account: null,
   features: null,
   sync: null,

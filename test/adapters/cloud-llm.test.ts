@@ -164,7 +164,7 @@ describe("resolveLlm", () => {
   it("only with the app's relay; without it a reason, never an error or another model", () => {
     expect(resolveLlm(cfg, { [RELAY_ENV]: relay })).toEqual({ kind: "cloud", label: "gomnote:max", relay });
     expect(resolveLlm(cfg, { ANTHROPIC_API_KEY: "k" })).toMatchObject({ kind: "none", reason: expect.stringMatching(/Pro/) });
-    expect(isRemoteLlm("cloud")).toBe(true);
+    expect(isRemoteLlm({ kind: "cloud", label: "x", relay: "x" })).toBe(true);
     expect(createProvider(cfg, resolveLlm(cfg, { [RELAY_ENV]: relay }))).toBeInstanceOf(CloudLlmProvider);
   });
 

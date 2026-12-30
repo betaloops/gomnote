@@ -169,7 +169,7 @@ What the server can see: item ids, part names, sizes, times, which computer wrot
 
 ## API keys
 
-Keys saved in the app (Anthropic, OpenAI, Soniox), never one from the shell's environment. Off by default: with it on, whoever has the recovery code and the account
+Keys saved in the app (Anthropic, OpenAI, Soniox), never one from the shell's environment, nor those of Custom services (they stay on their computer). Off by default: with it on, whoever has the recovery code and the account
 can spend money, not only read. Which provider and model are used stays per computer: one may run a local model where another needs a service. A computer that had
 chosen a service without a key uses it as soon as the key arrives.
 

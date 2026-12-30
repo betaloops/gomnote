@@ -132,11 +132,15 @@ export interface Config {
     promptText: string;
     /** whisper-local: beam search width (whisper.cpp default is greedy). */
     beamSize: number;
-    /** openai-compatible: POST {baseUrl}/audio/transcriptions. Sends audio off the machine. */
+    /**
+     * openai-compatible, "Custom" in the app (core/custom.ts): POST {baseUrl}/audio/transcriptions. Sends audio off the machine, unless
+     * the address is on it. `models`: the names used with it so far.
+     */
     cloud: {
       baseUrl: string;
       model: string;
-      /** Name of the env var holding the API key ("" = no auth header). */
+      models: string[];
+      /** Name of the env var holding the API key, for a config written by hand; "" = the key saved in the app, if any. */
       apiKeyEnv: string;
       timeoutMs: number;
     };
@@ -240,7 +244,7 @@ export interface Config {
      * "auto": the first API with a key (ANTHROPIC_API_KEY, then OPENAI_API_KEY),
      * else the local model if it is installed, else no LLM (transcript only). See adapters/llm/index.ts.
      */
-    provider: "auto" | "anthropic" | "openai" | "local" | "claude-code" | "cloud";
+    provider: "auto" | "anthropic" | "openai" | "local" | "claude-code" | "cloud" | "custom";
     /** Anthropic model. */
     model: string;
     /** OpenAI: Chat Completions API (adapters/llm/openai/openai.ts); key from the environment. */
@@ -256,6 +260,11 @@ export interface Config {
      * Never picked by "auto". `model`: an id the server offers.
      */
     cloud: { model: string; timeoutMs: number };
+    /**
+     * "Custom": a service the user gives the address of (core/custom.ts), any that speaks the Chat Completions API. Never
+     * picked by "auto". `baseUrl` "" = not set up yet; `models`: the names used with it so far. Its key is in secrets.json, not here.
+     */
+    custom: { baseUrl: string; model: string; models: string[]; timeoutMs: number };
     local: {
       /** Registry id (adapters/models/registry.ts, kind "llm") or a path with a license manifest. */
       model: string;
@@ -349,6 +358,9 @@ export interface Config {
   ui: {
     /** Cài đặt → Ngôn ngữ giao diện (src/core/i18n/): "en" (default), "vi" or "system" (follow macOS). UI only. */
     language: "vi" | "en" | "system";
+    /** macOS: icon in the Dock, icon in the menu bar. Both off counts as both on (app/general.ts): one must stay to reach the app. */
+    dock: boolean;
+    menuBar: boolean;
   };
   /**
    * What this computer syncs besides the meetings (Cài đặt → Đồng bộ; docs/design/sync.md "Choosing what syncs"). Off = neither
@@ -383,6 +395,8 @@ export interface Config {
     check: boolean;
     /** Installed app on macOS: also download the newer version and install it on quit. false = only tell the user, as elsewhere. */
     install: boolean;
+    /** A version that is ready: restart into it after a countdown, once nothing is going on (app/update.ts). */
+    restart: boolean;
   };
   dataset: {
     /** Off by default: raw / after tầng 3 / final transcripts + audio, aligned by timestamp (CLI `--dataset`). */
@@ -497,7 +511,7 @@ export function defaultConfig(): Config {
       promptTokenBudget: 200,
       promptText: "",
       beamSize: 5,
-      cloud: { baseUrl: "", model: "", apiKeyEnv: "", timeoutMs: 120_000 },
+      cloud: { baseUrl: "", model: "", models: [], apiKeyEnv: "", timeoutMs: 120_000 },
       hosted: { model: "max", timeoutMs: 180_000 },
       soniox: {
         baseUrl: "https://api.soniox.com/v1",
@@ -525,6 +539,7 @@ export function defaultConfig(): Config {
       openai: { baseUrl: "https://api.openai.com/v1", model: "gpt-6.2-sol", timeoutMs: 15 * 60_000 },
       claudeCode: { command: "", model: "claude-opus-5-6", timeoutMs: 15 * 60_000 },
       cloud: { model: "max", timeoutMs: 15 * 60_000 },
+      custom: { baseUrl: "", model: "", models: [], timeoutMs: 15 * 60_000 },
       local: {
         model: "qwen3.5-9b",
         contextSize: 32768,
@@ -558,10 +573,10 @@ export function defaultConfig(): Config {
         { name: "Zoom", url: "^https://([\\w-]+\\.)?zoom\\.us/wc/" },
       ],
     },
-    ui: { language: "en" },
+    ui: { language: "en", dock: true, menuBar: true },
     sync: { mine: true, terms: true, templates: true, contacts: true, keys: false },
     profile: { name: "", about: "" },
-    update: { check: true, install: true },
+    update: { check: true, install: true, restart: false },
     dataset: { enabled: false, copyAudio: true },
   };
 }

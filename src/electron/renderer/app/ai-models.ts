@@ -13,6 +13,7 @@ import { closeMenu, showMenu } from "./actions.js";
 import {
   editKey,
   findClaude,
+  isConnected,
   keyTyped,
   removeKey,
   serviceCards,
@@ -22,11 +23,11 @@ import {
   toggleCard,
   type CardOwner,
 } from "./ai-connect.js";
+import { customAct, customCard, customFormOpen, customOf, customReady, openModels, type Task } from "./ai-custom.js";
 import { featureText, openLockDialog } from "./lock.js";
 import { renderMain } from "./shell.js";
 
-type Task = "asr" | "llm";
-/** "local" = on this computer; "custom" = an engine set by hand in config.json, only while it is in use. */
+/** "local" = on this computer; "custom" = a service by its address (ai-custom.ts). */
 type Service = "cloud" | "local" | "custom" | CardOwner;
 
 /** Services with one price for all their models: the menu does not repeat it on each. */
@@ -90,13 +91,28 @@ function serviceText(task: Task, x: Service, s: AiSettings): { name: string; sub
     case "local":
       return { name: task === "asr" ? "Whisper" : "Qwen", sub: tr("On this computer · free") };
     case "custom":
-      return { name: S.st?.asr.name ?? "OpenAI-compatible", sub: tr("Set in config.json") };
+      return { name: tr("Custom"), sub: customOf(task, s).host || tr("Your own base URL and API key") };
     case "claude-code":
       return { name: serviceName(s, x), sub: tr("Cloud · uses your Claude plan") };
     case "soniox":
     case "anthropic":
     case "openai":
       return { name: serviceName(s, x), sub: payPerUse };
+  }
+}
+
+/** Whether the service would do the work if it were chosen now: the colour of its tile. For the one in use main knows best (standIn). */
+function isReady(task: Task, x: Service, s: AiSettings, m: ModelsView): boolean {
+  if (x === serviceOf(task, s) && s.standIn[task]) return false;
+  switch (x) {
+    case "cloud":
+      return ownOpen() && !own(task, s)?.gone;
+    case "local":
+      return (localItem(task, m)?.state ?? "installed") === "installed"; // no item: a model of the user's own, set in config.json
+    case "custom":
+      return customReady(task, s);
+    default:
+      return isConnected(s, x);
   }
 }
 
@@ -145,16 +161,11 @@ function choicesOf(task: Task, x: Service, s: AiSettings, m: ModelsView): Choice
         },
       ];
     }
-    case "custom":
-      return [
-        {
-          id: "custom",
-          name: S.st?.asr.name ?? "",
-          recommended: false,
-          blurb: tr("Set in config.json (asr.cloud)"),
-          price: tr("Pay per use"),
-        },
-      ];
+    case "custom": {
+      const { models, onThisComputer } = customOf(task, s);
+      const price = onThisComputer ? tr("Free") : tr("The service sets the price");
+      return models.map((id) => ({ id, name: id, recommended: false, blurb: "", price }));
+    }
     case "cloud":
       return (own(task, s)?.models ?? []).map((c) => {
         const n = (task === "asr" ? s.asr.models : s.textModels)[c.id];
@@ -177,6 +188,7 @@ const namedChoices = (s: AiSettings, ids: string[], price: (id: string) => strin
 function chosenId(task: Task, x: Service, s: AiSettings, m: ModelsView): string {
   if (x === "local") return task === "asr" ? m.whisper.ref : m.llm.ref;
   if (x === "cloud") return own(task, s)?.model ?? "";
+  if (x === "custom") return customOf(task, s).model;
   if (x === "claude-code") return s.claudeCode.model;
   if (x === "anthropic" || x === "openai") return s.apis[x].model;
   return x;
@@ -199,7 +211,7 @@ function block(task: Task, s: AiSettings, m: ModelsView): Html {
   const id = chosenId(task, x, s, m);
   const c = choicesOf(task, x, s, m).find((y) => y.id === id);
   const h = HEAD[task];
-  const priced = !FLAT.has(x);
+  const priced = !FLAT.has(x) && x !== "custom";
   const day = new Date(`${s.pricesAsOf}T00:00:00`).toLocaleDateString(LOCALE, { day: "numeric", month: "short", year: "numeric" });
   const estimate = priced ? tr("Estimate from list prices on {date}", { date: day }) : "";
   const error = S.aiError[task];
@@ -215,13 +227,14 @@ function block(task: Task, s: AiSettings, m: ModelsView): Html {
             tr("Applies from the next summary"),
           )
     }</div>
-    <div class="ai-pair">${pick(`${task}-service`, tr("Service"), name, tile(name))}<span aria-hidden="true">/</span>${pick(`${task}-model`, tr("Model"), c?.name ?? id)}</div>
-    <p class="ai-about">${c?.blurb ? html`<b>${c.blurb}.</b> ` : ""}<span title="${estimate}">${c?.price ?? ""}.</span></p>
+    <div class="ai-pair">${pick(`${task}-service`, tr("Service"), name, tile(name, isReady(task, x, s, m)))}<span aria-hidden="true">/</span>${pick(`${task}-model`, tr("Model"), (c?.name ?? id) || tr("Choose a model"))}</div>
+    <p class="ai-about">${c?.blurb ? html`<b>${c.blurb}.</b> ` : ""}<span title="${estimate}">${c ? `${c.price}.` : ""}</span></p>
     ${x === "cloud" ? privacy(task) : ""}
     ${customField(task, x)}
     ${standInLine(task, s, m)}${downloads(task, x, s, m)}${problem(task, x, s, m)}
     ${error ? html`<p class="ai-warn" role="alert">${error}</p>` : ""}
     ${serviceCards(s, task === "asr" ? ["soniox"] : ["claude-code", "anthropic", "openai"])}
+    ${x === "custom" ? customCard(task, s) : ""}
   </section>`;
 }
 
@@ -233,10 +246,21 @@ const privacy = (task: Task): Html =>
       : tr("The transcript and “My notes” go through our server to outside AI services. Our server keeps none of it.")
   } <button class="link" data-action="openPrivacyPage">${tr("Who gets what")}</button></p>`;
 
-/** "Enter another name…": a model of the service that the menu does not have. */
+/** "Enter another name…": a model of the service that the menu does not have. Custom has it in its own menu (openModels). */
+type Named = ApiProviderId | "claude-code";
+const named = (x: Service): x is Named => x === "claude-code" || x === "anthropic" || x === "openai";
+
 function customField(task: Task, x: Service): Html {
-  if (task !== "llm" || S.customModel === null || S.customModel !== x) return EMPTY;
-  const name = S.settings?.apis[x === "openai" ? x : "anthropic"].name ?? "";
+  const s = S.settings;
+  const model = S.customTrying[task];
+  if (model)
+    return html`<p class="ai-msg busy" role="status">${
+      task === "asr"
+        ? tr("Trying {model} with a two-second tone, without your recordings…", { model })
+        : tr("Trying {model} with a short question, without your transcript…", { model })
+    }</p>`;
+  if (!s || !named(x) || !S.customModel) return EMPTY;
+  const { name } = s.apis[x === "openai" ? x : "anthropic"];
   return html`<div class="ai-key"><input id="customModel" class="input key-input" type="text" aria-label="${tr("Model name")}" placeholder="${tr("Model name exactly as {name} writes it", { name })}" autocomplete="off" spellcheck="false">
     <button class="btn big primary" data-action="aiCustomSave">${tr("Save")}</button><button class="btn big" data-action="aiCustomCancel">${tr("Cancel")}</button></div>`;
 }
@@ -260,11 +284,17 @@ function standInLine(task: Task, s: AiSettings, m: ModelsView): Html {
   const why =
     x === "claude-code"
       ? tr("No Claude Code yet")
-      : x !== "cloud"
-        ? tr("No API key yet")
-        : ownOpen()
-          ? tr("{model} is not available right now", { model: own(task, s)?.models[0]?.name ?? "" })
-          : tr("This account has no Pro right now");
+      : x === "custom"
+        ? !customOf(task, s).baseUrl
+          ? tr("No base URL yet")
+          : !customOf(task, s).model
+            ? tr("No model chosen yet")
+            : tr("No API key yet")
+        : x !== "cloud"
+          ? tr("No API key yet")
+          : ownOpen()
+            ? tr("{model} is not available right now", { model: own(task, s)?.models[0]?.name ?? "" })
+            : tr("This account has no Pro right now");
   const upgrade = x === "cloud" && !ownOpen() ? upgradeBtn() : "";
   if (!i || i.state === "installed")
     return html`<div class="ai-warn ai-row"><span>${tr("{why}, so {model} on this computer does the work for now.", { why, model })}</span>${upgrade}</div>`;
@@ -337,18 +367,22 @@ function item(
   return html`<button class="ai-item" role="menuitemradio" aria-checked="${o.on}" data-action="${o.action}" data-task="${o.task ?? ""}" data-v="${o.v}"${o.off ? " disabled" : ""}>${lead}<span class="grow"><span class="ai-item-name">${name}</span>${sub ? html`<small>${sub}</small>` : ""}</span><span class="ai-item-end${o.on ? " on" : ""}">${o.on ? ICON.check : end}</span></button>`;
 }
 
-function serviceItems(task: Task, s: AiSettings): Html[] {
+function serviceItems(task: Task, s: AiSettings, m: ModelsView): Html[] {
   const now = serviceOf(task, s);
   // The project's own service only in a build with a server.
   const first: Service[] = s.cloud ? ["cloud"] : [];
   const list: Service[] =
-    task === "asr"
-      ? [...first, "local", "soniox", ...(now === "custom" ? (["custom"] as const) : [])]
-      : [...first, "local", "claude-code", "anthropic", "openai"];
+    task === "asr" ? [...first, "local", "soniox", "custom"] : [...first, "local", "claude-code", "anthropic", "openai", "custom"];
   return list.map((x) => {
     const { name, sub } = serviceText(task, x, s);
     const locked = x === "cloud" && !ownOpen();
-    return item({ action: "aiService", task, v: x, on: x === now }, tile(name), name, sub, locked ? html`${ICON.lock}Pro` : "");
+    return item(
+      { action: "aiService", task, v: x, on: x === now },
+      tile(name, isReady(task, x, s, m)),
+      name,
+      sub,
+      locked ? html`${ICON.lock}Pro` : "",
+    );
   });
 }
 
@@ -373,10 +407,7 @@ function modelItems(task: Task, s: AiSettings, m: ModelsView): Html[] {
       end,
     );
   });
-  if (x === "claude-code" || x === "anthropic" || x === "openai")
-    items.push(
-      html`<hr><button class="ai-item" role="menuitem" data-action="aiCustom" data-v="${x}">${tr("Enter another name…")}</button>`,
-    );
+  if (named(x)) items.push(html`<hr><button class="ai-item" role="menuitem" data-action="aiCustom">${tr("Enter another name…")}</button>`);
   return items;
 }
 
@@ -388,7 +419,13 @@ function openMenu(b: HTMLElement): void {
   closeMenu();
   if (!s || !m || again) return;
   const id = b.dataset.menu!;
+  // Nothing to choose from before there is an address.
   const [task = "asr", what] = id.split("-") as [Task, string];
+  if (what === "model" && serviceOf(task, s) === "custom") {
+    if (customFormOpen(task, s)) $(`#customUrl-${task}`)?.focus();
+    else openModels(task);
+    return;
+  }
   const items =
     id === "lang"
       ? s.asr.languages.map((l) => item({ action: "aiLang", v: l, on: l === s.asr.language }, "", MEETING_LANGUAGE[l](), ""))
@@ -398,7 +435,7 @@ function openMenu(b: HTMLElement): void {
             return item({ action: "aiWritten", v: l, on: l === s.summaryLanguage }, "", name(), sub());
           })
         : what === "service"
-          ? serviceItems(task, s)
+          ? serviceItems(task, s, m)
           : modelItems(task, s, m);
   menu.dataset.for = b.id;
   showMenu(b, items, { left: what === "service", min: b.offsetWidth });
@@ -432,8 +469,9 @@ async function pickService(task: Task, x: Service): Promise<void> {
   let error: string | null = null;
   if (x === "local") error = await pickLocal(task, task === "asr" ? m.whisper.ref : m.llm.ref);
   else if (x === "soniox") S.settings = await B.setAsrEngine("soniox");
-  else if (task === "asr" && x === "cloud") S.settings = await B.setAsrEngine("hosted");
-  else if (x !== "custom") S.settings = await B.setProvider(x);
+  else if (task === "asr") S.settings = await B.setAsrEngine(x === "cloud" ? "hosted" : "openai-compatible");
+  else S.settings = await B.setProvider(x);
+  delete S.customForm[task];
   // The cards open and close by themselves again: open for the one just chosen while it is not connected.
   if (task === "asr") delete S.aiCards.soniox;
   else S.aiCards = { soniox: S.aiCards.soniox };
@@ -450,18 +488,35 @@ async function pickModel(task: Task, id: string): Promise<void> {
     const r = await B.setCloudModel(task === "asr" ? "speech" : "text", id);
     S.settings = r.settings;
     if (!r.ok) error = r.error ?? tr("Could not save.");
-  } else if (x === "claude-code" || x === "anthropic" || x === "openai") error = await setTextModel(x, id);
+  } else if (named(x)) error = await setNamedModel(x, id);
+  else if (x === "custom") error = await tryModel(task, id);
   picked(task, error);
 }
 
-async function setTextModel(p: ApiProviderId | "claude-code", id: string): Promise<string | null> {
-  const r = p === "claude-code" ? await B.setClaudeCodeModel(id) : await B.setModel(p, id);
+/** A name new to the service is tried first, which can take a while. */
+async function tryModel(task: Task, id: string): Promise<string | null> {
+  delete S.aiError[task];
+  if (S.settings && !customOf(task, S.settings).models.includes(id)) S.customTrying[task] = id;
+  renderMain();
+  try {
+    const r = await B.setCustomModel(task === "asr" ? "speech" : "text", id);
+    S.settings = r.settings;
+    return r.ok ? null : (r.error ?? tr("Could not save."));
+  } catch (e) {
+    return (e as Error).message;
+  } finally {
+    delete S.customTrying[task];
+  }
+}
+
+async function setNamedModel(x: Named, id: string): Promise<string | null> {
+  const r = x === "claude-code" ? await B.setClaudeCodeModel(id) : await B.setModel(x, id);
   S.settings = r.settings;
   return r.ok ? null : (r.error ?? tr("Could not save."));
 }
 
 function picked(task: Task, error: string | null): void {
-  S.customModel = null;
+  if (task === "llm") S.customModel = false;
   if (error) S.aiError[task] = error;
   else delete S.aiError[task];
   renderMain();
@@ -490,30 +545,48 @@ export async function aiAct(action: string, el: HTMLElement): Promise<boolean> {
         renderMain();
       } else if (action === "aiService") await pickService(task, v as Service);
       else await pickModel(task, v);
-      if (from && !document.querySelector("dialog[open]")) document.getElementById(from)?.focus();
+      if (document.querySelector("dialog[open]")) return true;
+      if (action === "aiService" && v === "custom" && S.settings) {
+        // What is left to do: the address, or a model.
+        if (customFormOpen(task, S.settings)) $(`#customUrl-${task}`)?.focus();
+        else if (!customOf(task, S.settings).model) openModels(task);
+        return true;
+      }
+      // Trying a model takes a while: the user may be somewhere else by now.
+      const at = document.activeElement;
+      if (from && (!at || at === document.body || at.closest("#menu"))) document.getElementById(from)?.focus();
       return true;
     }
     case "aiCustom":
       closeMenu();
-      S.customModel = v as ApiProviderId | "claude-code";
+      S.customModel = true;
       renderMain();
       $("#customModel")?.focus();
       return true;
     case "aiCustomCancel":
-      S.customModel = null;
+      S.customModel = false;
       renderMain();
       return true;
     case "aiCustomSave": {
       const name = $<HTMLInputElement>("#customModel")?.value.trim();
-      if (!S.customModel || !name) $("#customModel")?.focus();
-      else {
-        const error = await setTextModel(S.customModel, name);
-        if (error) S.aiError.llm = error;
-        else picked("llm", null);
-        renderMain();
+      const x = S.settings && serviceOf("llm", S.settings);
+      if (!name) $("#customModel")?.focus();
+      else if (x && named(x)) {
+        const error = await setNamedModel(x, name).catch((e: Error) => e.message);
+        if (error) {
+          S.aiError.llm = error;
+          renderMain();
+        } else picked("llm", null);
       }
       return true;
     }
+    case "aiServerSave":
+    case "aiServerEdit":
+    case "aiServerCancel":
+    case "aiServerRemove":
+    case "aiServerShare":
+      await customAct(action, task);
+      return true;
     case "aiCard":
       await toggleCard(k);
       return true;
@@ -593,26 +666,36 @@ export function modelsKey(): string {
     (i) => `${i.id}/${i.state}/${!!i.progress}/${i.selected}/${i.inUse}/${i.partial > 0}/${i.error ?? ""}/${i.retryAt ?? ""}`,
   );
   return JSON.stringify([
-    ...[m.whisper.ref, m.llm.ref, m.wanted, items, m.paused, S.modelsStatus, S.customModel],
+    ...[m.whisper.ref, m.llm.ref, m.wanted, items, m.paused, S.modelsStatus, S.customModel, S.customTrying, S.customForm],
     ...[S.aiCards, S.aiError, S.keyEdit, S.keyStatus, S.claudeStatus],
   ]);
 }
 
 /** DOM listeners and setup of this module; app.ts calls it once, in order. */
 export function installAiModels(): void {
-  document.addEventListener("keydown", (e) => {
-    const menu = $("#menu")!;
-    if (menu.hidden || !menu.querySelector(".ai-item")) return;
-    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-      e.preventDefault();
-      const all = [...menu.querySelectorAll<HTMLElement>("button:not(:disabled)")];
-      const at = all.indexOf(document.activeElement as HTMLElement);
-      all[(at + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
-    } else if (e.key === "Escape" || e.key === "Tab") {
-      if (e.key === "Tab") closeMenu(); // Escape: actions.ts closes it
-      document.getElementById(menu.dataset.for ?? "")?.focus();
-    }
-  });
+  // Before the listener of actions.ts, which closes the menu on Escape.
+  document.addEventListener(
+    "keydown",
+    (e) => {
+      const menu = $("#menu")!;
+      if (menu.hidden || !menu.querySelector(".ai-item, #modelSearch")) return;
+      if (e.key === "Enter" && !e.isComposing && (e.target as HTMLElement).id === "modelSearch") {
+        e.preventDefault();
+        if ((e.target as HTMLInputElement).value.trim()) menu.querySelector<HTMLElement>(".ai-item")?.click();
+        return;
+      }
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        const all = [...menu.querySelectorAll<HTMLElement>("input, button:not(:disabled)")];
+        const at = all.indexOf(document.activeElement as HTMLElement);
+        all[(at + (e.key === "ArrowDown" ? 1 : -1) + all.length) % all.length]?.focus();
+      } else if (e.key === "Escape" || e.key === "Tab") {
+        if (e.key === "Tab") closeMenu();
+        document.getElementById(menu.dataset.for ?? "")?.focus();
+      }
+    },
+    true,
+  );
   document.addEventListener("input", (e) => {
     if (e.target instanceof HTMLInputElement && e.target.dataset.key) keyTyped(e.target);
   });

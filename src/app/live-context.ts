@@ -92,8 +92,8 @@ export function liveLlm(cfg: Config, env: NodeJS.ProcessEnv): LLMProvider | null
     }
   };
   let choice = pick(cfg);
-  if (!choice || !isRemoteLlm(choice.kind)) choice = pick({ ...cfg, llm: { ...cfg.llm, provider: "auto" } });
-  if (!choice || !isRemoteLlm(choice.kind)) return null;
+  if (!choice || !isRemoteLlm(choice)) choice = pick({ ...cfg, llm: { ...cfg.llm, provider: "auto" } });
+  if (!choice || !isRemoteLlm(choice)) return null;
   return createProvider(cfg, choice, env);
 }
 

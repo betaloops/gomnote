@@ -134,7 +134,7 @@ export class LineAssistant {
     const choice = resolveLlm(cfg, env); // throws: "local" without its model
     if (choice.kind === "none") return { error: t("No language model: {reason}.", { reason: choice.reason }) };
     const llm = createProvider(cfg, choice, env)!;
-    return { llm, remote: isRemoteLlm(choice.kind) };
+    return { llm, remote: isRemoteLlm(choice) };
   }
 
   /** "Tôi" / "Họ" of the transcript as the window calls them. */

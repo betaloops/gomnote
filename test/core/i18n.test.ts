@@ -109,8 +109,11 @@ describe("i18n", () => {
 });
 
 describe("Windows wording", () => {
-  /** Shown on macOS only: the browsers' Automation permission (webPermission). */
+  /** Shown on macOS only: the browsers' Automation permission (webPermission), the icons and the login item's approval (general). */
   const MAC_ONLY = [
+    "Show in Dock",
+    "Show in menu bar",
+    "Turned off in System Settings → General → Login Items. Turn {app} on there.",
     "Asking for permission to read tabs: macOS may show a dialog for each open browser; choose “Allow”.",
     "Google Meet and Zoom on the web: when a browser uses the microphone, {app} reads the tab addresses to tell whether it is a meeting (nothing is sent anywhere; macOS asks once per browser). Works with Chrome, Edge, Brave, Arc and Safari; not Firefox.",
     "No browser open. macOS will ask later.",

@@ -783,7 +783,8 @@ mark { background: rgba(255, 214, 10, 0.35); color: inherit; border-radius: 3px;
 .ai-pick > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-pick > svg { color: var(--muted); }
 .ai-head .ai-pick { width: 230px; flex: none; height: 32px; font-size: 13px; font-weight: 400; }
-.ai-tile { display: grid; place-items: center; flex: none; width: 21px; height: 21px; border-radius: 6px; background: var(--btn-2); color: var(--fg); font-size: 11.5px; font-weight: 700; font-style: normal; }
+.ai-tile { display: grid; place-items: center; flex: none; width: 21px; height: 21px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--faint); color: var(--muted); font-size: 11.5px; font-weight: 700; font-style: normal; }
+.ai-tile.ready { box-shadow: none; background: color-mix(in srgb, var(--ok) 20%, transparent); color: color-mix(in srgb, var(--ok) 60%, var(--fg)); }
 .ai-about { margin: 9px 2px 0; font-size: 12.5px; line-height: 1.5; color: var(--muted-2); }
 .ai-about + .ai-about { margin-top: 2px; }
 .ai-about b { font-weight: 500; color: var(--fg-2); }
@@ -815,6 +816,9 @@ mark { background: rgba(255, 214, 10, 0.35); color: inherit; border-radius: 3px;
 .ai-using { display: inline-flex; align-items: center; gap: 4px; font-size: 12.5px; font-weight: 400; color: var(--fg-2); }
 .ai-key { display: flex; gap: 7px; margin-top: 8px; }
 .ai-key .key-input { height: 30px; }
+.ai-server > .ai-way:first-child { border-top: 0; }
+.ai-server-form { display: grid; grid-template-columns: max-content 1fr; align-items: center; gap: 7px 12px; margin: 9px 0; }
+.ai-server-form .key-input { height: 30px; }
 .ai-way-body .ai-msg { margin-top: 6px; }
 .ai-msg { margin: 6px 2px 0; font-size: 12.5px; line-height: 1.5; color: var(--fg-2); }
 .ai-msg:empty { display: none; }
@@ -912,6 +916,8 @@ mark { background: rgba(255, 214, 10, 0.35); color: inherit; border-radius: 3px;
 .pm kbd { font: inherit; font-size: 12px; color: var(--muted); }
 .pm .badge { min-width: 18px; height: 18px; padding: 0 6px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; }
 .toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--fg); color: var(--bg); padding: 7px 14px; border-radius: 8px; font-size: 12.5px; box-shadow: var(--shadow); z-index: 20; }
+/* Above a toast shown at the same time. */
+.restart-bar { bottom: 58px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .toast button { margin-left: 12px; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; text-underline-offset: 2px; }
 
 @media (max-width: 980px) {
@@ -1003,7 +1009,10 @@ h1.h1.title-input { margin: 0 0 10px -4px; }
 .menu .ai-item { gap: 10px; height: auto; min-height: 34px; max-width: 380px; padding: 6px 9px; border-radius: 7px; }
 .menu .ai-item:focus-visible { background: var(--row-hover); outline: 0; }
 .menu .ai-item:disabled { opacity: 0.6; }
-.menu .ai-tile { background: transparent; box-shadow: inset 0 0 0 1px var(--faint); }
+/* The models of a custom service: no wider than their button, the search stays in sight. */
+.ai-find { width: 0; min-width: 100%; }
+.ai-find .input { position: sticky; top: 0; z-index: 1; width: 100%; height: 32px; margin-bottom: 4px; background: var(--menu); }
+.menu .ai-find .ai-item { max-width: none; min-height: 30px; padding: 5px 9px; overflow-wrap: anywhere; }
 .ai-item-name { display: block; }
 .ai-item-name em { margin-left: 7px; font-style: normal; font-size: 11.5px; font-weight: 600; color: var(--warn); }
 .ai-item small { display: block; font-size: 11.5px; line-height: 1.4; color: var(--muted-2); }

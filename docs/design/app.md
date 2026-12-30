@@ -195,21 +195,44 @@ Before the permissions, so the download runs while they are granted.
 - **No progress bar in onboarding** (only at the bottom of the sidebar). Details: [models-ram.md](models-ram.md) "Downloading needed models automatically".
 - To see it as on another computer: `<PREFIX>_RAM_GB=8`, `<PREFIX>_FREE_GB=6` (free disk space).
 
+## General settings
+Settings → Preferences → "General" (`app/general.ts`: rules, `AppState.general`; `electron/main/presence.ts`: Dock and login item).
+
+| Switch | Default | Kept in |
+|---|---|---|
+| Start at login | off | the system (`app.setLoginItemSettings`), never config.json: the user can change it there too, so it is read again when a window gets the focus |
+| Download updates automatically | on | `update.install` |
+| Restart automatically to install updates | off | `update.restart`, see [Self-update](#self-update-macos) |
+| Show in Dock, Show in menu bar | on | `ui.dock`, `ui.menuBar` |
+
+- **Installed app only**: the first three. From source the system would open plain Electron, and there is nothing to replace. The switches stay visible, disabled, with the reason.
+- **Windows** has only "Start at login": there is no self-update, and the taskbar's own settings hide tray icons. The login entry carries `--opened-at-login`; the uninstaller removes it.
+- **Opened at login, the window stays closed** (only the icon shows), except for the onboarding. The same after an update restart when the window was closed (`app-state.json.startHidden`, valid for 10 minutes).
+- **One of Dock and menu bar must stay**: with neither, a closed window leaves no way back and a recording no sign of itself. Both off in config.json counts as both on.
+- Electron ignores `dock.hide()` within a second of the last change, so `showInDock` checks again after 1.2 s. macOS puts the app behind the others when its icon comes or goes: the window is
+  brought back to the front. Without a Dock icon there is no menu bar of the app either.
+- **Not tried yet**: a real login (macOS and Windows), the "blocked" state after the user turns the item off in System Settings.
+
 ## Update notice
 Every copy tells the user about a new version; the installed app on macOS also [installs it](#self-update-macos).
 - Source: `https://notes.<APP.domain>/v1/latest.json` (`UPDATE_URL`, `core/app.ts`), answered by `gomnote-cloud` from `src/release.ts` there, not the
   GitHub Releases API (limit of 60 requests/hour/IP without a token, forces the repo to be public). Format:
-  `{"version":"0.2.0","url":"https://gomnote.app/download","notes":"…","mac":{"url":"https://….zip","bytes":123,"sha256":"…"}}`.
+  `{"version":"0.2.0","url":"https://gomnote.app/download","notes":"","platforms":{"darwin-arm64":{"version":"0.3.0","notes":"…","file":{"url":"https://….zip","bytes":123,"sha256":"…"}},"win32-x64":{"version":"0.2.0"}}}`.
+- **One version per platform**, so they can be released apart. The key is Node's `<process.platform>-<process.arch>` (`platformKey`): a new platform is a new entry on the server, no
+  change in the app. Not listed = nothing released there = no notice. The app picks its own entry; the request does not say which platform it is.
+- `version` and `notes` at the top are for 0.1.0, which reads nothing else and cannot tell platforms apart: the server puts the lowest version of all platforms there. Later builds read
+  them only from a file without `platforms`.
+- Fields:
   `version` x.y.z (leading "v" accepted), `url` **must be https**
-  (main opens it with `shell.openExternal`, the link comes from the file, not from the renderer), `notes` optional, ≤ 500 characters. Unknown fields are ignored.
-  `mac` optional, https only; missing or malformed = notice only.
+  (main opens it with `shell.openExternal`, the link comes from the file, not from the renderer), `notes` optional, ≤ 500 characters. Unknown fields are ignored. A platform may have its own `url`, otherwise the common one.
+  `file` (what a copy that can replace itself installs) optional, https only; missing or malformed = notice only.
   `https://<APP.domain>/latest.json`, which 0.1.0 asks, redirects there: keep that redirect (`_redirects` in `gomnote-web`).
   A malformed file = no notice. Parsing: `domain/update/release.ts`; fetching: `adapters/update/latest.ts`.
 - The request carries only `User-Agent: Gomnote/<version>`, no cookies, no machine or user id, no account token when signed in.
 - `app/update.ts`: checks 20 s after launch, then every 24 hours. Network errors are only logged. A newer version → `AppState.update` → a bar on the
   home page (Home, not inside a folder) + a line in the tray menu. "Later" (the × button) on a notice saves `app-state.json.updateSkipped`:
   that version is not shown again, later versions still are.
-- Off: `"update": { "check": false }` in config.json; `"install": false` keeps the notice only. Isolated test runs (screenshot, selftest, audio-mock) never check,
+- Off: `"update": { "check": false }` in config.json; `"install": false` (Settings → Preferences) keeps the notice only. Isolated test runs (screenshot, selftest, audio-mock) never check,
   unless `<PREFIX>_UPDATE_URL` is set (checks right at launch, to screenshot the banner), and never install.
 
 ### Self-update (macOS)
@@ -218,6 +241,9 @@ Every copy tells the user about a new version; the installed app on macOS also [
   → "ready" bar with "Restart now" → installed when the app quits, restart or not. No dependency added.
 - Why not let Squirrel download: it cannot pause. Ours stops when a recording starts (the call keeps the bandwidth) and resumes after.
 - **Never cuts off work**: "Restart now" is disabled, and refused in main, while recording, making notes, or with meetings in the queue.
+- **"Restart automatically"** (off by default): once a version is ready, a 30 s countdown, then the restart. A bar on every page has the seconds, "Restart now" and "Cancel"; when the
+  window is not in front, a silent notification too. It waits, and starts over, for all of the above plus a detected meeting that is not recorded, the onboarding, and the cursor in "My notes".
+  Cancel = "Later": not again in this run, installed on quit. Tested with a fake clock (`test/app/update.test.ts`), not yet with a real update.
 - While it downloads nothing is shown. "Later" on a ready version hides the bar until the next launch; it is installed on quit anyway.
 - Authenticity: Squirrel refuses an app that does not meet the running app's designated requirement (bundle id + team, [release.md](release.md)), so a
   compromised server or download page cannot push another app. `ElectronSquirrelPreventDowngrades` in Info.plist: nor an older version.
