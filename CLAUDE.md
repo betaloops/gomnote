@@ -10,8 +10,8 @@ Official name and brand, in the UI, README and docs: "Gomnote", only the G is a 
 in code, domain or file names. If the notes folder is moved, its path is re-pointed at startup:
 [docs/design/data-files.md](docs/design/data-files.md).
 
-Tagline in README.md (all in English): "Gomnote — turns meetings into notes, even when you mix English into your Vietnamese".
-Vietnamese tagline (README.vi.md, `APP.tagline`): "Gomnote — gom cuộc họp thành ghi chú, hiểu cả khi bạn nói tiếng Việt xen tiếng Anh".
+Tagline in README.en.md (all in English): "Gomnote — turns meetings into notes, even when you mix English into your Vietnamese".
+Vietnamese tagline (README.md, the default README, and `APP.tagline`): "Gomnote — gom cuộc họp thành ghi chú, hiểu cả khi bạn nói tiếng Việt xen tiếng Anh".
 **Gomnote is the official name.**
 Domain: **gomnote.app**; project email: `hello@gomnote.app` (also the commit email in this repo).
 Still, **don't bake the name into many places**: declare it once in code and reference it from there; don't scatter the string "Gomnote" across the code.

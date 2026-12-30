@@ -5,83 +5,84 @@
   </picture>
 </h1>
 
-**Gomnote — turns meetings into notes, even when you mix English into your Vietnamese** · [gomnote.app](https://gomnote.app)
+**Gomnote — gom cuộc họp thành ghi chú, hiểu cả khi bạn nói tiếng Việt xen tiếng Anh** · [gomnote.app](https://gomnote.app)
 
-**English** · [Vietnamese](README.vi.md)
+**Tiếng Việt** · [English](README.en.md)
 
-Records meetings (Teams, Meet, Zoom) and turns them into a transcript and summary notes.
-Built for the way Vietnamese people talk in meetings: Vietnamese with English words
-mixed in, like "deadline", "review", "KPI" and "follow up".
-Works for anyone, any team, any industry: your own jargon goes into the term library.
+Ghi âm cuộc họp (Teams, Meet, Zoom), chuyển thành transcript và biên bản tóm tắt.
+Làm cho cách người Việt nói khi họp: tiếng Việt chèn từ tiếng Anh —
+*"deadline này gấp quá, mình review lại KPI rồi follow up với khách nhé"*.
+Dùng được cho mọi người, mọi team, mọi ngành: thuật ngữ riêng của bạn thì bạn thêm vào kho thuật ngữ.
 
-> Status: **pre-alpha**. There is a desktop recording app (run from source).
-> No installer yet.
+> Trạng thái: **tiền alpha**. Có app desktop để ghi âm (chạy từ source).
+> Chưa có bản cài đặt.
 
-## Your data stays on your computer
+## Dữ liệu nằm trên máy của bạn
 
-By default **Gomnote sends nothing out**. Recognition, proofreading and summarizing all run on your computer, and everything
-the app makes is stored there too:
+Mặc định **Gomnote không gửi gì ra ngoài**. Nhận dạng, hiệu đính và tóm tắt đều chạy trên máy bạn, và mọi thứ app tạo ra
+cũng lưu ngay trên máy:
 
-- **Recordings** (`me.opus`, `them.opus`)
-- **Transcripts**
-- **Summaries and action items** (one `.md` file per meeting)
-- **"My notes"**
-- **Saved voices** (voice features only, never audio)
-- **Term library and settings**
+- **File ghi âm** (`me.opus`, `them.opus`)
+- **Transcript**
+- **Tóm tắt và việc cần làm** (mỗi cuộc họp một file `.md`)
+- **"Ghi chú của tôi"**
+- **Giọng đã lưu** (chỉ đặc trưng giọng, không lưu âm thanh)
+- **Kho thuật ngữ và cài đặt**
 
-No account needed. They are plain files: you can open, copy, back up or delete them yourself.
-Data leaves your computer only when you turn on a cloud service or sync yourself (see [Privacy](#privacy)).
+Không cần tài khoản. Tất cả là file thường: bạn tự mở, sao chép, sao lưu hay xoá được.
+Dữ liệu chỉ rời máy khi chính bạn bật một dịch vụ đám mây hoặc đồng bộ (xem [Quyền riêng tư](#quyền-riêng-tư)).
 
-<img src="docs/screenshots/en-meeting.png" alt="A meeting in Gomnote: AI summary and action items on the left, transcript with speaker names and playback on the right" width="100%">
+<img src="docs/screenshots/vi-meeting.webp" alt="Một cuộc họp trong Gomnote: tóm tắt AI và việc cần làm bên trái, transcript có tên người nói và thanh nghe lại bên phải" width="100%">
 
-## How it works
+## Cách hoạt động
 
 ```
-audio → Silero VAD → chunk 25–30s → whisper large-v3 (vi, runs locally, Metal)
-      → speaker separation (voices you have named get their name)
-      → fix terms with the transcription fix table → LLM refines remaining terms → summary → .md
+audio → Silero VAD → chunk 25–30s → whisper large-v3 (vi, chạy local, Metal)
+      → phân biệt người nói (giọng đã đặt tên thì ghi tên)
+      → sửa thuật ngữ theo bảng phiên âm → LLM hiệu đính thuật ngữ còn sót → tóm tắt → .md
 ```
 
-- Speech recognition runs **on your computer** (whisper.cpp). Refining and summarizing also run **on your computer** by default
-  (Qwen3.5-9B via llama.cpp): nothing leaves the machine. With an API key you can switch to Anthropic or OpenAI (model selectable),
-  or use any OpenAI-compatible service by its base URL (OpenRouter, Ollama…).
-- Speakers: the mic side is "Me". The speaker side (or an imported file) is split by voice into
-  numbered speakers. Listen to a sample and name them in the app; later meetings label that person automatically. Only voice
-  features (a list of numbers) are stored, no audio, on your computer (`~/Library/Application Support/gomnote/data/voices.json`);
-  you can delete them in Settings.
-- One markdown file per meeting: title, sections by topic (what was decided, issues, key numbers, with timestamps), "Action items"
-  as a checklist, "My notes" (if any), then the timestamped transcript.
-- Export a meeting as a PDF to send to others: the summary, plus the transcript and "My notes" if you choose.
-- During the meeting the transcript appears gradually, about 40–60 seconds behind speech (near-live). If the computer can't keep up
-  (more than 3 minutes behind and still growing) or there isn't enough RAM, the app pauses this part and says so in the window.
-  Anything skipped is recognized after the meeting. Whisper and the local LLM are never in RAM at the same time.
+- Nhận dạng giọng nói chạy **trên máy** (whisper.cpp). Hiệu đính và tóm tắt mặc định cũng chạy **trên máy**
+  (Qwen3.5-9B qua llama.cpp): không gửi gì ra ngoài. Có API key thì đổi sang Anthropic hoặc OpenAI được (chọn được model),
+  hoặc dùng dịch vụ bất kỳ tương thích OpenAI bằng base URL (OpenRouter, Ollama…).
+- Người nói: phía mic là "Tôi". Phía loa (hoặc file import) được tách theo giọng thành "Người mới 1", "Người mới 2"…
+  Nghe thử rồi đặt tên trong app; các cuộc họp sau tự ghi tên người đó. Chỉ lưu đặc trưng giọng (dãy số), không lưu
+  âm thanh, trên máy (`~/Library/Application Support/gomnote/data/voices.json`); xoá được trong Cài đặt.
+- Một file markdown mỗi buổi: tiêu đề, các mục theo chủ đề (chốt gì, vấn đề, số chính, kèm mốc giờ), "Việc cần làm"
+  dạng checklist, "Ghi chú của tôi" (nếu có), rồi transcript có mốc thời gian.
+- Xuất cuộc họp ra PDF để gửi người khác: bản tóm tắt, kèm transcript và "Ghi chú của tôi" nếu bạn chọn.
+- Trong lúc họp, transcript hiện dần, trễ khoảng 40–60 giây so với lời nói (near-live). Nếu máy không theo kịp
+  (trễ quá 3 phút và còn tăng) hoặc không đủ RAM, app tạm ngừng phần này và báo trên cửa sổ. Phần bị bỏ qua
+  được nhận dạng sau cuộc họp. Whisper và LLM local không bao giờ nằm trong RAM cùng lúc.
 
-## Screenshots
+## Ảnh chụp màn hình
 
 <table>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/en-live.png" alt="Recording: the transcript appears about a minute behind; people with a saved voice are recognized"><br><sub>Recording: the transcript appears about a minute behind; people with a saved voice are recognized</sub></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/en-home.png" alt="Home: meetings by day and folder, with open action items"><br><sub>Home: meetings by day and folder, with open action items</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/vi-live.webp" alt="Đang ghi: transcript hiện dần, trễ khoảng một phút; người đã lưu giọng được nhận ra ngay"><br><sub>Đang ghi: transcript hiện dần, trễ khoảng một phút; người đã lưu giọng được nhận ra ngay</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/vi-home.webp" alt="Trang chủ: cuộc họp theo ngày và thư mục, kèm số việc đã xong"><br><sub>Trang chủ: cuộc họp theo ngày và thư mục, kèm số việc đã xong</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/en-speakers.png" alt="Speakers: listen and name each voice once; later meetings label that person automatically"><br><sub>Speakers: listen and name each voice once; later meetings label that person automatically</sub></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/en-terms.png" alt="Term library: your own jargon, used to bias recognition and fix misheard terms"><br><sub>Term library: your own jargon, used to bias recognition and fix misheard terms</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/vi-speakers.webp" alt="Người nói: nghe thử và đặt tên một lần; các cuộc họp sau tự ghi tên người đó"><br><sub>Người nói: nghe thử và đặt tên một lần; các cuộc họp sau tự ghi tên người đó</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/vi-templates.webp" alt="Mẫu tóm tắt: sửa các mục theo cách bạn họp, xem trước bản tóm tắt"><br><sub>Mẫu tóm tắt: sửa các mục theo cách bạn họp, xem trước bản tóm tắt</sub></td>
   </tr>
   <tr>
-    <td width="50%" valign="top"><img src="docs/screenshots/en-models.png" alt="AI models: on-device or cloud speech recognition, chosen per meeting language"><br><sub>AI models: on-device or cloud speech recognition, chosen per meeting language</sub></td>
-    <td width="50%" valign="top"><img src="docs/screenshots/en-prompt.png" alt="Meeting detection: when Teams, Zoom or Meet holds the mic, Gomnote only asks"><br><sub>Meeting detection: when Teams, Zoom or Meet holds the mic, Gomnote only asks</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/vi-terms.webp" alt="Kho thuật ngữ: từ chuyên môn của bạn, dùng để gợi ý khi nhận dạng và sửa từ nghe sai"><br><sub>Kho thuật ngữ: từ chuyên môn của bạn, dùng để gợi ý khi nhận dạng và sửa từ nghe sai</sub></td>
+    <td width="50%" valign="top"><img src="docs/screenshots/vi-models.webp" alt="Model AI: chọn model nhận dạng giọng nói và tóm tắt; mặc định đều chạy trên máy"><br><sub>Model AI: chọn model nhận dạng giọng nói và tóm tắt; mặc định đều chạy trên máy</sub></td>
   </tr>
 </table>
 
-<sub>Sample data: scripted meetings read by a text-to-speech voice, run through the real pipeline (whisper large-v3 + the local LLM).</sub>
+<img src="docs/screenshots/vi-prompt.webp" alt="Khi app nhận ra Teams, Zoom hay Meet giữ mic, popup này hỏi có ghi không" width="383"><br><sub>Khi app nhận ra Teams, Zoom hay Meet giữ mic, popup này hỏi có ghi không</sub>
 
-## Requirements
+<sub>Dữ liệu mẫu: các cuộc họp soạn sẵn, đọc bằng giọng đọc máy (TTS), chạy qua pipeline thật (whisper large-v3 + LLM local). Các cuộc họp khác trong danh sách ở Trang chủ là soạn tay.</sub>
 
-- **macOS**: Apple Silicon (M1 or later), 16 GB RAM
-- **Windows, Linux**: coming soon
-- To build from source on macOS: [Node.js](https://nodejs.org) ≥ 22, Xcode Command Line Tools (`xcode-select --install`), CMake (`brew install cmake`)
+## Yêu cầu
 
-## Installation
+- **macOS**: Apple Silicon (M1 trở lên), 16 GB RAM
+- **Windows, Linux**: sắp ra mắt
+- Build từ source trên macOS: [Node.js](https://nodejs.org) ≥ 22, Xcode Command Line Tools (`xcode-select --install`), CMake (`brew install cmake`)
+
+## Cài đặt
 
 ```bash
 git clone https://github.com/betaloops/gomnote.git
@@ -89,84 +90,83 @@ cd gomnote
 npm run app
 ```
 
-The first `npm run app` installs the npm packages and builds `whisper-server`, `llama-server` and the meeting detection helper
-(a few minutes); later runs skip what is already done and rebuild only when a pinned version changes. On first launch the app
-walks you through setup and asks before downloading the models it needs (whisper `large-v3` and the local LLM, about 9 GB; only whisper, about 3 GB, if a
-cloud service writes the summaries or the computer has less than 16 GB of memory).
-Summaries use the local LLM by default; to use Anthropic or OpenAI instead, enter an API key in Settings (⌘,) → AI models.
+Lần `npm run app` đầu tiên cài các gói npm và build `whisper-server`, `llama-server` cùng helper nhận diện cuộc họp (vài phút);
+các lần sau bỏ qua phần đã có, chỉ build lại khi phiên bản được ghim thay đổi. Lần mở đầu tiên, app hướng dẫn thiết lập và
+hỏi trước khi tải các model cần dùng (whisper `large-v3` và LLM local, khoảng 9 GB; chỉ whisper, khoảng 3 GB, nếu dùng dịch vụ đám mây để tóm tắt
+hoặc máy có ít hơn 16 GB RAM).
+Mặc định tóm tắt bằng LLM local; muốn dùng Anthropic hoặc OpenAI thì nhập API key trong Cài đặt (⌘,) → Model AI.
 
-## Usage
+## Dùng
 
-The app opens one window: the home page lists meetings by folder (searchable by name). Open a meeting: the
-**AI summary** tab is also a menu, with **My notes**, the summary templates that fit the meeting and **Summarize again**. The **Transcript** button opens the transcript with a playback bar beside it.
-Point at a timestamp in the summary to read what was said there, or to play it.
-The interface is in English by default; switch to Vietnamese in Settings (⌘,) → Interface language.
+App mở một cửa sổ: trang chủ là danh sách cuộc họp theo thư mục (tìm được theo tên). Mở một cuộc họp: tab
+**Tóm tắt AI** cũng là menu, có **Ghi chú của tôi**, các mẫu tóm tắt hợp với cuộc họp và **Tóm tắt lại**. Nút **Transcript** mở transcript kèm thanh nghe lại ở bên phải.
+Rê chuột vào mốc giờ trong tóm tắt để đọc hoặc nghe đoạn đó.
+Giao diện mặc định tiếng Anh; đổi sang tiếng Việt ở Cài đặt (⌘,) → Interface language.
 
-Click **New recording** (⌘N): the app starts recording right away, into the folder open in the sidebar. When the app sees
-Teams/Zoom/Google Meet holding the mic, a small popup asks whether to record (it only asks, it never records on its own). While
-recording, the transcript appears gradually below (about a minute behind).
-Click **■ Stop** when the meeting ends or takes a break. Nothing happens by itself then: **Resume** goes on in the same meeting (the break is left out),
-**Create notes** (its arrow lists the templates that fit) makes the summary, which shows up in the app after a few minutes (plus a `.md` file in `~/Library/Application Support/gomnote/notes/`).
-Closing the window keeps the app running (and recording, if it is): use the `◎` / `● mm:ss` icon in the menu bar
-to reopen or stop. Quit with ⌘Q.
+Bấm **Ghi âm mới** (⌘N): app bắt đầu ghi ngay, vào thư mục đang mở ở thanh bên. Khi app nhận ra Teams/Zoom/Google
+Meet đang giữ mic, một popup nhỏ hỏi có ghi không (chỉ hỏi, không tự ghi). Trong lúc ghi, transcript hiện dần bên dưới (trễ khoảng một phút).
+Bấm **■ Dừng** khi họp xong hoặc nghỉ giữa chừng. Sau đó app chờ bạn: **Ghi tiếp** để ghi thêm vào cùng cuộc họp (thời gian nghỉ không tính),
+**Tạo tóm tắt** để có ghi chú (mũi tên bên cạnh để chọn mẫu hợp với cuộc họp); tóm tắt hiện trong app sau vài phút (kèm file `.md` trong `~/Library/Application Support/gomnote/notes/`).
+Đóng cửa sổ thì app vẫn chạy (và vẫn ghi nếu đang ghi): biểu tượng `◎` / `● mm:ss` trên thanh menu
+để mở lại hoặc dừng. Thoát hẳn bằng ⌘Q.
 
-On first launch, the app walks you through granting **Microphone** and **System audio recording** permissions (for "Gomnote").
-If you denied them by mistake: System Settings → Privacy & Security → turn them back on for Gomnote, then reopen the app.
+Lần đầu mở, app hướng dẫn cấp quyền **Micro** và **Ghi âm thanh hệ thống** (cho "Gomnote").
+Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo mật → bật lại cho Gomnote, rồi mở lại app.
 
-- Records 2 separate tracks: `me.opus` (mic, labeled **Me**) and `them.opus` (system audio, labeled **Them**),
-  in `~/Library/Application Support/gomnote/recordings/<date-time>/`.
-- If the app is killed, at most the last 1 second is lost. On next launch the app asks: process what was recorded, or keep recording.
-- With the laptop **lid closed** the built-in mic is off: use your headset mic.
-- System audio includes **everything** playing (notifications, music): turn those down during meetings.
+- Ghi 2 track riêng: `me.opus` (mic, nhãn **Tôi**) và `them.opus` (âm thanh máy, nhãn **Họ**),
+  trong `~/Library/Application Support/gomnote/recordings/<ngày-giờ>/`.
+- App bị tắt đột ngột thì mất tối đa 1 giây cuối. Lần mở sau app hỏi: xử lý phần đã ghi, hoặc ghi tiếp.
+- Laptop **gập nắp** thì mic tích hợp bị tắt: dùng mic của tai nghe.
+- Âm thanh máy gồm **mọi thứ** đang phát (thông báo, nhạc): tắt bớt khi họp.
 
-## Privacy
+## Quyền riêng tư
 
-- **Nothing about your meetings is sent out by default.** Recording, recognition (whisper.cpp), proofreading and summarizing
-  (Qwen3.5-9B via llama.cpp) all run on your computer.
-- **Everything is stored on your computer:**
-  - recordings and "My notes": `~/Library/Application Support/gomnote/recordings/<date-time>/` (`me.opus`, `them.opus`, `notes.md`);
-  - transcript + summary + action items: one `.md` file (and a `.note.json`) per meeting, in `~/Library/Application Support/gomnote/notes/`;
-  - saved voices (numbers only, no audio), term library, settings: `~/Library/Application Support/gomnote/data/` and `config.json`;
-  - downloaded models: `~/Library/Application Support/gomnote/models/`;
-  - API keys (if you add any): encrypted with the system keychain.
-- Data leaves your computer **only when you choose a cloud service or sign in yourself**:
-  - a cloud LLM (Anthropic or OpenAI with your API key, your own Claude Code, or a service whose base URL you enter): the transcript and "My notes" (not audio) are sent for proofreading and summarizing, and when you ask the AI about a line of the summary;
-  - Gomnote AI (Pro, only when you choose it): as the text model, the same text goes to our server; as the speech model, the **audio** of the meeting and its terms do. Our server passes
-    them on to outside AI services, listed on [gomnote.app/privacy](https://gomnote.app/privacy). This is not end-to-end encrypted, so our server could read it, but keeps none of it:
-    only the time, model, amount of text or audio, cost and any error of each request, for 400 days;
-  - a cloud recognition engine (Soniox, or a service whose base URL you enter): audio **is sent** to that service.
-    With Soniox, the app deletes the file and result on Soniox right after fetching them.
-  - an account (optional, sign in with Google): our server stores your email, Google account ID, name and "About you and your work".
-    Signed out, the app only asks that server whether there is a new version.
-  - sync between your computers (Pro, off until you turn it on): transcripts, summaries, "My notes", folders, terms, templates and contacts,
-    including voice data. "My notes", terms, templates and contacts can each be left out in Settings → Sync. Your API keys only sync if you turn that on there. All of it is **encrypted on your computer first**, and we have no key to read it. Recordings are never sent.
-    The server does see your account, the number and size of meetings, and when they change. If you lose the recovery code and every computer
-    that is set up, nobody can recover what is on the server.
-  - What we keep, for how long, and how to delete it: [gomnote.app/privacy](https://gomnote.app/privacy) (in Vietnamese).
-- Other network use, none of which carries your meetings:
-  - first setup downloads the models (from Hugging Face): download only;
-  - once a day the app asks our server (`https://notes.gomnote.app/v1/latest.json`) for the newest version (it sends only the app name + version
-    number, never your account).
-    Turn it off with `"update": { "check": false }` in `config.json`;
-  - installed on macOS, the app then downloads the new version (from GitHub) and installs it when you quit. To be told only, turn off "Download updates automatically" in Settings → Preferences.
-- The dataset (a copy of the audio + the transcript at each step, for measuring quality) is **off by default**. Turn it on with
-  `"dataset": { "enabled": true }` in `config.json`; when on, it stays only on your computer
+- **Mặc định không gửi gì về cuộc họp ra ngoài.** Ghi âm, nhận dạng (whisper.cpp), hiệu đính và tóm tắt
+  (Qwen3.5-9B qua llama.cpp) đều chạy trên máy bạn.
+- **Mọi thứ lưu trên máy bạn:**
+  - file ghi âm và "Ghi chú của tôi": `~/Library/Application Support/gomnote/recordings/<ngày-giờ>/` (`me.opus`, `them.opus`, `notes.md`);
+  - transcript + tóm tắt + việc cần làm: mỗi cuộc họp một file `.md` (kèm `.note.json`), trong `~/Library/Application Support/gomnote/notes/`;
+  - giọng đã lưu (dãy số, không có âm thanh), kho thuật ngữ, cài đặt: `~/Library/Application Support/gomnote/data/` và `config.json`;
+  - model đã tải: `~/Library/Application Support/gomnote/models/`;
+  - API key (nếu có nhập): mã hoá bằng keychain của hệ thống.
+- Dữ liệu chỉ rời máy **khi chính bạn chọn dịch vụ đám mây hoặc đăng nhập**:
+  - LLM đám mây (Anthropic hoặc OpenAI bằng API key của bạn, Claude Code của bạn, hoặc dịch vụ bạn tự nhập base URL): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính, tóm tắt, và khi bạn nhờ AI kiểm hay viết gọn một dòng tóm tắt;
+  - Gomnote AI (Pro, chỉ khi bạn chọn): nếu chọn làm Text model, cũng phần chữ đó được gửi tới server của chúng tôi; nếu chọn làm Speech model, **âm thanh** cuộc họp và thuật ngữ của nó được gửi. Server chuyển tiếp
+    cho các dịch vụ AI bên ngoài, liệt kê ở [gomnote.app/privacy](https://gomnote.app/privacy). Phần này không mã hoá đầu cuối nên server đọc được, nhưng không lưu lại:
+    chỉ giữ thời điểm, model, lượng chữ hoặc âm thanh, chi phí và lỗi (nếu có) của mỗi lần gọi, trong 400 ngày;
+  - engine nhận dạng đám mây (Soniox, hoặc dịch vụ bạn tự nhập base URL): audio **được gửi** tới dịch vụ đó.
+    Với Soniox, app xoá file và kết quả trên Soniox ngay sau khi lấy về.
+  - tài khoản (không bắt buộc, đăng nhập bằng Google): server của chúng tôi lưu email, mã tài khoản Google, tên và phần "Về bạn và công việc".
+    Không đăng nhập thì app chỉ hỏi server này xem có bản mới không.
+  - đồng bộ giữa các máy của bạn (Pro, chỉ chạy khi bạn bật): transcript, tóm tắt, "Ghi chú của tôi", thư mục, thuật ngữ, mẫu tóm tắt và danh bạ,
+    kể cả đặc trưng giọng nói. "Ghi chú của tôi", thuật ngữ, mẫu tóm tắt và danh bạ có thể tắt riêng trong Cài đặt → Đồng bộ. API key chỉ đồng bộ khi bạn bật mục đó. Tất cả được **mã hoá trên máy bạn trước khi gửi**, chúng tôi không có khoá để đọc. File ghi âm không bao giờ được gửi.
+    Server vẫn thấy tài khoản, số cuộc họp, dung lượng và thời điểm thay đổi. Nếu mất mã khôi phục và không còn máy nào đã bật đồng bộ,
+    không ai mở lại được dữ liệu trên server.
+  - Chúng tôi giữ gì, trong bao lâu và cách xoá: [gomnote.app/privacy](https://gomnote.app/privacy).
+- Kết nối mạng khác, không mang theo gì về cuộc họp:
+  - lần thiết lập đầu tải model (từ Hugging Face): chỉ tải về;
+  - mỗi ngày một lần app hỏi server của chúng tôi (`https://notes.gomnote.app/v1/latest.json`) xem có bản mới không (chỉ gửi tên app + số phiên bản,
+    không gửi tài khoản).
+    Tắt bằng `"update": { "check": false }` trong `config.json`;
+  - bản cài trên macOS sau đó tự tải bản mới (từ GitHub) và cài khi bạn thoát app. Chỉ muốn được báo: tắt "Tự động tải bản cập nhật" trong Cài đặt → Tuỳ chọn.
+- Dataset (bản chép audio + transcript từng bước, để đo chất lượng) **tắt mặc định**. Bật bằng
+  `"dataset": { "enabled": true }` trong `config.json`; khi bật, nó chỉ nằm trên máy bạn
   (`~/Library/Application Support/gomnote/dataset/`).
-- **Tell everyone in the meeting that you are recording.** Voice is personal data
-  (in Vietnam: the Law on Personal Data Protection, 91/2025/QH15).
-- Wear headphones: without them the mic also picks up the speakers.
+- **Hãy báo cho mọi người trong cuộc họp rằng bạn đang ghi âm.** Giọng nói là dữ liệu cá nhân
+  (Luật Bảo vệ dữ liệu cá nhân, số 91/2025/QH15).
+- Nên đeo tai nghe: không đeo thì mic thu cả tiếng loa.
 
-## Contributing
+## Đóng góp
 
-PRs are welcome: read [CONTRIBUTING.md](.github/CONTRIBUTING.md) first. Docs: [docs/](docs/README.md) (architecture, design by area);
-settled decisions: [docs/decisions/](docs/decisions/). Before your first PR you need to sign the [CLA](.github/CLA.md) (a bot guides you in the PR).
-Code of conduct: [CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md).
-Reporting security vulnerabilities: [SECURITY.md](.github/SECURITY.md), don't open a public issue.
+PR được chào đón: đọc [CONTRIBUTING.md](.github/CONTRIBUTING.md) trước. Tài liệu: [docs/](docs/README.md) (kiến trúc, thiết kế từng phần, viết bằng tiếng Anh);
+quyết định đã chốt: [docs/decisions/](docs/decisions/). Trước PR đầu tiên bạn cần ký [CLA](.github/CLA.md) (bot sẽ hướng dẫn trong PR).
+Quy tắc ứng xử: [CODE_OF_CONDUCT.md](.github/CODE_OF_CONDUCT.md).
+Báo lỗ hổng bảo mật: [SECURITY.md](.github/SECURITY.md), đừng mở issue công khai.
 
-## Changelog
+## Thay đổi
 
 [CHANGELOG.md](CHANGELOG.md).
 
 ## License
 
-[MIT](LICENSE) © 2026 betaloop. Third-party software: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[MIT](LICENSE) © 2026 betaloop. Phần mềm bên thứ ba: [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

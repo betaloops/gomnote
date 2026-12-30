@@ -38,8 +38,9 @@ Setting up the environment and review rules: [CONTRIBUTING.md](../.github/CONTRI
 
 - English, short sentences. Keep code names as they are (`SessionRepo`, `asr.engine`). Vietnamese speech, transcript and
   prompt examples stay in Vietnamese (they are data).
-- The project README exists in two languages: [README.md](../README.md) (English) and [README.vi.md](../README.vi.md)
-  (Vietnamese). Change one, change the other in the same PR.
+- The project README exists in two languages: [README.md](../README.md) (Vietnamese, the default) and
+  [README.en.md](../README.en.md) (English). Change one, change the other in the same PR. Each has its own screenshots in `docs/screenshots/`
+  (`vi-*`, `en-*`): the interface and the meetings in them are in the language of that README.
 - Describe the current state. Don't record a history of changed minds ("previously…", strikethrough, decision dates): history lives in git.
   Lessons with measurements ("don't do X: measured Y") stay. Measurements: state the sample file, model, number of runs.
 - A measurement marked "gomnote-lab #N" is experiment number N in the private benchmark repo ([ADR 0013](decisions/0013-benchmark-in-lab.md)):

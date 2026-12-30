@@ -21,7 +21,7 @@ Checked on one synthetic 15 s clip (large-v3-turbo, no LLM). **Not measured yet*
 Config `llm.summaryLanguage`: `auto` (default), `vi` or `en`; Settings → AI models, beside "Text model". It counts from the next summary, "Summarize
 again" of an old meeting included.
 - **`auto` = the language most of the transcript is in** (`mostSpoken`, `domain/lang/meeting-language.ts`), not the meeting language setting: Soniox writes what it hears,
-  so a `vi` meeting held in English has an English transcript. Counted by words: a text where 30% or more carry Vietnamese marks is Vietnamese. Measured: README.vi.md 0.70,
+  so a `vi` meeting held in English has an English transcript. Counted by words: a text where 30% or more carry Vietnamese marks is Vietnamese. Measured: README.md 0.70,
   the window's Vietnamese texts 0.81, a sentence crammed with English terms 0.41, English 0.00–0.02. The threshold is on the low side on purpose: Vietnamese with
   English terms must stay Vietnamese. Under 20 words: the meeting's own language. This reads finished text; whisper itself is still forced ([ADR 0004](../decisions/0004-language-vi-hard.md)).
 - **Vietnamese notes use the measured prompt, byte for byte.** For English notes `prompts/language.ts` swaps the phrases of the Vietnamese prompts that would end up in the notes

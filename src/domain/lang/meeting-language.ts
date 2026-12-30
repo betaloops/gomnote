@@ -36,7 +36,7 @@ export function forMeetingLanguage(cfg: Config, language: MeetingLanguage = cfg.
 /** Fewer words than this say nothing about the language of a meeting. */
 const MIN_WORDS = 20;
 /**
- * Share of words with Vietnamese marks from which a text is Vietnamese. Plain Vietnamese has 0.7–0.8 (README.vi.md, the
+ * Share of words with Vietnamese marks from which a text is Vietnamese. Plain Vietnamese has 0.7–0.8 (README.md, the
  * window's texts), English 0; a sentence with every third word English still 0.4. Half of 0.7 would be the middle: a
  * little lower, because English terms inside Vietnamese are the normal case here.
  */
