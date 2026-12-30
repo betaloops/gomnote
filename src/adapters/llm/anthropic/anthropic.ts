@@ -1,7 +1,7 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import type { z } from "zod";
-import type { Effort, LLMProvider } from "../../../core/llm.js";
+import type { Effort, LLMProvider, LlmUsage } from "../../../core/llm.js";
 import { t as tr } from "../../../core/i18n/index.js";
 
 /**
@@ -17,6 +17,7 @@ const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 export class AnthropicProvider implements LLMProvider {
   readonly name = "anthropic";
   readonly label: string;
+  onUsage?: (u: LlmUsage) => void;
   private client: Anthropic;
 
   /** `apiKey`: from the env given to createProvider (the app's main process keeps keys out of process.env); unset = the SDK's own lookup. */
@@ -26,6 +27,11 @@ export class AnthropicProvider implements LLMProvider {
   ) {
     this.label = model;
     this.client = new Anthropic(apiKey ? { apiKey } : {});
+  }
+
+  private used({ usage: u }: Anthropic.Beta.BetaMessage): void {
+    const cached = (u.cache_creation_input_tokens ?? 0) + (u.cache_read_input_tokens ?? 0);
+    this.onUsage?.({ inTokens: u.input_tokens + cached, outTokens: u.output_tokens });
   }
 
   async json<T extends z.ZodType>(req: { system: string; user: string; schema: T; effort: Effort }): Promise<z.infer<T>> {
@@ -45,6 +51,7 @@ export class AnthropicProvider implements LLMProvider {
       messages: [{ role: "user", content: req.user }],
     });
     const res = await stream.finalMessage();
+    this.used(res);
     if (res.stop_reason === "refusal") throw new Error("LLM refused the request");
     // Opus 5.6 and later; not in this SDK version's types.
     if ((res.stop_reason as string) === "schema_enforcement_failed") throw new Error("LLM returned output that does not match the schema");
@@ -75,6 +82,7 @@ export class AnthropicProvider implements LLMProvider {
       messages: [{ role: "user", content: req.user }],
     });
     const msg = await stream.finalMessage();
+    this.used(msg);
     if (msg.stop_reason === "refusal") throw new Error("LLM refused the request");
     const out = msg.content
       .filter((b): b is Anthropic.Beta.BetaTextBlock => b.type === "text")

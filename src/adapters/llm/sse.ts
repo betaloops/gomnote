@@ -18,6 +18,8 @@ export interface ChatResult {
   finishReason: string | null;
   /** Who did the work behind a service that resells models (OpenRouter), when it says so. */
   provider?: string;
+  /** Tokens (thinking included in `out`) and US dollars, when the service sends them. */
+  usage?: { in: number; out: number; cost?: number };
 }
 
 export async function readChatStream(
@@ -28,6 +30,7 @@ export async function readChatStream(
   let content = "";
   let finishReason: string | null = null;
   let provider: string | undefined;
+  let usage: ChatResult["usage"];
   let buf = "";
   const dec = new TextDecoder();
   const line = (raw: string) => {
@@ -39,8 +42,11 @@ export async function readChatStream(
       choices?: { delta?: ChatDelta; finish_reason?: string | null }[];
       error?: { message?: string };
       provider?: string;
+      usage?: { prompt_tokens?: number; completion_tokens?: number; cost?: number } | null;
     };
     provider ??= j.provider;
+    const u = j.usage;
+    if (u) usage = { in: u.prompt_tokens ?? 0, out: u.completion_tokens ?? 0, ...(typeof u.cost === "number" ? { cost: u.cost } : {}) };
     if (j.error) throw new Error(`${source}: ${j.error.message ?? "error"}`);
     const c = j.choices?.[0];
     if (c?.delta) onDelta?.(c.delta);
@@ -56,7 +62,7 @@ export async function readChatStream(
     }
   }
   line(buf + dec.decode());
-  return { content, finishReason, ...(provider ? { provider } : {}) };
+  return { content, finishReason, ...(provider ? { provider } : {}), ...(usage ? { usage } : {}) };
 }
 
 /** JSON from a model reply that may wrap it in a ```json fence or a sentence, or start with its thinking (servers that do not part the two). */

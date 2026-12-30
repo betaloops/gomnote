@@ -208,4 +208,22 @@ describe("summary plan log and call trace (gomnote summarize --trace)", () => {
     await summarizeTranscript(b.cfg, { segments: segs }, () => {}, plain.emit, plain.deps);
     expect(plain.finish(1).calls[0]).not.toHaveProperty("system");
   });
+
+  it("adds up what the service counted over the requests of a call", async () => {
+    const a = setup();
+    const create = a.deps.createProvider;
+    a.deps.createProvider = (...x) => {
+      const llm = create(...x)!;
+      const json = llm.json;
+      llm.json = (async (req) => {
+        llm.onUsage?.({ inTokens: 100, outTokens: 32000, cost: 0.02, by: "X" });
+        llm.onUsage?.({ inTokens: 100, outTokens: 50, cost: 0.01, by: "Y" });
+        return json(req);
+      }) as LLMProvider["json"];
+      return llm;
+    };
+    const trace = summaryTrace(a.deps);
+    await summarizeTranscript(a.cfg, { segments: segs }, () => {}, trace.emit, trace.deps);
+    expect(trace.finish(1).calls[0]).toMatchObject({ inTokens: 200, outTokens: 32050, requests: 2, cost: 0.03, by: ["X", "Y"] });
+  });
 });

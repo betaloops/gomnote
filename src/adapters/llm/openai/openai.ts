@@ -9,7 +9,7 @@
  * Also used for the services the user adds by address (core/custom.ts); those on a private server may need no key.
  */
 import { z } from "zod";
-import type { Effort, LLMProvider } from "../../../core/llm.js";
+import type { Effort, LLMProvider, LlmUsage } from "../../../core/llm.js";
 import { parseJsonReply, readChatStream, type ChatResult } from "../sse.js";
 import { t as tr } from "../../../core/i18n/index.js";
 import { HttpError } from "../../../core/errors.js";
@@ -75,6 +75,7 @@ export class OpenAICompatProvider implements LLMProvider {
   readonly name = "openai";
   readonly label: string;
   log?: (m: string) => void;
+  onUsage?: (u: LlmUsage) => void;
   private readonly f: typeof fetch;
   /** `strict` JSON is asked for until the model turns it down (it allows fewer kinds of schema). */
   private strict: boolean;
@@ -101,6 +102,7 @@ export class OpenAICompatProvider implements LLMProvider {
       stream: true,
       max_completion_tokens: maxTokens,
       reasoning_effort: effort,
+      ...(this.onUsage && { stream_options: { include_usage: true } }),
       ...extra,
     };
     const ac = new AbortController();
@@ -162,6 +164,14 @@ export class OpenAICompatProvider implements LLMProvider {
     }
     let thought = 0;
     const answer = await readChatStream(r.body, this.o.name, (d) => (thought += (d.reasoning ?? d.reasoning_content ?? "").length));
+    const { usage: u, provider } = answer;
+    if (u)
+      this.onUsage?.({
+        inTokens: u.in,
+        outTokens: u.out,
+        ...(u.cost !== undefined && { cost: u.cost }),
+        ...(provider && { by: provider }),
+      });
     return { ...answer, thought };
   }
 

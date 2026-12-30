@@ -300,7 +300,8 @@ The language of the summary (`auto` / `vi` / `en`): [language-layers.md](languag
   on an existing transcript (`pipeline/runner.ts` `summarizeTranscript`): exactly the LLM phase of a run (load → summarize →
   unload model), no ASR, no layer 4, no note/dataset written. Transcript file: note.json, `{ segments, speakers? }` or
   a segment array. Prints JSON `{ title, markdown, llmLabel, timings, warnings, steps, calls, sec }` (`steps` = time
-  per pass from progress events, `calls` = each LLM call: seconds, characters, tokens if the provider can count them). No summary
+  per pass from progress events, `calls` = each LLM call: seconds, characters, tokens as the service counted
+  them, thinking and repeated requests included; `requests`, and behind OpenRouter `cost` in dollars and `by`, who ran the model). No summary
   → exit 2. The lab uses it to compare models / run modes / prompts without rerunning whisper. `--trace`: each `calls[i]` also gets
   `system`, `user`, `output` (the lab shows each pass: outline, each part, merge…); `calls[i].step` = the pass being run
   (`pipeline/summary-trace.ts`). The log line `summary: plan one|outline|parts=N (transcript T tokens, budget B)` says

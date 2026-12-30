@@ -4,10 +4,11 @@ import { chatModels, OpenAICompatProvider, rejectedParam } from "../../src/adapt
 import { parseJsonReply } from "../../src/adapters/llm/sse.js";
 
 /** SSE body as the APIs stream it: one delta per event, split at odd byte boundaries. */
-function sse(parts: string[], finish = "stop"): Response {
+function sse(parts: string[], finish = "stop", last?: object): Response {
   const events = [
     ...parts.map((p) => `data: ${JSON.stringify({ choices: [{ delta: { content: p } }] })}\n\n`),
     `data: ${JSON.stringify({ choices: [{ delta: { reasoning_content: "nghĩ…" }, finish_reason: finish }] })}\n\n`,
+    ...(last ? [`data: ${JSON.stringify({ choices: [], ...last })}\n\n`] : []),
     "data: [DONE]\n\n",
   ].join("");
   const bytes = new TextEncoder().encode(events);
@@ -90,6 +91,24 @@ describe("OpenAICompatProvider", () => {
     await expect(bad.p.text({ system: "S", user: "U", effort: "high" })).rejects.toThrow(/key is invalid/);
     const broke = provider([busy, busy, busy]);
     await expect(broke.p.text({ system: "S", user: "U", effort: "high" })).rejects.toThrow(/429/);
+  });
+  it("onUsage: every request counts, also a cut one; usage is asked for only when somebody listens", async () => {
+    const cut = { provider: "X", usage: { prompt_tokens: 100, completion_tokens: 32000, cost: 0.02 } };
+    const { p, bodies } = provider([
+      () => sse([], "length", cut),
+      () => sse(['{"segments":[]}'], "stop", { usage: { prompt_tokens: 100, completion_tokens: 50 } }),
+    ]);
+    const used: unknown[] = [];
+    p.onUsage = (u) => used.push(u);
+    await p.json({ system: "S", user: "U", schema: Out, effort: "high" });
+    expect(used).toEqual([
+      { inTokens: 100, outTokens: 32000, cost: 0.02, by: "X" },
+      { inTokens: 100, outTokens: 50 },
+    ]);
+    expect(bodies[0]).toMatchObject({ stream_options: { include_usage: true } });
+    const quiet = provider([() => sse(["ok"])]);
+    await quiet.p.text({ system: "S", user: "U", effort: "high" });
+    expect(quiet.bodies[0]).not.toHaveProperty("stream_options");
   });
   it("json that cannot be used is asked for again, and the log shows it", async () => {
     const { p, bodies, logged } = provider([() => sse(["Xin lỗi, "]), () => sse(['{"other":1}']), () => sse(['{"segments":[]}'])]);

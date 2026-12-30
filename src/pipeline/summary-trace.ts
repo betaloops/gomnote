@@ -3,7 +3,7 @@
  * events, and every LLM call (text or JSON) with the pass it belongs to, its time and size; with `texts`, also the system prompt,
  * the user message and the reply, so the lab can show how the summary was built (one call, outline, parts…).
  */
-import type { LLMProvider } from "../core/llm.js";
+import type { LLMProvider, LlmUsage } from "../core/llm.js";
 import type { PipelineEvent, SummaryStep } from "../core/pipeline-events.js";
 import type { PipelineDeps } from "./runner.js";
 
@@ -25,9 +25,15 @@ export interface SummaryCall {
   sec: number;
   inChars: number;
   outChars: number;
-  /** Only when the provider counts tokens (local models). */
+  /** As the service counted them (thinking and answers asked for again included), or counted by a local model. */
   inTokens?: number;
   outTokens?: number;
+  /** Requests to the service: more than 1 = an answer was cut or unusable and asked for again. */
+  requests?: number;
+  /** US dollars, when the service says so. */
+  cost?: number;
+  /** Who ran the model, one per request, behind a service that resells models. */
+  by?: string[];
   system?: string;
   user?: string;
   output?: string;
@@ -38,6 +44,18 @@ export interface SummaryTrace {
   emit: (e: PipelineEvent) => void;
   /** Steps with their durations and the calls, once the summary is done. */
   finish: (endSec: number) => { steps: SummaryStepTime[]; calls: SummaryCall[] };
+}
+
+function usageOf(used: LlmUsage[]): Pick<SummaryCall, "inTokens" | "outTokens" | "requests" | "cost" | "by"> {
+  const sum = (f: (u: LlmUsage) => number) => used.reduce((n, u) => n + f(u), 0);
+  const by = used.flatMap((u) => u.by ?? []);
+  return {
+    inTokens: sum((u) => u.inTokens),
+    outTokens: sum((u) => u.outTokens),
+    requests: used.length,
+    ...(used.every((u) => u.cost !== undefined) ? { cost: sum((u) => u.cost!) } : {}),
+    ...(by.length ? { by } : {}),
+  };
 }
 
 export function summaryTrace(base: PipelineDeps, o: { texts?: boolean; now?: () => number } = {}): SummaryTrace {
@@ -52,11 +70,14 @@ export function summaryTrace(base: PipelineDeps, o: { texts?: boolean; now?: () 
     createProvider: (...a: Parameters<PipelineDeps["createProvider"]>) => {
       const llm = base.createProvider(...a);
       if (!llm) return llm;
+      const used: LlmUsage[] = [];
+      llm.onUsage = (u) => used.push(u);
       // Every call of the summary, text (outline, part notes) or JSON (the note, a missing topic): JSON replies are
       // recorded as their JSON text.
       const record = async <R>(req: { system: string; user: string }, call: () => Promise<R>, show: (r: R) => string): Promise<R> => {
         const cur = steps[steps.length - 1];
         const a0 = now();
+        used.length = 0;
         const res = await call();
         const out = show(res);
         calls.push({
@@ -65,8 +86,7 @@ export function summaryTrace(base: PipelineDeps, o: { texts?: boolean; now?: () 
           sec: (now() - a0) / 1000,
           inChars: req.system.length + req.user.length,
           outChars: out.length,
-          inTokens: await count(llm, req.system + req.user),
-          outTokens: await count(llm, out),
+          ...(used.length ? usageOf(used) : { inTokens: await count(llm, req.system + req.user), outTokens: await count(llm, out) }),
           ...(o.texts ? { system: req.system, user: req.user, output: out } : {}),
         });
         return res;

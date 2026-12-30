@@ -22,6 +22,17 @@ export interface ProviderStages {
   outline?: { effort: Effort };
 }
 
+/** What one request used, as the service counted it. */
+export interface LlmUsage {
+  inTokens: number;
+  /** Thinking included. */
+  outTokens: number;
+  /** US dollars, when the service says so (OpenRouter). */
+  cost?: number;
+  /** Who did the work behind a service that resells models. */
+  by?: string;
+}
+
 export interface LLMProvider {
   readonly name: string;
   /** Model label written into the note, e.g. "claude-opus-5-5" or "local:qwen3.5-9b". */
@@ -29,6 +40,8 @@ export interface LLMProvider {
   readonly stages?: ProviderStages;
   /** Where the provider writes a line about a call it had to redo; set by the pipeline (stages/llm.ts). */
   log?: (m: string) => void;
+  /** Told once per request, a cut answer that is asked for again included. Set only by `summarize --trace`; not every provider tells. */
+  onUsage?: (u: LlmUsage) => void;
   /** Load the model (local providers). */
   start?(): Promise<void>;
   /** Unload it. Safe to call more than once. */
