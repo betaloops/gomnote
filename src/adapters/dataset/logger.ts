@@ -16,12 +16,25 @@ import fs from "node:fs";
 import path from "node:path";
 import type { Correction, Segment } from "../../core/types.js";
 
+/** One folder per run: the name holds only the minute and the file's name, so a second run gets `<name>-2`. */
+function newDir(root: string, name: string): string {
+  fs.mkdirSync(root, { recursive: true });
+  for (let n = 1; ; n++) {
+    const dir = path.join(root, n === 1 ? name : `${name}-${n}`);
+    try {
+      fs.mkdirSync(dir);
+      return dir;
+    } catch (e) {
+      if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+    }
+  }
+}
+
 export class DatasetLogger {
   readonly dir: string;
 
   constructor(root: string, sessionId: string) {
-    this.dir = path.join(root, sessionId);
-    fs.mkdirSync(this.dir, { recursive: true });
+    this.dir = newDir(root, sessionId);
   }
 
   addAudio(src: string, name: string, copy: boolean): void {

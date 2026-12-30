@@ -246,7 +246,8 @@ program
         title,
         about,
         heard,
-        out: o.out as string | undefined,
+        out:
+          (o.out as string | undefined) ?? (session ? new NoteRepo(cfg.paths.outputDir).pathForSession(readSession(session)) : undefined),
         live,
         previousAutoTitle,
         userNotes: o.notes ? fs.readFileSync(o.notes as string, "utf8") : userNotes,

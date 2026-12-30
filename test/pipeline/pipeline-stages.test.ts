@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AsrEngine } from "../../src/core/asr.js";
 import type { LLMProvider } from "../../src/core/llm.js";
 import { defaultConfig, type Config } from "../../src/core/config.js";
@@ -154,6 +154,39 @@ describe("runPipeline stage order", () => {
     await expect(run()).rejects.toThrow(/whisper crashed/);
     expect(order).toEqual(["asr:start", "transcribe:them", "asr:stop"]);
     expect(fs.existsSync(path.join(tmp, "m.md"))).toBe(false);
+  });
+});
+
+describe("where the note goes when no path is given", () => {
+  it("two runs in the same minute: two notes, the first one untouched", async () => {
+    vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-30T23:36:05") });
+    try {
+      const { run, cfg } = setup();
+      cfg.dataset.enabled = true;
+      cfg.dataset.copyAudio = false;
+      cfg.paths.datasetDir = path.join(tmp, "dataset");
+      const a = await run({ out: undefined, title: "Cuộc họp A" });
+      const before = fs.readFileSync(a.note, "utf8");
+      vi.setSystemTime(new Date("2026-12-30T23:36:40"));
+      const b = await run({ out: undefined, title: "Cuộc họp B" });
+      expect(b.dataset).toBe(`${a.dataset}-2`);
+      expect([a.note, b.note].map((f) => path.basename(f))).toEqual(["2026-12-30-2336-them.md", "2026-12-30-2336-them-2.md"]);
+      expect(fs.readFileSync(a.note, "utf8")).toBe(before);
+      expect(readNoteJsonFile(b.note.replace(/\.md$/, ".note.json"))).toMatchObject({ title: "Cuộc họp B", summaries: [{}] });
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("two runs at the same time: two notes", async () => {
+    const [a, b] = await Promise.all(["A", "B"].map((title) => setup().run({ out: undefined, title })));
+    expect(a!.note).not.toBe(b!.note);
+    expect([a!, b!].map((r) => readNoteJsonFile(r.note.replace(/\.md$/, ".note.json")).title)).toEqual(["A", "B"]);
+  });
+
+  it("a failed run leaves nothing in the notes folder", async () => {
+    await expect(setup({ asrFails: true }).run({ out: undefined })).rejects.toThrow(/whisper crashed/);
+    expect(fs.readdirSync(tmp).filter((f) => f.endsWith(".run.json") || f.endsWith(".md"))).toEqual([]);
   });
 });
 

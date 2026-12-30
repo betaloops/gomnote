@@ -25,6 +25,8 @@ function replace(file: string, text: string): void {
   replaceFile(`${file}.tmp`, file);
 }
 
+const runLogPath = (md: string) => md.replace(/\.md$/, ".run.json");
+
 export class NoteRepo {
   /**
    * `dir`: the notes folder (config paths.outputDir), where new notes go. Reading and editing a note need
@@ -36,6 +38,35 @@ export class NoteRepo {
   pathFor(id: string): string {
     if (!this.dir) throw new Error("NoteRepo: no notes folder");
     return path.join(this.dir, `${id}.md`);
+  }
+
+  /**
+   * A new note's path, for a run that belongs to no session: never one that is taken (`<name>-2.md`…). Taken at once by
+   * an empty run.json, which the run overwrites at its end: another run started meanwhile gets the next name.
+   */
+  claimPath(name: string): string {
+    for (let n = 1; ; n++) {
+      const md = this.pathFor(n === 1 ? name : `${name}-${n}`);
+      if (this.files(md).length) continue;
+      fs.mkdirSync(path.dirname(md), { recursive: true });
+      try {
+        fs.writeFileSync(runLogPath(md), "", { flag: "wx" });
+        return md;
+      } catch (e) {
+        if ((e as NodeJS.ErrnoException).code !== "EEXIST") throw e;
+      }
+    }
+  }
+
+  /** The run failed: its name is free again, unless it wrote something. */
+  releasePath(md: string): void {
+    const f = runLogPath(md);
+    if (fs.existsSync(f) && fs.statSync(f).size === 0) fs.rmSync(f);
+  }
+
+  /** Where a session's note goes: the file it already has (a new run is a version of it), else one named after the session. */
+  pathForSession(meta: { id: string; note?: string }): string {
+    return meta.note && fs.existsSync(meta.note) ? meta.note : this.pathFor(meta.id);
   }
 
   jsonPath(md: string): string {

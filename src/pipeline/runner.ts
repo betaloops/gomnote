@@ -41,6 +41,7 @@ import { carryTicksStage, writeNoteStage } from "./stages/note.js";
 import { promptStage } from "./stages/prompt.js";
 import { lexiconStage, setWordsAside, speakersStage, wordTimesStage } from "./stages/text.js";
 import { identifySpeakers } from "../adapters/speaker/diarize.js";
+import { NoteRepo } from "../adapters/storage/notes.js";
 import { stamp } from "../adapters/storage/sessions.js";
 
 export type { PipelineDeps, RunInput } from "./stage.js";
@@ -85,6 +86,18 @@ export async function runPipeline(
   emit: Emit = noEmit,
   deps: PipelineDeps = DEFAULT_DEPS,
 ): Promise<RunReport> {
+  if (input.out) return fullRun(cfg, input, log, emit, deps);
+  const notes = new NoteRepo(cfg.paths.outputDir);
+  const out = notes.claimPath(runName(input, new Date()));
+  try {
+    return await fullRun(cfg, { ...input, out }, log, emit, deps);
+  } catch (e) {
+    notes.releasePath(out);
+    throw e;
+  }
+}
+
+async function fullRun(cfg: Config, input: RunInput, log: (m: string) => void, emit: Emit, deps: PipelineDeps): Promise<RunReport> {
   const ctx = newContext(cfg, input, log, emit, deps);
   const asr = describeAsr(cfg);
   emit({ t: "asr", cloud: asr.cloud, name: asr.name });
@@ -236,10 +249,15 @@ export function transcriptInput(raw: unknown): Pick<SummarizeInput, "segments" |
   return { segments: segments.sort((a, b) => a.start - b.start), ...(speakers ? { speakers } : {}) };
 }
 
+/** Only the minute and "me" or the file's name, so it is not unique: whoever names a file after it checks. */
+function runName(input: RunInput, started: Date): string {
+  const first = input.tracks[0]?.file ?? "summary";
+  return `${stamp(started)}-${path.basename(first, path.extname(first))}`;
+}
+
 function newContext(cfg: Config, input: RunInput, log: (m: string) => void, emit: Emit, deps: PipelineDeps): RunContext {
   const started = new Date();
-  const first = input.tracks[0]?.file ?? "summary";
-  const sessionId = `${stamp(started)}-${path.basename(first, path.extname(first))}`;
+  const sessionId = runName(input, started);
   return {
     cfg,
     input,
@@ -249,7 +267,7 @@ function newContext(cfg: Config, input: RunInput, log: (m: string) => void, emit
     started,
     timings: {},
     dataset: cfg.dataset.enabled ? new DatasetLogger(cfg.paths.datasetDir, sessionId) : null,
-    out: input.out ?? path.join(cfg.paths.outputDir, `${sessionId}.md`),
+    out: input.out ?? new NoteRepo(cfg.paths.outputDir).pathFor(sessionId),
     versionId: started.getTime().toString(36),
     clips: started.getTime().toString(36),
     sessionTerms: [],

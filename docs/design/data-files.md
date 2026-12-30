@@ -30,6 +30,13 @@ Design notes: how this part works, why, and the measurements so far.
 `recordedOn` (`{ id, name }`) = the computer that has the recording, on a meeting that came from another one through [sync](sync.md); absent where it was
 recorded. `localOnly` = "Keep only on this computer". The app home also has `sync/`: what this computer last synced, safe to delete (the next sync compares everything again).
 
+## Note file names
+
+- A meeting: `<id>.md`, from the app and from `run --session` alike. When session.json already names a note that is there, `run --session` writes to that
+  one (`NoteRepo.pathForSession`): a new run is a version of the meeting's note, never a second file.
+- A CLI run without a session and without `-o`: `<YYYY-MM-DD-HHmm>-<file name>.md`. That is not unique (same minute, and the file is often `me`), so the name is
+  claimed when the run starts and a taken one gets `-2`, `-3`… (`NoteRepo.claimPath`; a failed run gives it back). Dataset folders are numbered the same way.
+
 ## Paths in session.json
 
 `session.json.note` is the path to the notes **relative to the session folder** (by default `../../notes/<id>.md`, so the app home can be copied to another
