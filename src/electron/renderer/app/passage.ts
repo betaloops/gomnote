@@ -1,7 +1,5 @@
-/** The part of a transcript around a moment, for the peek of a timestamp (peek.ts). */
+/** The part of a transcript a timestamp of the summary points at: for its peek (peek.ts) and the jump in the column (actions.ts). */
 
-/** What is said within half a second after the timestamp counts as at it (as the jump in the transcript, actions.ts). */
-const NEAR_SEC = 0.5;
 /** Paragraphs shown on each side: two, and a third when those two say little ("Dạ.", "Ừ đúng rồi."). */
 const MIN = 2;
 const MAX = 3;
@@ -13,11 +11,20 @@ export interface Passage<T> {
   at: T;
 }
 
+/**
+ * Index of the paragraph at a timestamp, -1 = an empty transcript. A timestamp is the start of a paragraph without its
+ * fraction (output/markdown.ts formatTime): one that starts anywhere in that second is meant, 12.9 as much as 12.1.
+ */
+export function indexAt(segs: readonly { start: number }[], sec: number): number {
+  let i = segs.length ? 0 : -1;
+  for (let k = 0; k < segs.length; k++) if (segs[k]!.start < sec + 1) i = k;
+  return i;
+}
+
 /** The paragraph at `sec` with those before and after it; null = an empty transcript. `segs` in order of time. */
 export function passageAt<T extends { start: number; text: string }>(segs: readonly T[], sec: number): Passage<T> | null {
-  if (!segs.length) return null;
-  let i = 0;
-  for (let k = 0; k < segs.length; k++) if (segs[k]!.start <= sec + NEAR_SEC) i = k;
+  const i = indexAt(segs, sec);
+  if (i < 0) return null;
   const side = (dir: 1 | -1): number => {
     let n = 0;
     let chars = 0;

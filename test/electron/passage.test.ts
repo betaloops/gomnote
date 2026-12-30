@@ -18,9 +18,13 @@ describe("passageAt", () => {
     expect(ids(p)).toEqual(["s1", "s2", "s3", "s4", "s5", "s6"]);
   });
 
-  it("whole seconds in the summary: a paragraph starting just after counts", () => {
-    expect(passageAt(segs(Array(5).fill(long)), 19.6)?.at.id).toBe("s2");
-    expect(passageAt(segs(Array(5).fill(long)), 19.4)?.at.id).toBe("s1");
+  it("a timestamp has lost its fraction: it still finds its own paragraph", () => {
+    const all = [0.4, 10.1, 12.5, 12.95, 14, 21.99].map((start, i) => ({ id: `s${i}`, start, text: long }));
+    const at = (sec: number) => passageAt(all, sec)?.at.id;
+    expect([0, 10, 14, 21].map(at)).toEqual(["s0", "s1", "s4", "s5"]);
+    expect(at(12)).toBe("s3"); // two in one second: the later one
+    expect(at(13)).toBe("s3");
+    expect(at(20)).toBe("s4");
   });
 
   it("at the ends, and past them", () => {

@@ -323,10 +323,13 @@ export function wordTimeAt(el: HTMLElement, x: number, y: number): number | null
 
 /** Paragraphs whose time span holds `t` (both sides may speak at once). */
 function segsAt(t: number): Set<string> {
-  const out = new Set<string>();
-  if (t < 0 || !S.detail) return out;
-  for (const s of S.detail.segments) if (t >= s.start - 0.05 && t < Math.max(s.end, s.start + 0.5) + 0.25) out.add(s.id);
-  return out;
+  if (t < 0 || !S.detail) return new Set();
+  const { segments } = S.detail;
+  const heard = (tail: number) =>
+    new Set(segments.filter((s) => t >= s.start - 0.05 && t < Math.max(s.end, s.start + 0.5) + tail).map((s) => s.id));
+  // A paragraph stays marked over a short pause after it, not into the next one.
+  const now = heard(0);
+  return now.size ? now : heard(0.25);
 }
 
 export function markHeard(t: number, force = false): void {

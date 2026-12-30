@@ -49,6 +49,7 @@ import {
   seekPlayer,
   wordTimeAt,
 } from "./player.js";
+import { indexAt } from "./passage.js";
 import { closePeek, pinPeek, playPeek, silence } from "./peek.js";
 import { flipTodo, hidesTx, renderTx, todoIndex, todoText, transcriptText } from "./transcript.js";
 import { askAction } from "./line-ask.js";
@@ -365,7 +366,7 @@ export function exportMenu(anchor: HTMLElement, d: MeetingDetail): void {
   ]);
 }
 
-/** The transcript column is open: scroll it to the segment at `sec` and keep it highlighted until the next jump. */
+/** The transcript column is open: scroll it to the segment at `sec` (a timestamp of the summary: whole seconds) and keep it highlighted until the next jump. */
 function jumpTo(sec: number): void {
   if (S.txQuery !== null) {
     S.txQuery = null;
@@ -374,15 +375,18 @@ function jumpTo(sec: number): void {
   // With a player, the paragraph being heard is the marker: move the playback there instead.
   const p = S.player && !S.player.error && S.detail?.id === S.player.id && !S.st?.recording ? S.player : null;
   if (p) {
-    seekPlayer(p, sec);
+    // From the paragraph's first word: at the whole second the one before it may still be heard.
+    const start = S.detail!.segments[indexAt(S.detail!.segments, sec)]?.start ?? sec;
+    const from = Math.max(sec, start);
+    seekPlayer(p, from);
     S.activeAt = null;
     for (const r of document.querySelectorAll("#txBody .para.active")) r.classList.remove("active");
-    markHeard(sec, true);
+    markHeard(from, true);
     return;
   }
   const rows = [...document.querySelectorAll<HTMLElement>("#txBody .para")];
-  let target = rows[0];
-  for (const r of rows) if (Number(r.dataset.start) <= sec + 0.5) target = r;
+  const starts = rows.map((r) => ({ start: Number(r.dataset.start) }));
+  const target = rows[indexAt(starts, sec)];
   if (!target) return;
   S.activeAt = Number(target.dataset.start);
   for (const r of rows) r.classList.toggle("active", r === target);

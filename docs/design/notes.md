@@ -55,6 +55,9 @@ Once a meeting has a summary, that is what gets read; the transcript is there to
   on the whole meeting. ⌘F and "Open in transcript" open it too. All for that visit only (`S.txFor`):
   a meeting always opens on its summary alone.
 
+**Which paragraph a timestamp means** (`indexAt`, `passage.ts`): the timestamp is a paragraph's start without its fraction, so the last one that starts before the end of that
+second. Don't use a tolerance of half a second: on 7 sample notes it picked the paragraph before for 44 of 97 timestamps.
+
 With the column open there is no peek: a click on a timestamp scrolls the column there. That scroll is our own (`glide`, player.ts), 140 ms from any distance,
 as the browser's smooth scroll takes longer the farther it goes. Following the playback still uses the browser's.
 
@@ -62,7 +65,7 @@ as the browser's smooth scroll takes longer the farther it goes. Following the p
 
 Playing back a recording: a player bar at the bottom of the transcript card
 (play/pause, seek, speed 1–2×, space bar). The segment being played is highlighted and auto-scrolled (following pauses for 4s after the user scrolls
-manually); clicking a word = play from there; clicking a timestamp in the summary = seek the player there (column closed: the peek, above). Highlights the whole segment + **the word being spoken** (CSS Custom
+manually); clicking a word = play from there; clicking a timestamp in the summary = play from the start of its paragraph (column closed: the peek, above). Highlights the whole segment + **the word being spoken** (CSS Custom
 Highlight API, the segment's HTML is unchanged). Per-word times: `wt` in note.json = start time of each `/\S+/` token of the
 **final** text; `domain/output/word-times.ts` aligns the raw ASR words (DTW / Soniox tokens, kept per id before layer 3) with the text after layer
 3/4 by LCS on normalized words; a rewritten stretch ("cam pên" → "campaign") takes the time of the raw stretch it replaces. Parts split by speaker
