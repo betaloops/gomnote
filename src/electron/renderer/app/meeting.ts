@@ -482,10 +482,12 @@ export function cmpTargets(d: MeetingDetail): number[] {
 /** Compare bar under the transcript header: which version, how much differs, previous / next difference. */
 export function cmpBar(d: MeetingDetail): Html {
   if (!S.txCmp) return EMPTY;
-  const chips = cmpTargets(d).map(
-    (i) =>
-      html`<button class="sum-ver${i === S.txCmp!.with ? " on" : ""}" data-action="txCompareWith" data-i="${i}">${versionLabel(d.summaries[i]!)}</button>`,
-  );
+  const name = html`<span class="name">${versionLabel(d.summaries[S.txCmp.with]!)}</span>`;
+  // Only one other version: nothing to choose.
+  const other =
+    cmpTargets(d).length > 1
+      ? html`<button class="meta-pick" data-action="txCompareMenu" aria-haspopup="menu" title="${tr("Compare with another version")}">${name}${ICON.caret}</button>`
+      : name;
   const df = S.txCmp.diff;
   const info = S.txCmp.error
     ? S.txCmp.error
@@ -501,7 +503,7 @@ export function cmpBar(d: MeetingDetail): Html {
     ? html`<button class="icon-btn" data-action="txDiffPrev" aria-label="${tr("Previous difference")}" title="${tr("Previous difference")}">↑</button><button class="icon-btn" data-action="txDiffNext" aria-label="${tr("Next difference")}" title="${tr("Next difference")}">↓</button>`
     : "";
   return html`<div class="tx-cmp">
-    <div class="cmp-row"><span class="lbl">${tr("Compare with")}</span>${chips}<span class="grow"></span>
+    <div class="cmp-row with"><span class="lbl">${tr("Compare with")}</span>${other}<span class="grow"></span>
       <button class="icon-btn" data-action="txCompareClose" aria-label="${tr("Stop comparing")}" title="${tr("Stop comparing")}">${ICON.close}</button></div>
     <div class="cmp-row"><span class="info">${info}</span><span class="grow"></span>${nav}</div>
     <div class="legend"><span class="diff">${tr("yellow")}</span> = ${tr("this version differs")} · <span class="diff-gap"></span> = ${tr("only in the other version · hover to see the other version")}</div>
@@ -533,20 +535,13 @@ export function stepDiff(dir: 1 | -1): void {
 }
 
 /**
- * One chip per version of the note (one per LLM model and template) once “Tóm tắt lại” used another model or template.
- * A version is a whole run: summary, transcript and speakers switch together.
+ * Once “Tóm tắt lại” used another model or template: how many versions the note has and the one shown, on one line.
+ * The others are in its menu (versionMenu). A version is a whole run: summary, transcript and speakers switch together.
  */
 function versionsBar(d: MeetingDetail): Html {
-  if (d.summaries.length < 2) return EMPTY;
-  const chips = d.summaries.map((v, i) => {
-    const on = i === d.activeSummary;
-    const when = v.createdAt ? tr("Created at {time}, {day}", { time: hhmm(v.createdAt), day: dayLabel(v.createdAt).toLowerCase() }) : "";
-    const label = versionLabel(v);
-    return html`<button class="sum-ver${on ? " on" : ""}" data-action="summaryVersion" data-i="${i}" role="tab" aria-selected="${on}"${
-      when ? html` title="${when}"` : ""
-    }>${label}</button>`;
-  });
-  return html`<div class="sum-versions" role="tablist" aria-label="${tr("Note versions by model")}"><span class="lbl">${tr("Version")}</span>${chips}</div>`;
+  const v = d.summaries[d.activeSummary];
+  if (d.summaries.length < 2 || !v) return EMPTY;
+  return html`<div class="sum-versions"><span class="lbl">${tr("{n} versions · showing", { n: d.summaries.length })}</span><button class="meta-pick" data-action="versionMenu" aria-haspopup="menu" title="${tr("Show another version")}"><span class="name">${versionLabel(v)}</span>${ICON.caret}</button></div>`;
 }
 
 /** Voices of this meeting: listen to a sample, give it a name, later meetings recognise it. */

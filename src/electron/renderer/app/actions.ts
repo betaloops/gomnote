@@ -4,9 +4,11 @@ import type { Route, SetPane, Tab, Theme } from "./state.js";
 import { html, setHtml, type HtmlValue } from "./html.js";
 import {
   ICON,
+  dayLabel,
   folderOf,
   folderTemplate,
   folders,
+  hhmm,
   selFolder,
   statusOf,
   templateIcon,
@@ -31,6 +33,7 @@ import {
   summaryShown,
   tellNotesFocus,
   toggleSample,
+  versionLabel,
 } from "./meeting.js";
 import {
   RATES,
@@ -312,6 +315,17 @@ function rerunMenu(anchor: HTMLElement, d: MeetingDetail, action: "useTemplate" 
     ],
     { left: true },
   );
+}
+
+/** Versions `list` of the notes, newest first: model and template, when it was made, a check on `current`. */
+function versionMenu(anchor: HTMLElement, d: MeetingDetail, action: string, list: number[], current: number): void {
+  const items = list.map((i) => {
+    const v = d.summaries[i]!;
+    const on = i === current;
+    const when = v.createdAt ? tr("Created at {time}, {day}", { time: hhmm(v.createdAt), day: dayLabel(v.createdAt).toLowerCase() }) : "";
+    return html`<button class="tpl-item" data-action="${action}" data-i="${i}" role="menuitemradio" aria-checked="${on}"><span class="grow"><span class="tpl-name">${versionLabel(v)}</span>${when ? html`<span class="tpl-hint">${when}</span>` : ""}</span>${on ? ICON.check : ""}</button>`;
+  });
+  showMenu(anchor, items.reverse(), { left: true });
 }
 
 /** Show version `i` of the notes; false = it could not. */
@@ -642,6 +656,7 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return;
     }
     case "txCompareWith":
+      closeMenu();
       if (S.detail && Number(el.dataset.i!) !== S.txCmp?.with) await loadCompare(S.detail.id, Number(el.dataset.i!));
       return;
     case "txCompareClose":
@@ -879,7 +894,19 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       closeMenu();
       S.setPane = "templates";
       return go({ view: "settings" });
+    case "versionMenu":
+    case "txCompareMenu": {
+      const d = S.detail;
+      if (!d) return;
+      const m = $("#menu")!;
+      if (!m.hidden && m.dataset.for === action) return closeMenu();
+      m.dataset.for = action;
+      if (action === "versionMenu") versionMenu(el, d, "summaryVersion", [...d.summaries.keys()], d.activeSummary);
+      else versionMenu(el, d, "txCompareWith", cmpTargets(d), S.txCmp?.with ?? -1);
+      return;
+    }
     case "summaryVersion": {
+      closeMenu();
       const i = Number(el.dataset.i!);
       if (!S.detail || !id || i === S.detail.activeSummary) return;
       if (await showVersion(id, i)) renderMain(true);
@@ -1005,6 +1032,8 @@ export function installActions(): void {
         "exportMenu",
         "folderMenu",
         "docMenu",
+        "versionMenu",
+        "txCompareMenu",
         "createMenu",
         "folderTemplateMenu",
         "todoWhoMenu",

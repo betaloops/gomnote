@@ -240,7 +240,7 @@ Two more items in the grip's menu: **Check against the transcript** and **Make i
   [summary-templates.md](summary-templates.md));
   a run that produced no summary becomes a "no summary" version, kept only when it is the newest. Each version's voice samples are in
   `<note>.voices/<id>/`; when a version is replaced, its voice samples are deleted.
-  App: a row of "Version" chips above the tabs when there are ≥ 2 versions; picking a version → note.json, .md and `autoTitle` follow it (the choice is saved). Ticking action items, editing lines
+  App: one line under the tabs when there are ≥ 2 versions: how many, and the one shown; its menu lists them all, newest first, with when each was made. Picking a version → note.json, .md and `autoTitle` follow it (the choice is saved). Ticking action items, editing lines
   and naming speakers only change the version being viewed (other versions are other runs; "Người mới N" (new person N) may be a different person).
 
   **Summarize again / Recreate notes**. Summarize again does not re-transcribe the recording (slow).
@@ -253,7 +253,8 @@ Two more items in the grip's menu: **Check against the transcript** and **Make i
   No dataset is written. The first notes of a stopped meeting go through the same IPC in mode `normal`, which keeps the live transcript (`firstNotes`; `fresh` after a failure). "Recreate notes" (IPC `meetings:process`, mode `fresh`, `--no-live`) re-transcribes everything and then runs the whole pipeline. The "No summary yet" card uses
   "Summarize again". Measured: note with 46 segments, `--no-llm`, 0.3 s (LLM time not counted).
 
-  Transcript comparison: a "Compare" button in the transcript column (when ≥ 2 versions have their own transcript) →
+  Transcript comparison: a "Compare" button in the transcript column (when ≥ 2 versions have their own transcript; the other version is
+  picked in a menu like the one above) →
   `domain/output/diff.ts`: word diff (Myers O(ND), linear memory; 12k words with 30% different < 1 s), the whole meeting as 1 word sequence because ids and segment
   boundaries differ between runs. The comparison ignores case and punctuation at word edges, and **does** distinguish Vietnamese diacritics.
   Computed in main (`meetings:compare`), the renderer only highlights: yellow = the viewed version differs, a bar = only the other version has it, tooltip = what the other version says;
