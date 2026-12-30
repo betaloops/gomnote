@@ -12,7 +12,7 @@ Design notes: how this part works, why, and the measurements we have.
   the nearest cluster), `diarize.ts` (1.5 s/0.75 s windows inside VAD regions → embed → cluster → match voices → each segment takes the speaker
   with the most overlap; writes preview samples `<note>.voices/S<n>.wav`), `voices.ts` (`voices.json` 0600: name + centroid,
   no audio; 1–1 matching with threshold 0.7). Runs after ASR (whisper already unloaded), before the LLM; on error only a warning, no
-  transcript lost. Not run on the `me` track (always "Me"). An unnamed voice = the fixed label "Người mới N" (New person N); the user names it in
+  transcript lost. Not run on the `me` track (always "Me"). An unnamed voice = the fixed label "Người mới N" ("Speaker N" in [English notes](language-layers.md#summary-language)); the user names it in
   the app → `nameSpeaker` (app/meetings.ts) saves the voice (same name merges, weighted by seconds, at most 120 s per meeting),
   replaces the label in note.json, the summary and the .md. **Automatic matches are not written back to the voice library** (one wrong match cannot drag
   a voice off). Voice samples are not played while recording (rule #2). Voiceprints are biometric data: they never go into the dataset, and

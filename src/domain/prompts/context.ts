@@ -36,7 +36,7 @@ const HEARD_ENGLISH =
 const WRITE_VIETNAMESE = "Khi viết biên bản, tóm tắt thì vẫn viết bằng tiếng Việt.";
 const WRITE_ENGLISH =
   "Viết kết quả bằng TIẾNG ANH, không viết tiếng Việt: tiêu đề, tên nhóm, tên chủ đề, mọi ý và mọi việc. " +
-  'Chỉ giữ nguyên như đã cho: tên người, nhãn "Người mới <số>", và tên nhóm mà hướng dẫn đã đặt sẵn trong ngoặc kép.';
+  'Chỉ giữ nguyên như đã cho: tên người, nhãn "Speaker <số>", và tên nhóm mà hướng dẫn đã đặt sẵn trong ngoặc kép.';
 
 function languageBlock(c: PromptContext): string {
   const english = c.language === "en";

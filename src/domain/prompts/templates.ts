@@ -4,13 +4,14 @@
  * "Việc cần làm" rules and the markdown form stay the same for every template (summarize/note.ts).
  *
  * `name` and `hint` are English i18n keys (core/i18n/vi.json translates them): the app shows them. Group headings,
- * guides and rules are sent to the LLM and stay Vietnamese, like every prompt (prompts/summary.ts). Like the other
+ * guides and rules are sent to the LLM and stay Vietnamese, like every prompt (prompts/summary.ts); an English window shows
+ * them in English (`builtInShown`). Like the other
  * prompts: no person, company or topic named as an example (Qwen3-8B copied them into notes).
  */
 import crypto from "node:crypto";
 import type { MeetingLanguage } from "../../core/asr.js";
 import type { SummaryTemplate, TemplateSection } from "../../core/data.js";
-import { t as tr } from "../../core/i18n/index.js";
+import { t as tr, type UiLang } from "../../core/i18n/index.js";
 
 export const GENERAL_TEMPLATE = "general";
 
@@ -178,6 +179,112 @@ export const HEADINGS_EN: Readonly<Record<string, string>> = {
   "Câu nói đáng chú ý": "Notable quotes",
 };
 
+/**
+ * The built-in templates as an English window shows them, to read and to edit: for each group, in order, its guide and, for a
+ * repeating one, what it repeats for (fixed headings: HEADINGS_EN). The LLM gets the Vietnamese ones above until the user
+ * saves an edit: then the text they saw is theirs.
+ */
+const SHOWN_IN_ENGLISH: Readonly<Record<string, { sections: readonly { guide: string; each?: string }[]; rules: string }>> = {
+  daily: {
+    sections: [
+      {
+        each: "person reporting",
+        guide:
+          'what that person did, will do and is stuck on; each point starts with "Done:", "Next:" or "Blocked:"; write only the parts they talked about.',
+      },
+      { guide: "blockers that need someone else's help or a decision, who helps, and how if it was discussed." },
+    ],
+    rules: `- People take turns giving updates. What someone says they will do is NOT an action item (write it in that person's section);
+  action items are only extra work given in the meeting and blockers someone agreed to clear.
+- Very short points, about 15 words.`,
+  },
+  weekly: {
+    sections: [
+      { guide: "the main results and numbers of the whole group, if someone summed them up." },
+      { each: "team or person reporting", guide: "main numbers, problems, what was decided about that part." },
+      { guide: "shared decisions, priorities for the next period." },
+    ],
+    rules: `- Reports come one after another: group them by team (use the team's name if it is said) or by the person reporting.
+- Reports and plans a team presents itself go in that team's section, not in the action items.
+- Keep the comparison with a main number when one was made (with the last period, with the target).`,
+  },
+  "one-on-one": {
+    sections: [
+      { guide: "progress, the main results reported." },
+      { guide: "blockers, what the other person needs to help with or decide." },
+      { guide: "feedback in both directions; say who gave it to whom and keep its meaning (praise or criticism)." },
+      { guide: "goals, skills, wishes, career path." },
+    ],
+    rules: `- A private meeting between two people. Write neutrally, true to what was said; do not judge, do not guess feelings or motives.
+- Private matters outside work (health, family) only when they affect the work, and in general terms.`,
+  },
+  review: {
+    sections: [
+      {
+        each: "item reviewed",
+        guide:
+          'an item is a product, a version or a part of a product; each point starts with "Keep:", "Change:" or "Drop:", true to the feedback given.',
+      },
+      { guide: "comments that apply to every item, what it takes to be approved." },
+    ],
+    rules: `- All the changes to one item are one action item for the person working on it; the details go in the item's section.
+- Write a deadline for the changes only when one was said.`,
+  },
+  brainstorm: {
+    sections: [
+      { guide: "the problem or goal that needs ideas, the limits (budget, time)." },
+      { guide: "the ideas raised, similar ones merged, who suggested them if clear; this section may have up to 10 points." },
+      { guide: "ideas picked or put first, and why; ideas turned down, and why if it was said." },
+    ],
+    rules: `- Write ideas briefly, as the person meant them, without developing them further.
+- An idea that was only raised and not agreed on is not written as picked.`,
+  },
+  client: {
+    sections: [
+      { guide: "who the other side is if clear, the purpose of the meeting." },
+      { guide: "requests, brief, expectations and numbers from the client." },
+      { guide: "what the client agrees with, objects to or worries about." },
+      { guide: "what both sides agreed: scope, price, schedule; say clearly which points are still open." },
+    ],
+    rules: `- Keep our side and the client's side apart when the transcript shows who is on which ("Me" is our side).
+- Work the client takes on is an action item too, owned by the person or the company on the client's side.`,
+  },
+  "interview-hiring": {
+    sections: [
+      { guide: "the position, the experience and skills the candidate describes." },
+      { each: "question or topic asked about", guide: "the candidate's main answer, with the examples and numbers they give." },
+      { guide: "what the candidate asked, and the answers." },
+      { guide: "expected salary, start date, next round, if they were mentioned." },
+    ],
+    rules: `- Write only what was said. Do NOT judge, score or conclude anything about the candidate (good, a fit, weak…); when the
+  interviewer says such a thing in the meeting, say whose opinion it is.
+- Leave out private details (age, family, health, religion).`,
+  },
+  "interview-user": {
+    sections: [
+      { guide: "their role, and the context of their work or use, as they describe it." },
+      { guide: "what they need to do, what is hard, how they get by now." },
+      { guide: "what they use now, how, what they like and dislike." },
+      { guide: "changes or features they want, and the reasons they give." },
+      { guide: "1–3 telling sentences, close to word for word, in quotation marks." },
+    ],
+    rules: `- Keep what the interviewee said apart from what the interviewer suggested.
+- Do not draw insights or general conclusions beyond their words.`,
+  },
+};
+
+/** A built-in as the window shows it in the UI language; its name and hint are translated apart (app/templates.ts). */
+export function builtInShown(t: SummaryTemplate, ui: UiLang): SummaryTemplate {
+  const en = ui === "en" ? SHOWN_IN_ENGLISH[t.id] : undefined;
+  if (!en) return t;
+  const sections = t.sections.map((s, i) => ({
+    ...s,
+    heading: en.sections[i]?.each ?? HEADINGS_EN[s.heading] ?? s.heading,
+    guide: en.sections[i]?.guide ?? s.guide,
+  }));
+  return { ...t, sections, rules: en.rules };
+}
+
 /** The template for notes in `language`: a built-in's own headings change, a heading the user wrote never does. */
 export function templateIn(t: SummaryTemplate, language: MeetingLanguage): SummaryTemplate {
   if (language === "vi" || !builtInTemplate(t.id)) return t;
@@ -265,7 +372,7 @@ export function normalizeTemplate(raw: unknown, id: string = newTemplateId()): S
     const guide = line(o.guide, TEMPLATE_LIMITS.guide);
     if (!heading && !guide) continue; // an empty row left in the editor
     if (!heading) throw new Error(tr("Every section needs a title."));
-    sections.push({ heading, guide: guide || "những gì cuộc họp bàn về nhóm này.", ...(o.each === true ? { each: true } : {}) });
+    sections.push({ heading, guide: guide || tr("what the meeting said about this."), ...(o.each === true ? { each: true } : {}) });
   }
   if (sections.filter((s) => s.each).length > 1) throw new Error(tr("Only one section can repeat (one per person, item…)."));
   const lower = sections.filter((s) => !s.each).map((s) => s.heading.toLocaleLowerCase("vi"));

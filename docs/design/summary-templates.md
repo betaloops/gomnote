@@ -162,6 +162,8 @@ Users can write the headings, descriptions and rules.
   - The card shows an "Edited" label; "Restore the original" (⋯ menu, or in the editor): deletes the edited version, back to the app's version; folders and meetings keep that template.
   - **"General" cannot be edited, only duplicated**: it is the measured default prompt (byte-identical to `SUMMARY_SYSTEM`).
   - The repo only keeps ids of real built-in templates (`usableTemplates`), one version per id. Edited versions do not count toward the 50-template limit.
+  - An English window shows the built-in ones in English, in the list and in the editor (`builtInShown`). The LLM still gets the Vietnamese ones, until an edit
+    is saved: then the text shown is the user's, with its headings as typed (English ones, also in Vietnamese notes). The English guides and rules are **not measured**.
   - The name is saved exactly as the user edited it; changing the UI language does not translate that name.
 - The CLI does not know the app home. When the template is a custom one, the app passes `run --template <id> --templates <templates.json>`.
   `--templates` also exists on `summarize` and `prompt`. Without `--templates`, a custom template id is an "unknown id" → error.

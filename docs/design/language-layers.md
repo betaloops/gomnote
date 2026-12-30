@@ -27,9 +27,11 @@ again" of an old meeting included.
 - **Vietnamese notes use the measured prompt, byte for byte.** For English notes `prompts/language.ts` swaps the phrases of the Vietnamese prompts that would end up in the notes
   or ask for Vietnamese (`IN_ENGLISH`; a test fails when one is no longer in a prompt), and the block of `prompts/context.ts` says it again at the end.
 - **What code writes** (`NOTE_WORDS`): "Action items", "No action items.", "Other", "Me"/"Them". The language of a summary is not stored: its action items heading
-  tells, or its words once the user renamed that (`noteLanguage`), and line edits, "Check" and "Make it shorter" follow it. "Người mới N" stays as it is, because naming the speaker replaces it in the text.
+  tells, or its words once the user renamed that (`noteLanguage`), and line edits, "Check" and "Make it shorter" follow it.
+- **A voice without a name** is "Người mới N" in Vietnamese notes, "Speaker N" in English ones (`labelsIn`, `speakerLabelsStage`): set before the summary is written, also by
+  "Summarize again" in the other language. It follows the notes, not the UI language: the summary has the same words, and naming the speaker replaces them there.
 - Built-in templates have English headings (`HEADINGS_EN`). Headings of the user's own templates stay as typed.
-- Still Vietnamese in the .md of an English summary: "Ghi chú của tôi" and the speaker labels of the transcript.
+- Still Vietnamese in the .md of an English summary: "Ghi chú của tôi" and "Tôi" / "Họ" in the transcript.
 - Tried on 2 made-up meetings of 1.5–2.5 minutes with Claude Opus 5.6 (English → English, Vietnamese → Vietnamese, and each into the other): right language, headings and owners in all 4.
   **Not tried** with the local model or on a real meeting; quality of English notes not measured.
 

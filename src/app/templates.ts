@@ -3,12 +3,13 @@
  * with (its own choice, else its folder's, else "general"), and the list the window shows. The CLI only knows the
  * meeting's own choice (session.json `template`), so the app passes the one it resolved as `--template`.
  */
-import { t } from "../core/i18n/index.js";
+import { lang, t } from "../core/i18n/index.js";
 import { TemplateRepo } from "../adapters/storage/templates.js";
 import type { Folder, SessionMeta, SummaryTemplate } from "../core/data.js";
 import { setFolderTemplate } from "../domain/folders/folders.js";
 import {
   BUILT_IN_TEMPLATES,
+  builtInShown,
   builtInTemplate,
   GENERAL_TEMPLATE,
   isEditableBuiltIn,
@@ -29,7 +30,7 @@ export function recurringSuggestion(root: string, startMs: number, own: readonly
   return recurringTemplate(startMs, past);
 }
 
-/** What the window shows of a template: names and hints in the UI language. */
+/** What the window shows of a template: a built-in in the UI language, a user's as typed. */
 export interface TemplateItem {
   id: string;
   name: string;
@@ -87,7 +88,7 @@ export function templateList(own: readonly SummaryTemplate[] = []): TemplateItem
     ...BUILT_IN_TEMPLATES.map((x) => {
       const mine = own.find((o) => o.id === x.id);
       const label = mine ? { name: mine.name, hint: mine.hint } : (BUILT_IN_LABELS[x.id]?.() ?? { name: x.name, hint: x.hint });
-      const sections = sectionsOf(mine ?? x);
+      const sections = sectionsOf(mine ?? builtInShown(x, lang()));
       return { id: x.id, ...label, builtIn: true, editable: isEditableBuiltIn(x.id), sections, ...(mine ? { edited: true } : {}) };
     }),
     ...own
@@ -156,7 +157,7 @@ export class TemplateService {
   draft(id: string, copy = false): TemplateDraft | null {
     const own = this.own.find((x) => x.id === id);
     const b = own ? null : builtInTemplate(id);
-    const tpl = own ?? b;
+    const tpl = own ?? (b && builtInShown(b, lang()));
     if (!tpl) return null;
     // A built-in not edited yet: named in the UI language.
     let name = b ? (BUILT_IN_LABELS[b.id]?.().name ?? b.name) : tpl.name;

@@ -54,5 +54,9 @@ export function mostSpoken(segments: readonly { text: string }[], fallback: Meet
   return words < MIN_WORDS ? fallback : marked >= words * MARKED_VI ? "vi" : "en";
 }
 
+/** The language a meeting's notes are written in: the setting, "auto" = the one most of its transcript is in. */
+export const notesLanguage = (cfg: Config, segments: readonly { text: string }[]): MeetingLanguage =>
+  summaryLanguage(cfg.llm.summaryLanguage, mostSpoken(segments, cfg.asr.language));
+
 /** The language to write the summary in, from the setting and the language the transcript is mostly in. */
 export const summaryLanguage = (choice: SummaryLanguage, spoken: MeetingLanguage): MeetingLanguage => (choice === "auto" ? spoken : choice);

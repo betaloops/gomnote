@@ -208,7 +208,7 @@ describe("the user's own templates (normalizeTemplate)", () => {
       sections: [
         { heading: "Số liệu", guide: "SLA, OKR, chi phí." },
         { heading: "dự án", guide: "dự án đó chạy thế nào.", each: true },
-        { heading: "Quyết định", guide: "những gì cuộc họp bàn về nhóm này." },
+        { heading: "Quyết định", guide: "what the meeting said about this." },
       ],
       rules: "- Ghi đúng con số.\n\n- Không làm tròn.",
       other: false,

@@ -24,7 +24,7 @@ Words used in the code, CLAUDE.md and issues, with where they live in the code.
 | **My notes** | The box the user types into during the meeting (`notes.md`), fed into the summary | `app/meetings.ts` |
 | **Action items** | Checklist items in the summary; ticked in the app | `domain/output/todos.ts` |
 | **Voice** | Named voice features (CAM++ embedding), in `voices.json` | `src/{domain,adapters}/speaker/` |
-| **"Người mới N"** ("New person N") | Fixed label for an unnamed voice cluster | `adapters/speaker/diarize.ts` |
+| **"Người mới N"** ("Speaker N" in English notes) | Fixed label for an unnamed voice cluster | `adapters/speaker/diarize.ts`, `labelsIn` in `domain/prompts/language.ts` |
 | **Provisional name / hint** | Speaker name guessed during the meeting (from saved voices), display only, never written to disk | `adapters/speaker/live.ts` |
 | **RAM gate** | Machine-wide model lock + comparing need against free RAM before loading a model. See [ADR 0006](decisions/0006-ram-sequential.md) | `adapters/models/ram.ts` |
 | **Phase** | The part of the pipeline a model lives in (ASR phase, LLM phase) | `pipeline/stages/asr.ts`, `pipeline/stages/llm.ts` |

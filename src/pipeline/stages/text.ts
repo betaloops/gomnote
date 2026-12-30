@@ -2,9 +2,11 @@
 import path from "node:path";
 import { Lexicon } from "../../domain/lang/lexicon.js";
 import { GlossaryRepo, LexiconRepo } from "../../adapters/storage/glossary.js";
+import { notesLanguage } from "../../domain/lang/meeting-language.js";
 import { libraryTermsSaid } from "../../domain/lang/meeting-context.js";
 import { termKey } from "../../domain/lang/term-hints.js";
 import { NoteRepo } from "../../adapters/storage/notes.js";
+import { labelsIn } from "../../domain/prompts/language.js";
 import { wordTimes } from "../../domain/output/word-times.js";
 import { timedWords } from "../../adapters/speaker/diarize.js";
 import { t as tr } from "../../core/i18n/index.js";
@@ -26,6 +28,11 @@ export async function speakersStage(ctx: RunContext): Promise<void> {
     }
   }
   ctx.multi.length = 0; // release the PCM before the LLM loads
+}
+
+/** Voices without a name are called in the language of the notes, also when an earlier run called them in the other one. */
+export function speakerLabelsStage(ctx: RunContext): void {
+  ctx.speakers = labelsIn(ctx.speakers, notesLanguage(ctx.cfg, ctx.segments));
 }
 
 /**

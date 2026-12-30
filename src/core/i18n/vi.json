@@ -1172,5 +1172,6 @@
   "{name} gave no list of models. Type the name exactly as it writes it.": "{name} không gửi danh sách model. Hãy gõ đúng tên model như dịch vụ đặt.",
   "No model matches “{q}”.": "Không có model nào khớp “{q}”.",
   "{model} spent its whole output limit thinking and never finished the answer. Choose another model.": "{model} dùng hết giới hạn đầu ra cho phần suy nghĩ, chưa viết xong câu trả lời. Hãy chọn model khác.",
-  "The answer of {model} hit the output limit ({n} tokens). Try again, or choose another model.": "Câu trả lời của {model} chạm giới hạn đầu ra ({n} token). Hãy thử lại hoặc chọn model khác."
+  "The answer of {model} hit the output limit ({n} tokens). Try again, or choose another model.": "Câu trả lời của {model} chạm giới hạn đầu ra ({n} token). Hãy thử lại hoặc chọn model khác.",
+  "what the meeting said about this.": "những gì cuộc họp bàn về nhóm này."
 }

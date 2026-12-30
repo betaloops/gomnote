@@ -16,7 +16,7 @@ function speakerLabel(t: Track): string {
 
 type SpeakerRef = Pick<MeetingSpeaker, "id" | "label" | "name">;
 
-/** Name of a meeting speaker: the given name, else the fixed "Người mới N" label. */
+/** Name of a meeting speaker: the given name, else the fixed label ("Người mới N", in English notes "Speaker N"). */
 export function speakerName(sp: Pick<MeetingSpeaker, "label" | "name">): string {
   return sp.name ?? sp.label;
 }

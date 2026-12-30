@@ -75,7 +75,7 @@ export interface MeetingSpeaker {
   /** "S1", "S2"… in order of first appearance. */
   id: string;
   track: Track;
-  /** Shown while the speaker has no name: "Người mới 1"… (fixed, so text using it can be renamed). */
+  /** Shown while the speaker has no name: "Người mới 1", in English notes "Speaker 1" (fixed, so text using it can be renamed). */
   label: string;
   name: string | null;
   /** voices.json id this speaker matched or was named as. */

@@ -54,6 +54,8 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 
 ### Fixed
 - Speech that came back much too short from Whisper (half a minute as one short sentence) is recognized once more, during the meeting and after it.
+- Notes in English call a voice without a name "Speaker 1", not "Người mới 1". Notes made before keep the old label until you summarize again.
+- With the interface in English, the built-in summary templates show their sections and instructions in English, in the list and when you edit or copy one.
 - Command line: two meetings processed in the same minute without `-o` could end up in one note. `run --session` now writes to the meeting's own note, as the app does; other runs get a new name when theirs is taken.
 - With a "Custom" speech model, a sentence from the end of the meeting could appear near its start.
 

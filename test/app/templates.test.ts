@@ -8,7 +8,7 @@ import { FolderService } from "../../src/app/folders.js";
 import { Store } from "../../src/app/store.js";
 import { FolderRepo } from "../../src/adapters/storage/folders.js";
 import type { AppState } from "../../src/electron/ipc/views.js";
-import { BUILT_IN_TEMPLATES } from "../../src/domain/prompts/templates.js";
+import { BUILT_IN_TEMPLATES, builtInShown, normalizeTemplate } from "../../src/domain/prompts/templates.js";
 import { setFolderTemplate } from "../../src/domain/folders/folders.js";
 import { readFoldersFile } from "../../src/core/schema/folders.js";
 import { setLang } from "../../src/core/i18n/index.js";
@@ -26,6 +26,20 @@ describe("templates in the app", () => {
     const l = templateList();
     expect(l[0]).toMatchObject({ id: "general", name: "Chung", builtIn: true });
     expect(l.find((x) => x.id === "interview-user")?.name).toBe("Phỏng vấn người dùng");
+  });
+
+  it("built-ins in an English window: no Vietnamese in the list or the editor, and they can be saved as shown", () => {
+    const VIETNAMESE = /[À-ỹ]/u;
+    expect(JSON.stringify(templateList())).not.toMatch(VIETNAMESE);
+    for (const t of BUILT_IN_TEMPLATES.filter((x) => x.sections.length)) {
+      const shown = builtInShown(t, "en");
+      expect(JSON.stringify(shown), t.id).not.toMatch(VIETNAMESE);
+      expect(shown.sections.map((s) => !!s.each)).toEqual(t.sections.map((s) => !!s.each));
+      expect(shown.rules.match(/^- /gm)?.length, t.id).toBe(t.rules.match(/^- /gm)?.length);
+      expect(new Set(shown.sections.map((s) => s.guide)).size).toBe(t.sections.length);
+      expect(normalizeTemplate(shown, t.id).sections, t.id).toEqual(shown.sections);
+      expect(builtInShown(t, "vi")).toBe(t);
+    }
   });
 
   it("a meeting's own template, else its folder's, else general", () => {
@@ -111,7 +125,10 @@ describe("TemplateService (the user's own templates)", () => {
     const { svc } = setup();
     const d = svc.draft("daily", true);
     expect(d).toMatchObject({ id: null, name: "Daily stand-up (copy)" });
-    expect(d?.sections[0]).toMatchObject({ heading: "người báo cáo", each: true });
+    expect(d?.sections[0]).toMatchObject({ heading: "person reporting", each: true });
+    setLang("vi");
+    expect(svc.draft("daily", true)?.sections[0]).toMatchObject({ heading: "người báo cáo", each: true });
+    setLang("en");
     expect(svc.draft("nope")).toBeNull();
   });
 

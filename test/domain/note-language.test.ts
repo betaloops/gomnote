@@ -6,7 +6,7 @@ import { mostSpoken, summaryLanguage } from "../../src/domain/lang/meeting-langu
 import { pdfDoc } from "../../src/domain/output/pdf.js";
 import { editSummary } from "../../src/domain/output/summary-edit.js";
 import { contextBlock } from "../../src/domain/prompts/context.js";
-import { IN_ENGLISH, NOTE_WORDS, noteLanguage, writtenIn } from "../../src/domain/prompts/language.js";
+import { IN_ENGLISH, labelsIn, NOTE_WORDS, noteLanguage, writtenIn } from "../../src/domain/prompts/language.js";
 import * as prompts from "../../src/domain/prompts/summary.js";
 import { BUILT_IN_TEMPLATES, builtInTemplate, HEADINGS_EN, templateIn } from "../../src/domain/prompts/templates.js";
 import { shortenLine } from "../../src/domain/summarize/line.js";
@@ -73,6 +73,18 @@ describe("prompts for English notes", () => {
       "CHỐT",
       "VIỆC",
     ]);
+  });
+
+  it("a voice without a name has the label the prompt speaks of, in either direction; a name stays", () => {
+    const say = (l: string[], to: "vi" | "en") =>
+      labelsIn(
+        l.map((label) => ({ label })),
+        to,
+      ).map((s) => s.label);
+    expect(say(["Người mới 1", "Người mới 12", "Lan", "Speaker Lan"], "en")).toEqual(["Speaker 1", "Speaker 12", "Lan", "Speaker Lan"]);
+    expect(say(["Speaker 1", "Người mới 2"], "vi")).toEqual(["Người mới 1", "Người mới 2"]);
+    expect(writtenIn(all, "en") + contextBlock({ language: "en", write: "en" })).not.toContain("Người mới");
+    expect(writtenIn(all, "en")).toContain('"Speaker <số>" là một người cụ thể');
   });
 
   it("the last block says which language was heard and which to write", () => {

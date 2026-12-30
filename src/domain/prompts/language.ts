@@ -17,9 +17,11 @@ export interface NoteWords {
   restored: string;
   /** Before such a decision. */
   decided: string;
-  /** Speaker labels of the two tracks: "Người mới N" stays, naming the speaker later replaces it (output/markdown.ts). */
+  /** Speaker labels of the two tracks. */
   me: string;
   them: string;
+  /** A voice without a name, before its number (`labelsIn`). */
+  unnamed: string;
 }
 
 export const NOTE_WORDS: Record<MeetingLanguage, NoteWords> = {
@@ -31,6 +33,7 @@ export const NOTE_WORDS: Record<MeetingLanguage, NoteWords> = {
     decided: "Chốt",
     me: "Tôi",
     them: "Họ",
+    unnamed: "Người mới",
   },
   en: {
     todos: "Action items",
@@ -40,8 +43,23 @@ export const NOTE_WORDS: Record<MeetingLanguage, NoteWords> = {
     decided: "Decided",
     me: "Me",
     them: "Them",
+    unnamed: "Speaker",
   },
 };
+
+const UNNAMED = new RegExp(
+  `^(?:${Object.values(NOTE_WORDS)
+    .map((w) => w.unnamed)
+    .join("|")}) (\\d+)$`,
+);
+
+/**
+ * The labels of voices without a name in the language of the notes: "Người mới 1" / "Speaker 1". Set before the summary is
+ * written and kept with it: naming the speaker later replaces exactly that label in the text (output/markdown.ts).
+ */
+export function labelsIn<T extends { label: string }>(speakers: readonly T[], language: MeetingLanguage): T[] {
+  return speakers.map((s) => ({ ...s, label: s.label.replace(UNNAMED, `${NOTE_WORDS[language].unnamed} $1`) }));
+}
 
 /** Text of a heading, without its "#". */
 export const isTodoHeading = (heading: string): boolean =>
@@ -71,6 +89,7 @@ export const IN_ENGLISH: readonly (readonly [string, string])[] = [
   ['"(theo ghi chú)"', '"(from my notes)"'],
   ['"Tôi"', '"Me"'],
   ['"Họ"', '"Them"'],
+  ['"Người mới <số>"', '"Speaker <số>"'],
   // What templates open a point with (prompts/templates.ts).
   ['"Đã làm:"', '"Done:"'],
   ['"Sẽ làm:"', '"Next:"'],

@@ -39,7 +39,7 @@ import type { PipelineDeps, RunContext, RunInput, Stage } from "./stage.js";
 import { llmPhase, refineStage, summaryStage, termHintsStage } from "./stages/llm.js";
 import { carryTicksStage, writeNoteStage } from "./stages/note.js";
 import { promptStage } from "./stages/prompt.js";
-import { lexiconStage, setWordsAside, speakersStage, wordTimesStage } from "./stages/text.js";
+import { lexiconStage, setWordsAside, speakerLabelsStage, speakersStage, wordTimesStage } from "./stages/text.js";
 import { identifySpeakers } from "../adapters/speaker/diarize.js";
 import { NoteRepo } from "../adapters/storage/notes.js";
 import { stamp } from "../adapters/storage/sessions.js";
@@ -62,7 +62,7 @@ export interface RunReport {
 }
 
 /** Between the two model phases (no model loaded). */
-const AFTER_ASR: Stage[] = [speakersStage, setWordsAside, lexiconStage];
+const AFTER_ASR: Stage[] = [speakersStage, speakerLabelsStage, setWordsAside, lexiconStage];
 /** Inside the LLM phase, with the provider loaded. */
 const WITH_LLM = [refineStage, summaryStage, termHintsStage];
 /** After every model is gone. */
@@ -151,6 +151,7 @@ export async function resummarizePipeline(
   ctx.clips = from.clips;
   ctx.refineOn = from.layers.refine;
   log(`summary only: ${ctx.segments.length} segments from the note (${from.asrModel})${ctx.refineOn ? "" : ", not proofread yet"}`);
+  speakerLabelsStage(ctx);
   await llmPhase(ctx, ctx.refineOn ? [summaryStage, termHintsStage] : WITH_LLM);
   emit({ t: "note" });
   for (const stage of FINISH) await stage(ctx);
@@ -193,6 +194,7 @@ export async function summarizeTranscript(
   const ctx = newContext(c, { tracks: [], terms: [], userNotes: input.userNotes, template: input.template }, log, emit, deps);
   ctx.segments = input.segments;
   ctx.speakers = input.speakers ?? [];
+  speakerLabelsStage(ctx);
   await llmPhase(ctx, [summaryStage]);
   return {
     title: ctx.autoTitle,

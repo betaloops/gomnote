@@ -157,6 +157,19 @@ describe("runPipeline stage order", () => {
   });
 });
 
+describe("a voice without a name", () => {
+  it("is called in the language of the notes, and again when they are summarized in the other one", async () => {
+    const { run, resummarize, cfg } = setup();
+    const label = () => readNoteJsonFile(path.join(tmp, "m.note.json")).speakers?.[0]?.label;
+    cfg.llm.summaryLanguage = "en";
+    await run();
+    expect(label()).toBe("Speaker 1");
+    cfg.llm.summaryLanguage = "vi";
+    await resummarize();
+    expect(label()).toBe("Người mới 1");
+  });
+});
+
 describe("where the note goes when no path is given", () => {
   it("two runs in the same minute: two notes, the first one untouched", async () => {
     vi.useFakeTimers({ toFake: ["Date"], now: new Date("2026-12-30T23:36:05") });

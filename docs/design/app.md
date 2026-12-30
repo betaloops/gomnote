@@ -124,7 +124,7 @@ x64, installed ([release.md](release.md#windows-installer)) or run from source. 
   `cli/index.ts` calls `setLang`; run from a terminal it is English. Text already written to disk (errors in session.json, warnings in
   note.json) keeps the language of that run: the renderer detects the headphones warning with `/tai nghe|headphones/`. Backend modules import
   `t as tr` (pipeline/runner.ts has a timing function named `t`); the test picks this name up from the import line. Not translated: LLM prompts (summarize,
-  refine, term-hints, layer 1 sentence), log lines (gomnote-lab reads them; progress for the app goes through a separate event channel, see `src/core/pipeline-events.ts`), the label "Người mới N" (New person N), the line "_Chưa có tóm tắt…_" (No summary yet…) in
+  refine, term-hints, layer 1 sentence), log lines (gomnote-lab reads them; progress for the app goes through a separate event channel, see `src/core/pipeline-events.ts`), the label of an unnamed voice ("Người mới N" / "Speaker N", in the language of the notes), the line "_Chưa có tóm tắt…_" (No summary yet…) in
   the .md (meetings.ts looks for exactly this text). The "already in tag" error is compared via `TermExistsError`, not by text.
 
 ## Folders and new recordings
