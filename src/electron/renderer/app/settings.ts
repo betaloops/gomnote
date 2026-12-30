@@ -1,4 +1,4 @@
-/** Settings: preferences (meeting detection, look, language), AI models (ai-models.ts), terms, summary templates, profile (with the account: account.ts), sync (sync.ts). */
+/** Settings: preferences (general, meeting detection, look, language), AI models (ai-models.ts), terms, summary templates, profile (with the account: account.ts), sync (sync.ts). */
 import { B, S } from "./state.js";
 import type { SetPane, Theme } from "./state.js";
 import { EMPTY, html, type Html } from "./html.js";
@@ -51,6 +51,7 @@ function prefsPane(): Html {
   const langOpt = (l: LangPref, label: string) => html`<option value="${l}"${S.st?.language === l ? " selected" : ""}>${label}</option>`;
   const langOpts = html`${langOpt("system", tr("Same as the system"))}${langOpt("vi", "Tiếng Việt")}${langOpt("en", "English")}`;
   return html`
+${generalSec()}
 ${meetingDetectSec()}
     <div class="sec">${tr("Appearance")}</div>
     <div class="group-card">
@@ -58,6 +59,56 @@ ${meetingDetectSec()}
         <div class="segmented" role="radiogroup" aria-label="${tr("Theme")}">${themeOpt("system", tr("System"))}${themeOpt("light", tr("Light"))}${themeOpt("dark", tr("Dark"))}</div></div>
       <div class="grow-row"><span class="label">${tr("Interface language")}<small>${tr("Changes the interface text only. The meeting language is set in AI models")}</small></span>
         <select class="select" id="uiLang" aria-label="${tr("Interface language")}">${langOpts}</select></div>
+    </div>`;
+}
+
+/** Cài đặt → Tuỳ chọn: open at login, updates, where the app shows (src/app/general.ts). */
+function generalSec(): Html {
+  const g = S.st?.general;
+  if (!g) return EMPTY;
+  const app = { app: S.st?.appName ?? "" };
+  const row = (key: GeneralSwitch, label: string, on: boolean, o: { small?: string; bad?: boolean; off?: boolean } = {}) =>
+    html`<div class="grow-row${o.off ? " off" : ""}"><span class="label">${label}${o.small ? html`<small class="${o.bad ? "bad" : ""}">${o.small}</small>` : ""}</span>
+        <button class="switch" type="button" role="switch" aria-checked="${on}" aria-label="${label}" data-action="general" data-key="${key}"${o.off ? " disabled" : ""}><i aria-hidden="true"></i></button></div>`;
+  const u = g.update;
+  const notHere = tr("Works only in the installed app");
+  const last = tr("Keep one of the two, or there is no way back to the app.");
+  return html`
+    <div class="sec">${tr("General")}</div>
+    <div class="group-card">
+      ${row("login", tr("Start {app} at login", app), g.login === "on", {
+        off: g.login === null,
+        bad: g.login === "blocked",
+        small:
+          g.login === null
+            ? notHere
+            : g.login === "blocked"
+              ? tr("Turned off in System Settings → General → Login Items. Turn {app} on there.", app)
+              : "",
+      })}
+      ${
+        u
+          ? html`${row("updateInstall", tr("Download updates automatically"), u.install, {
+              off: !u.able,
+              small: u.able ? tr("Downloaded updates are installed when you quit {app}.", app) : notHere,
+            })}
+      ${row("updateRestart", tr("Restart automatically to install updates"), u.restart, {
+        off: !u.able || !u.install,
+        small: u.able
+          ? tr(
+              "When an update is ready, {app} restarts after a 30-second countdown you can cancel. It waits for meetings to end and notes to be made.",
+              app,
+            )
+          : notHere,
+      })}`
+          : EMPTY
+      }
+      ${
+        g.icons
+          ? html`${row("dock", tr("Show in Dock"), g.icons.dock, g.icons.menuBar ? {} : { off: true, small: last })}
+      ${row("menuBar", tr("Show in menu bar"), g.icons.menuBar, g.icons.dock ? {} : { off: true, small: last })}`
+          : EMPTY
+      }
     </div>`;
 }
 

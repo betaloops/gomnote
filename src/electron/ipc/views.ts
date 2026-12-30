@@ -364,7 +364,7 @@ export interface AppState {
   /** `phase`: which model the current step runs on (app/stage.ts); null before the first step. */
   processing: { id: string; stage: string; phase: ProcessingPhase | null; steps: ProcessingStep[] } | null;
   queue: string[];
-  llm: { kind: "anthropic" | "openai" | "local" | "claude-code" | "cloud" | "none"; label: string };
+  llm: { kind: "anthropic" | "openai" | "local" | "claude-code" | "cloud" | "custom" | "none"; label: string };
   /** ASR engine the next note uses. */
   asr: AsrView;
   /** Names of the versions of the project's own models, by id (AiSettingsService.ownModels). */
@@ -396,8 +396,11 @@ export interface AppState {
   /**
    * A newer version (app/update.ts): home banner + tray line; null = none or put aside.
    * `ready`: downloaded, installed on quit or by "Restart now". Otherwise the user downloads it from the website.
+   * `restartAt`: it restarts by itself then (epoch ms), unless the user stops it; null = no countdown.
    */
-  update: { version: string; notes: string; ready: boolean } | null;
+  update: { version: string; notes: string; ready: boolean; restartAt: number | null } | null;
+  /** Cài đặt → Tuỳ chọn → Chung. */
+  general: GeneralSettings;
   /** null = no server (core/app.ts CLOUD_URL, overridden with an empty one). */
   account: AccountView | null;
   /** null = this build has no server: nothing about Pro is shown. */
@@ -486,6 +489,18 @@ export interface PromptView {
   secondary: { label: string; action: PromptAction };
 }
 
+/** One switch of Cài đặt → Tuỳ chọn → Chung (src/app/general.ts). */
+export type GeneralSwitch = "login" | "updateInstall" | "updateRestart" | "dock" | "menuBar";
+
+export interface GeneralSettings {
+  /** Opens at login, as the system has it. `blocked`: asked for, but switched off in System Settings (macOS). null = not from source. */
+  login: "on" | "off" | "blocked" | null;
+  /** null = no such thing on this system (Windows). `able`: this copy can replace itself. */
+  update: { able: boolean; install: boolean; restart: boolean } | null;
+  /** Where the app shows on macOS, at least one of the two; null elsewhere. */
+  icons: { dock: boolean; menuBar: boolean } | null;
+}
+
 export interface MeetingDetectState {
   enabled: boolean;
   error: string | null;
@@ -540,7 +555,7 @@ export type Nav =
   | { view: "contacts" }
   | { view: "meeting"; id: string; tab?: string };
 
-export type Provider = "auto" | ApiProviderId | "local" | "claude-code" | "cloud";
+export type Provider = "auto" | ApiProviderId | "local" | "claude-code" | "cloud" | "custom";
 export type ApiProviderId = "anthropic" | "openai";
 /** Cloud services that take an API key. */
 export type KeyOwner = ApiProviderId | "soniox";
@@ -566,6 +581,14 @@ export interface AiSettings {
   local: { model: string; missing: string | null };
   /** The user's own Claude Code (`claude -p`, their Claude plan): `command` null = not found on this machine. */
   claudeCode: { model: string; models: string[]; command: string | null };
+  /**
+   * "Custom", a service by its address, one per task: `baseUrl` "" = not set up yet, `host` = its name, `models` = the names used so
+   * far, `key` = the end of its key, `shared` = the other task uses the same address.
+   */
+  custom: Record<
+    "text" | "speech",
+    { baseUrl: string; host: string; model: string; models: string[]; key: string | null; onThisComputer: boolean; shared: boolean }
+  >;
   /** What the text models are good for, by id (app/model-picks.ts). */
   textModels: Record<string, ModelNote>;
   /** The chosen service is not connected yet: the model on this computer does its work (AiSettingsService.standIn). */

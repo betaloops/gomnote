@@ -20,9 +20,10 @@ function sse(parts: string[], finish = "stop"): Response {
   return new Response(body, { status: 200 });
 }
 
-function provider(replies: (() => Response)[]) {
+function provider(replies: (() => Response)[], o: { looseJson?: boolean } = {}) {
   const bodies: Record<string, unknown>[] = [];
   const urls: string[] = [];
+  const logged: string[] = [];
   const headers: Record<string, string>[] = [];
   const f = (async (url: string, init: RequestInit) => {
     urls.push(url);
@@ -40,8 +41,10 @@ function provider(replies: (() => Response)[]) {
     timeoutMs: 5000,
     fetch: f,
     retryDelayMs: 1,
+    ...o,
   });
-  return { p, bodies, urls, headers };
+  p.log = (m) => logged.push(m);
+  return { p, bodies, urls, headers, logged };
 }
 
 const Out = z.object({ segments: z.array(z.object({ id: z.string(), text: z.string() })) });
@@ -87,6 +90,51 @@ describe("OpenAICompatProvider", () => {
     await expect(bad.p.text({ system: "S", user: "U", effort: "high" })).rejects.toThrow(/key is invalid/);
     const broke = provider([busy, busy, busy]);
     await expect(broke.p.text({ system: "S", user: "U", effort: "high" })).rejects.toThrow(/429/);
+  });
+  it("json that cannot be used is asked for again, and the log shows it", async () => {
+    const { p, bodies, logged } = provider([() => sse(["Xin lỗi, "]), () => sse(['{"other":1}']), () => sse(['{"segments":[]}'])]);
+    expect(await p.json({ system: "S", user: "U", schema: Out, effort: "high" })).toEqual({ segments: [] });
+    expect(bodies.map((b) => b.reasoning_effort)).toEqual(["high", "high", "high"]);
+    expect(logged[0]).toMatch(/^m-1: .*JSON.* \(finish stop, answer 9 chars: Xin lỗi,\); again$/);
+    const slow = provider([() => sse([], "length"), () => sse(["no"]), () => sse(['{"segments":[]}'])]);
+    await slow.p.json({ system: "S", user: "U", schema: Out, effort: "high" });
+    expect(slow.bodies.map((b) => b.reasoning_effort)).toEqual(["high", "low", "low"]);
+    const bad = provider(Array.from({ length: 3 }, () => () => sse([])));
+    await expect(bad.p.json({ system: "S", user: "U", schema: Out, effort: "high" })).rejects.toThrow(/invalid JSON/);
+    expect(bad.logged.at(-1)).toMatch(/empty\)$/);
+  });
+  it("a service that may not enforce the schema: strict, with the schema in the prompt; strict refused = without, from then on", async () => {
+    const refused = () => new Response(JSON.stringify({ error: { message: "Invalid schema for response_format" } }), { status: 400 });
+    const ok = () => sse(['{"segments":[]}']);
+    const { p, bodies } = provider([refused, ok, ok], { looseJson: true });
+    for (let i = 0; i < 2; i++) await p.json({ system: "S", user: "U", schema: Out, effort: "high" });
+    const strict = bodies.map((b) => (b.response_format as { json_schema: { strict: boolean } }).json_schema.strict);
+    expect(strict).toEqual([true, false, false]);
+    expect((bodies[0]!.messages as { content: string }[])[0]!.content).toMatch(/^S\n\n[\s\S]*"segments"/);
+  });
+  it("json cut off while thinking: again with less thinking, then none", async () => {
+    const { p, bodies, logged } = provider([() => sse([], "length"), () => sse(['{"segm'], "length"), () => sse(['{"segments":[]}'])]);
+    expect(await p.json({ system: "S", user: "U", schema: Out, effort: "high" })).toEqual({ segments: [] });
+    expect(bodies.map((b) => b.reasoning_effort)).toEqual(["high", "low", "none"]);
+    expect(logged).toHaveLength(2);
+    expect(logged[0]).toMatch(/m-1 cut off at 32000 tokens, effort high \(thinking 5 chars, answer 0 chars\); again with effort low/);
+  });
+  it("json still cut off without thinking: says so", async () => {
+    const { p, bodies } = provider(Array.from({ length: 3 }, () => () => sse([], "length")));
+    await expect(p.json({ system: "S", user: "U", schema: Out, effort: "high" })).rejects.toThrow(
+      /m-1 spent its whole output limit thinking/,
+    );
+    expect(bodies).toHaveLength(3);
+  });
+  it("json cut off by an endless answer: thinking less would not help", async () => {
+    const { p, bodies } = provider([() => sse(["x".repeat(40_000)], "length")]);
+    await expect(p.json({ system: "S", user: "U", schema: Out, effort: "high" })).rejects.toThrow(/hit the output limit/);
+    expect(bodies).toHaveLength(1);
+  });
+  it("text with nothing but thinking: again; with something: kept, and marked", async () => {
+    const { p, bodies } = provider([() => sse([], "length"), () => sse(["## A"], "length")]);
+    expect(await p.text({ system: "S", user: "U", effort: "low" })).toMatch(/^## A\n\n> ⚠️/);
+    expect(bodies.map((b) => b.reasoning_effort)).toEqual(["low", "none"]);
   });
   it("marks a truncated summary", async () => {
     const { p } = provider([() => sse(["## A"], "length")]);

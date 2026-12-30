@@ -122,7 +122,7 @@ export function modelsLaterBar(): Html {
 /** A newer version (app/update.ts): downloaded already = restart into it; otherwise open its page. Or put it aside. */
 function updateBar(): Html {
   const u = S.st?.update;
-  if (!u) return EMPTY;
+  if (!u || u.restartAt) return EMPTY; // counting down: its own bar, on every page (shell.ts)
   const v = { app: S.st!.appName, version: u.version };
   // Main refuses too (app/update.ts restart).
   const working = !!(S.st!.recording || S.st!.busy || S.st!.processing || S.st!.queue.length);

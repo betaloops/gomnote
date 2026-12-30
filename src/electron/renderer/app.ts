@@ -10,7 +10,7 @@
  */
 import { $, B, S, installState } from "./app/state.js";
 import { installUi, toast } from "./app/ui.js";
-import { renderMain, renderSidebar, tick } from "./app/shell.js";
+import { renderMain, renderRestartBar, renderSidebar, tick } from "./app/shell.js";
 import { renderFoot } from "./app/profile-menu.js";
 import { installAiModels, patchModelProgress } from "./app/ai-models.js";
 import { startNew } from "./app/home.js";
@@ -57,6 +57,7 @@ B.on("state", (s) => {
     });
   offerSync();
   syncChanged(prev);
+  renderRestartBar();
   const statusChanged =
     prev?.recording?.id !== s.recording?.id || prev?.processing?.id !== s.processing?.id || prev?.queue.join() !== s.queue.join();
   if (prev?.recording?.id !== s.recording?.id) {
@@ -185,7 +186,10 @@ B.on("nav", (n) => {
     );
 });
 
-setInterval(tick, 1000);
+setInterval(() => {
+  tick();
+  if (S.st?.update?.restartAt) renderRestartBar();
+}, 1000);
 
 void (async () => {
   S.st = await B.getState();

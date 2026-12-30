@@ -74,6 +74,7 @@ export const ConfigSchema = z.object({
     cloud: z.object({
       baseUrl: z.string(),
       model: z.string(),
+      models: z.array(z.string()),
       apiKeyEnv: z.string(),
       timeoutMs: ms,
     }),
@@ -113,11 +114,12 @@ export const ConfigSchema = z.object({
     summarize: z.boolean(),
   }),
   llm: z.object({
-    provider: z.enum(["auto", "anthropic", "openai", "local", "claude-code", "cloud"]),
+    provider: z.enum(["auto", "anthropic", "openai", "local", "claude-code", "cloud", "custom"]),
     model: z.string(),
     openai: z.object({ baseUrl: z.string(), model: z.string(), timeoutMs: ms }),
     claudeCode: z.object({ command: z.string(), model: z.string(), timeoutMs: ms }),
     cloud: z.object({ model: z.string(), timeoutMs: ms }),
+    custom: z.object({ baseUrl: z.string(), model: z.string(), models: z.array(z.string()), timeoutMs: ms }),
     local: z.object({
       model: z.string(),
       contextSize: int.positive(),
@@ -154,10 +156,10 @@ export const ConfigSchema = z.object({
       }),
     ),
   }),
-  ui: z.object({ language: z.enum(["vi", "en", "system"]) }),
+  ui: z.object({ language: z.enum(["vi", "en", "system"]), dock: z.boolean(), menuBar: z.boolean() }),
   sync: z.object({ mine: z.boolean(), terms: z.boolean(), templates: z.boolean(), contacts: z.boolean(), keys: z.boolean() }),
   profile: z.object({ name: z.string(), about: z.string() }),
-  update: z.object({ check: z.boolean(), install: z.boolean() }),
+  update: z.object({ check: z.boolean(), install: z.boolean(), restart: z.boolean() }),
   dataset: z.object({ enabled: z.boolean(), copyAudio: z.boolean() }),
 });
 

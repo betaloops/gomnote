@@ -26,26 +26,31 @@ describe("fetchLatest", () => {
   it("reads latest.json; the request carries only the app name and version", async () => {
     const seen: http.IncomingHttpHeaders[] = [];
     const url = await serve(200, JSON.stringify({ version: "0.2.0", url: "https://gomnote.app/download" }), seen);
-    expect(await fetchLatest(url, { version: "0.1.0" })).toEqual({ version: "0.2.0", url: "https://gomnote.app/download", notes: "" });
+    expect(await fetchLatest(url, { version: "0.1.0", platform: "darwin-arm64" })).toEqual({
+      version: "0.2.0",
+      url: "https://gomnote.app/download",
+      notes: "",
+    });
     expect(seen[0]!["user-agent"]).toBe("Gomnote/0.1.0");
     expect(seen[0]!.cookie).toBeUndefined();
   });
 
   it("throws on an HTTP error or a bad file", async () => {
-    await expect(fetchLatest(await serve(404, "{}"), { version: "0.1.0" })).rejects.toThrow("404");
+    await expect(fetchLatest(await serve(404, "{}"), { version: "0.1.0", platform: "darwin-arm64" })).rejects.toThrow("404");
     server!.close();
-    await expect(fetchLatest(await serve(200, "<html>"), { version: "0.1.0" })).rejects.toThrow();
+    await expect(fetchLatest(await serve(200, "<html>"), { version: "0.1.0", platform: "darwin-arm64" })).rejects.toThrow();
   });
 });
 
 describe("the file the app installs itself", () => {
   const latest = { version: "0.2.0", url: "https://gomnote.app/download" };
-  const mac = { url: "https://example.com/a.zip", bytes: 10, sha256: "a".repeat(64) };
+  const zip = { url: "https://example.com/a.zip", bytes: 10, sha256: "a".repeat(64) };
 
   it("is read when it is well formed; otherwise the version is still told about", () => {
-    expect(parseRelease({ ...latest, mac }).mac).toEqual(mac);
-    for (const bad of [{ ...mac, url: "http://example.com/a.zip" }, { ...mac, sha256: "x" }, { ...mac, bytes: 0 }, "a.zip", null])
-      expect(parseRelease({ ...latest, mac: bad })).toEqual({ ...latest, notes: "" });
+    const read = (file: unknown) => parseRelease({ ...latest, platforms: { "darwin-arm64": { version: "0.2.0", file } } }, "darwin-arm64");
+    expect(read(zip)?.file).toEqual(zip);
+    for (const bad of [{ ...zip, url: "http://example.com/a.zip" }, { ...zip, sha256: "x" }, { ...zip, bytes: 0 }, "a.zip", null])
+      expect(read(bad)).toEqual({ ...latest, notes: "" });
   });
 
   it("is resumed, verified, and replaces the downloads of other versions; other files stay", async () => {
@@ -63,13 +68,13 @@ describe("the file the app installs itself", () => {
         return new Response(body.subarray(4), { status: 206 });
       }) as typeof fetch,
     };
-    const file = { ...mac, sha256: crypto.createHash("sha256").update(body).digest("hex") };
-    const zip = await downloadUpdate("0.2.0", file, dir, o);
-    expect(fs.readFileSync(zip)).toEqual(body);
+    const file = { ...zip, sha256: crypto.createHash("sha256").update(body).digest("hex") };
+    const saved = await downloadUpdate("0.2.0", file, dir, o);
+    expect(fs.readFileSync(saved)).toEqual(body);
     expect(ranges).toEqual(["bytes=4-"]);
     expect(fs.readdirSync(dir).sort()).toEqual(["gomnote-0.2.0.zip", "other.zip"]);
     pruneInstalled(dir, "0.1.0");
-    expect(fs.existsSync(zip)).toBe(true);
+    expect(fs.existsSync(saved)).toBe(true);
     pruneInstalled(dir, "0.2.0");
     expect(fs.readdirSync(dir)).toEqual(["other.zip"]);
   });
@@ -77,7 +82,7 @@ describe("the file the app installs itself", () => {
   it("is refused when damaged", async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), "upd-"));
     const o = { log: () => {}, freeBytes: () => 1e12, fetch: (async () => new Response("0123456789")) as typeof fetch };
-    await expect(downloadUpdate("0.2.0", mac, dir, o)).rejects.toThrow("SHA-256");
+    await expect(downloadUpdate("0.2.0", zip, dir, o)).rejects.toThrow("SHA-256");
     expect(fs.readdirSync(dir)).toEqual([]);
   });
 });

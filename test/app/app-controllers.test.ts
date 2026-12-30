@@ -50,6 +50,7 @@ const initial = (): AppState => ({
   queueWait: null,
   termsPending: 0,
   update: null,
+  general: { login: null, update: null, icons: null },
   account: null,
   features: null,
   sync: null,
@@ -173,7 +174,7 @@ describe("tray", () => {
     expect(dl[1]).toMatchObject({ label: "Model download paused while recording", click: noop });
     expect(dl[3]).toMatchObject({ label: "Stop recording" });
     // A newer version: one line after the downloads, opening its page.
-    s.update = { version: "0.2.0", notes: "", ready: false };
+    s.update = { version: "0.2.0", notes: "", ready: false, restartAt: null };
     const up = trayMenuTemplate(s, a);
     expect(up[2]).toMatchObject({ label: "New version 0.2.0 available…", click: noop });
     // Already downloaded: restarts into it, but not during a recording or while notes are made.

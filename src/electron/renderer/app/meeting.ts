@@ -438,6 +438,7 @@ export function stageNote(): string {
     case "note":
       return tr("Every model is unloaded; writing the note file.");
     case "llm":
+      if (st.llm.kind === "custom") return tr("Proofreading and summarizing with {name}.", { name: st.llm.label });
       return st.llm.kind === "local"
         ? tr("Proofreading and summarizing on this computer ({name}).", { name: st.llm.label.replace(/^local:/, "") })
         : tr("Proofreading and summarizing with {name} (cloud).", {

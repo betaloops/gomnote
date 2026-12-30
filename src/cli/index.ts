@@ -130,7 +130,7 @@ program
   .option("--no-summary", "skip the summary")
   .option(
     "--llm <provider>",
-    "auto (default: first of ANTHROPIC_API_KEY / OPENAI_API_KEY, else local) | anthropic | openai | local | claude-code | cloud (only from the app)",
+    "auto (default: first of ANTHROPIC_API_KEY / OPENAI_API_KEY, else local) | anthropic | openai | local | claude-code | custom (llm.custom in --config) | cloud (only from the app)",
   )
   .option("--llm-model <id>", "model of the chosen provider (llm.model / llm.openai.model / llm.claudeCode.model, e.g. claude-opus-5-6)")
   .option("--no-llm", "disable all LLM calls (tầng 4 + summary)")
@@ -227,7 +227,7 @@ program
       const choice = resolveLlm(cfg);
       if (!setChoiceModel(cfg, choice.kind, o.llmModel))
         throw new Error(
-          tr("--llm-model only works with anthropic | openai | claude-code | cloud; the LLM is {kind}", { kind: choice.kind }),
+          tr("--llm-model only works with anthropic | openai | claude-code | cloud | custom; the LLM is {kind}", { kind: choice.kind }),
         );
     }
     // The meeting's terms: --topic picks tags ("core" included), else the session's own
@@ -318,7 +318,7 @@ program
         const choice = resolveLlm(cfg);
         if (!setChoiceModel(cfg, choice.kind, o.llmModel))
           throw new Error(
-            tr("--llm-model only works with anthropic | openai | claude-code | cloud; the LLM is {kind}", { kind: choice.kind }),
+            tr("--llm-model only works with anthropic | openai | claude-code | cloud | custom; the LLM is {kind}", { kind: choice.kind }),
           );
       }
       const input = transcriptInput(JSON.parse(fs.readFileSync(o.transcript, "utf8")));

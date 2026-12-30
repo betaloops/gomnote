@@ -52,6 +52,7 @@ import type { LiveTermSuggester } from "../../app/live-terms.js";
 import type { LiveContextGuesser } from "../../app/live-context.js";
 import type { LiveWorker } from "../../app/live.js";
 import type { PrefsFile } from "../../app/prefs.js";
+import type { GeneralService } from "../../app/general.js";
 import type { ProfileService } from "../../app/profile.js";
 import type { ProcessingQueue } from "../../app/queue.js";
 import type { RecordingController } from "../../app/recording.js";
@@ -80,6 +81,7 @@ export interface IpcContext {
   meetings: MeetingService;
   lines: LineAssistant;
   prefs: PrefsFile;
+  general: GeneralService;
   update: UpdateService;
   account: AccountService | null;
   sync: SyncService | null;
@@ -165,6 +167,10 @@ export function installIpc(c: IpcContext): void {
   handle("setModel", (p, raw) => c.ai.setModel(p, raw));
   handle("setCloudModel", (kind, raw) => c.ai.setCloudModel(kind, raw));
   handle("setClaudeCodeModel", (raw) => c.ai.setClaudeCodeModel(raw));
+  handle("connectCustom", (kind, o) => c.ai.connectCustom(kind, o));
+  handle("setCustomModel", (kind, raw) => c.ai.setCustomModel(kind, raw));
+  handle("customModels", (kind) => c.ai.customModels(kind));
+  handle("removeCustom", (kind) => c.ai.removeCustom(kind));
   handle("openClaudeCodeSetup", () => shell.openExternal(CLAUDE_CODE_SETUP_URL));
   handle("connectKey", (p, raw) => c.ai.connectKey(p, raw));
   handle("pasteKey", async (p) => c.ai.pasteKey(p, await clipboard.readText()));
@@ -231,6 +237,15 @@ export function installIpc(c: IpcContext): void {
     return state.meetingDetect;
   });
 
+  handle("setGeneral", (key, on) => {
+    try {
+      c.general.set(key, on);
+      return { ok: true };
+    } catch (e) {
+      return { ok: false, error: (e as Error).message };
+    }
+  });
+
   // ── onboarding (../../app/onboarding.ts): what is missing, the permissions, the privacy panes, done ──
   /** Windows has one switch for all desktop apps and never asks: whatever is not switched off is allowed. */
   const micAccess = () => {
@@ -254,9 +269,9 @@ export function installIpc(c: IpcContext): void {
       diskMargin: DISK_MARGIN,
       bytes: { base, speech: withSpeech - base, text: pending("whisper-local", true) - withSpeech },
       downloading: c.models.downloadingLarge(),
-      settled: c.models.settled() || chosen === "openai-compatible",
+      settled: c.models.settled() || chosen === "openai-compatible" || p === "custom",
       speech: chosen === "openai-compatible" ? "whisper-local" : chosen,
-      service: p === "local" || p === "auto" ? null : p,
+      service: p === "local" || p === "auto" || p === "custom" ? null : p,
       sonioxKey: s.asr.sonioxKey.source !== null,
       noOwnSpeech: !!s.cloud?.noSpeech,
       claudeFound: s.claudeCode.command !== null,

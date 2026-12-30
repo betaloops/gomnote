@@ -226,6 +226,10 @@ async function main(argv) {
     fs.renameSync(made, out);
     say(`done: ${Math.round(fs.statSync(out).size / 1e6)} MB, longest path ${longestPath(dir)} characters`);
     if (unsigned) console.error("Not signed: Windows shows “Windows protected your PC” until the user picks More info → Run anyway.");
+    else {
+      say(`once the setup can be downloaded, in RELEASES, src/release.ts of ${APP.id}-cloud:`);
+      console.error(`  "win32-x64": { version: "${pkg.version}", notes: "" },`);
+    }
     console.log(out);
   } finally {
     fs.rmSync(work, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });

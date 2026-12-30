@@ -10,12 +10,15 @@
 import { APP } from "../core/app.js";
 import { MEETING_LANGUAGES } from "../core/asr.js";
 import { SUMMARY_LANGUAGES } from "../core/llm.js";
-import { describeAsr } from "../adapters/asr/engine.js";
+import { describeAsr, isAsrEngine } from "../adapters/asr/engine.js";
+import { trySpeechModel } from "../adapters/asr/openai-compatible/openai-compatible.js";
 import type { Config } from "../core/config.js";
 import { t } from "../core/i18n/index.js";
 import { type OwnKind, ownModelName, RELAY_ENV } from "../core/cloud.js";
+import { CUSTOM, customHost, onThisComputer } from "../core/custom.js";
 import { API_PROVIDER_IDS, API_PROVIDERS, apiModel, isApiProvider, setApiModel, type ApiProviderId } from "../adapters/llm/apis.js";
-import { listApiModels, localMissing, resolveLlm } from "../adapters/llm/index.js";
+import { customModels } from "../adapters/custom-service.js";
+import { customProvider, listApiModels, localMissing, resolveLlm } from "../adapters/llm/index.js";
 import { CLAUDE_CODE_MODELS, findClaude } from "../adapters/llm/claude-code/claude-code.js";
 import { HttpError } from "../core/errors.js";
 import type { AiSettings, ApiSettings, AppState, AsrView } from "../electron/ipc/views.js";
@@ -23,18 +26,22 @@ import type { CloudLlm } from "./cloud-llm.js";
 import { speechModels, textModels } from "./model-picks.js";
 import { llmCostPerHour, PRICES_AS_OF, sonioxCostPerHour } from "./model-prices.js";
 import {
-  isAppAsrEngine,
+  type CustomChoice,
+  dropSpeechKeyEnv,
   isMeetingLanguage,
   isSummaryLanguage,
   isProvider,
   KeyStore,
   keyHint,
+  normalizeBaseUrl,
+  normalizeCustomKey,
   normalizeKey,
   normalizeModelId,
   normalizeSonioxKey,
   writeApiModel,
   writeClaudeCodeModel,
   writeCloudModel,
+  writeCustom,
   writeAsrEngine,
   writeMeetingLanguage,
   writeSummaryLanguage,
@@ -66,8 +73,13 @@ export interface AiSettingsDeps {
   fetch?: typeof fetch;
 }
 
-/** Services whose key the app saves; the names are also used by sync (docs/design/sync.md "API keys"): never changed. */
+/** How long a model tried for the first time may take over a few words; a server on this computer may have to load the model first. */
+const TRY_MODEL_MS = 90_000;
+
+/** Services whose key the app saves (not the custom one: it stays on this computer); the names are also used by sync (docs/design/sync.md "API keys"): never changed. */
 export const KEY_IDS: readonly string[] = [...API_PROVIDER_IDS, "soniox"];
+
+const OTHER: Record<OwnKind, OwnKind> = { text: "speech", speech: "text" };
 
 type Result = { ok: boolean; error?: string; settings: AiSettings };
 
@@ -76,12 +88,16 @@ export class AiSettingsService {
   private readonly savedKeys: Partial<Record<ApiProviderId, string | null>> = {};
   private readonly sonioxStore: KeyStore;
   private savedSoniox: string | null | undefined;
+  private readonly customStores: Record<OwnKind, KeyStore>;
+  private readonly savedCustom: Partial<Record<OwnKind, string | null>> = {};
 
   constructor(private readonly d: AiSettingsDeps) {
     this.keyStores = Object.fromEntries(
       API_PROVIDER_IDS.map((p) => [p, new KeyStore(d.secretsFile, d.cipher, API_PROVIDERS[p].keyField)]),
     ) as Record<ApiProviderId, KeyStore>;
     this.sonioxStore = new KeyStore(d.secretsFile, d.cipher, "sonioxApiKey");
+    const customStore = (kind: OwnKind) => new KeyStore(d.secretsFile, d.cipher, CUSTOM[kind].keyField);
+    this.customStores = { text: customStore("text"), speech: customStore("speech") };
   }
 
   private get cfg(): Config {
@@ -105,6 +121,12 @@ export class AiSettingsService {
     return this.savedSoniox;
   }
 
+  private customKey(kind: OwnKind): string | null {
+    if (!this.d.ready()) return null;
+    if (this.savedCustom[kind] === undefined) this.savedCustom[kind] = this.customStores[kind].get();
+    return this.savedCustom[kind] ?? null;
+  }
+
   /**
    * Environment for CLI children (pipeline, near-live worker): keys saved in the app win over
    * ones from the shell. Keys travel only this way, never on the command line or in config.json.
@@ -117,6 +139,12 @@ export class AiSettingsService {
     }
     const sk = this.sonioxKey();
     if (sk) env[this.cfg.asr.soniox.apiKeyEnv] = sk;
+    // Only the one saved with the address: the shell's may be for another service.
+    for (const kind of ["text", "speech"] as const) {
+      const ck = this.customKey(kind);
+      if (ck) env[CUSTOM[kind].keyEnv] = ck;
+      else delete env[CUSTOM[kind].keyEnv];
+    }
     const relay = this.d.cloudLlm?.()?.relayUrl;
     if (relay) env[RELAY_ENV] = relay;
     else delete env[RELAY_ENV];
@@ -136,8 +164,12 @@ export class AiSettingsService {
       asr:
         asr.engine === "hosted"
           ? !own?.available || (own.speechModels !== null && !own.speechModels.some((m) => m.id === asr.hosted.model))
-          : asr.engine === "soniox" && !this.sonioxKey() && !this.d.env[asr.soniox.apiKeyEnv],
-      llm: isApiProvider(llm.provider) ? !this.anyKey(llm.provider) : llm.provider === "claude-code" && !this.claude(),
+          : asr.engine === "openai-compatible"
+            ? !(asr.cloud.baseUrl && asr.cloud.model) || (!!asr.cloud.apiKeyEnv && !this.d.env[asr.cloud.apiKeyEnv])
+            : asr.engine === "soniox" && !this.sonioxKey() && !this.d.env[asr.soniox.apiKeyEnv],
+      llm: isApiProvider(llm.provider)
+        ? !this.anyKey(llm.provider)
+        : (llm.provider === "claude-code" && !this.claude()) || (llm.provider === "custom" && !(llm.custom.baseUrl && llm.custom.model)),
     };
   }
 
@@ -235,6 +267,7 @@ export class AiSettingsService {
         models: [...new Set([...CLAUDE_CODE_MODELS, cfg.llm.claudeCode.model])],
         command: this.claude(),
       },
+      custom: { text: this.customView("text"), speech: this.customView("speech") },
       textModels: textModels(),
       cloud: this.cloudModels(),
       standIn: this.standIn(),
@@ -305,6 +338,7 @@ export class AiSettingsService {
   setProvider(p: unknown, o: { beforePro?: boolean } = {}): AiSettings {
     if (!isProvider(p)) throw new Error("bad provider");
     if (p === "cloud" && !this.mayChooseOwn(o)) throw new Error("not available for this account");
+    if (p === "custom") this.shareCustom("text");
     writeProvider(this.d.configFile, p);
     this.cfg.llm.provider = p;
     this.changed();
@@ -338,6 +372,127 @@ export class AiSettingsService {
     });
   }
 
+  private custom = (kind: OwnKind) => (kind === "text" ? this.cfg.llm.custom : this.cfg.asr.cloud);
+
+  /** A key from the environment, which a config written by hand names (asr.cloud.apiKeyEnv); the app only uses it. */
+  private customEnv = (kind: OwnKind): string => (kind === "speech" ? this.cfg.asr.cloud.apiKeyEnv : "");
+
+  private customKeyInUse(kind: OwnKind): string | null {
+    const env = this.customEnv(kind);
+    return env ? (this.d.env[env] ?? null) : this.customKey(kind);
+  }
+
+  private saveCustom(kind: OwnKind, c: CustomChoice): void {
+    writeCustom(this.d.configFile, kind, c);
+    Object.assign(this.custom(kind), c);
+  }
+
+  private saveCustomKey(kind: OwnKind, key: string | null): void {
+    this.customStores[kind].set(key);
+    this.savedCustom[kind] = key;
+    if (!this.customEnv(kind)) return;
+    dropSpeechKeyEnv(this.d.configFile);
+    this.cfg.asr.cloud.apiKeyEnv = "";
+  }
+
+  /** "Custom" chosen for one task while the other already has its service: the same one, so that only a model is left to pick. */
+  private shareCustom(kind: OwnKind): void {
+    const from = OTHER[kind];
+    const { baseUrl } = this.custom(from);
+    if (this.custom(kind).baseUrl || !baseUrl || this.customEnv(from)) return;
+    this.saveCustomKey(kind, this.customKey(from));
+    this.saveCustom(kind, { baseUrl, model: "", models: [] });
+  }
+
+  /**
+   * "Custom": the address and key, saved when the service answers there. Another address starts without models. Without a key typed, the
+   * one saved for that very address counts, also when it was given for the other task; no other key ever does, it would go to the wrong place.
+   * A key typed for the address that both tasks use is the new one of both.
+   */
+  async connectCustom(kind: OwnKind, o: { baseUrl: string; key: string }): Promise<Result> {
+    const other = OTHER[kind];
+    let baseUrl: string;
+    let typed: string | null;
+    try {
+      baseUrl = normalizeBaseUrl(o.baseUrl);
+      typed = normalizeCustomKey(o.key);
+    } catch (e) {
+      return { ok: false, error: (e as Error).message, settings: this.settings() };
+    }
+    const same = baseUrl === this.custom(kind).baseUrl;
+    const key = typed ?? (same ? this.customKeyInUse(kind) : baseUrl === this.custom(other).baseUrl ? this.customKey(other) : null);
+    try {
+      await customModels(kind, baseUrl, key ?? "");
+    } catch (e) {
+      const error =
+        e instanceof SyntaxError || (e instanceof HttpError && e.status === 404)
+          ? t("No API at this address. Check the base URL: it often ends in /v1.")
+          : this.keyError(e, customHost(baseUrl));
+      return { ok: false, error, settings: this.settings() };
+    }
+    return this.attempt(() => {
+      if (typed || !same) this.saveCustomKey(kind, key);
+      if (!same) this.saveCustom(kind, { baseUrl, model: "", models: [] });
+      if (typed && baseUrl === this.custom(other).baseUrl) this.saveCustomKey(other, typed);
+    });
+  }
+
+  /** Names to suggest; none when the service does not say. */
+  async customModels(kind: OwnKind): Promise<string[]> {
+    const { baseUrl } = this.custom(kind);
+    return baseUrl ? customModels(kind, baseUrl, this.customKeyInUse(kind) ?? "").catch(() => []) : [];
+  }
+
+  /**
+   * A name used for the first time has to answer a short question, or to listen to a short tone (nothing of a meeting): only that
+   * tells whether key and model work, OpenRouter for one lists its models to anybody.
+   */
+  async setCustomModel(kind: OwnKind, raw: unknown): Promise<Result> {
+    const { baseUrl, models } = this.custom(kind);
+    let model: string;
+    try {
+      model = normalizeModelId(raw);
+      if (!models.includes(model)) await this.tryCustomModel(kind, baseUrl, model);
+    } catch (e) {
+      return { ok: false, error: (e as Error).message.split("\n")[0]!.slice(0, 300), settings: this.settings() };
+    }
+    const now = this.custom(kind);
+    if (now.baseUrl !== baseUrl) return { ok: false, error: t("The base URL changed meanwhile."), settings: this.settings() };
+    return this.attempt(() => this.saveCustom(kind, { baseUrl, model, models: [...new Set([...now.models, model])] }));
+  }
+
+  private async tryCustomModel(kind: OwnKind, baseUrl: string, model: string): Promise<void> {
+    const apiKey = this.customKeyInUse(kind) ?? "";
+    if (kind === "speech") return trySpeechModel({ baseUrl, model, apiKey, language: this.cfg.asr.language, timeoutMs: TRY_MODEL_MS });
+    await customProvider(baseUrl, model, apiKey, TRY_MODEL_MS).text({
+      system: "Answer in one word.",
+      user: "Reply with OK.",
+      effort: "low",
+    });
+  }
+
+  /** The address, its key and models, for this task only. The choice stays, as when a key is removed (standIn). */
+  removeCustom(kind: OwnKind): Result {
+    return this.attempt(() => {
+      this.saveCustomKey(kind, null);
+      this.saveCustom(kind, { baseUrl: "", model: "", models: [] });
+    });
+  }
+
+  private customView(kind: OwnKind): AiSettings["custom"][OwnKind] {
+    const { baseUrl, model, models } = this.custom(kind);
+    const key = this.customKeyInUse(kind);
+    return {
+      baseUrl,
+      host: customHost(baseUrl),
+      model,
+      models: [...new Set([...models, ...(model ? [model] : [])])],
+      key: key && keyHint(key, 0),
+      onThisComputer: onThisComputer(baseUrl),
+      shared: !!baseUrl && baseUrl === this.custom(OTHER[kind]).baseUrl,
+    };
+  }
+
   /** A version of the project's own models. The window shows a lock instead, so without Pro nothing gets here. */
   setCloudModel(kind: OwnKind, raw: unknown): Result {
     return this.attempt(() => {
@@ -359,22 +514,23 @@ export class AiSettingsService {
     return { ok: false, error: t("Nothing to paste yet: copy the key, then try again."), settings: this.settings() };
   }
 
+  private keyError(e: unknown, name: string): string {
+    const status = e instanceof HttpError ? e.status : (e as { status?: number }).status;
+    return status === 401
+      ? t("The key is invalid or has been revoked. Try copying the whole key again.")
+      : status === 403
+        ? t("The key is not allowed to use the API.")
+        : status === 402
+          ? t("Your {name} account is out of credit.", { name })
+          : t("Could not check: {error}", { error: (e as Error).message.split("\n")[0]! });
+  }
+
   /** Asks the provider whether the key works (lists its models, no transcript sent). */
   private async checkApiKey(p: ApiProviderId, k: string): Promise<{ ids: string[] } | { error: string }> {
     try {
       return { ids: await (this.d.listModels ? this.d.listModels(p, k) : listApiModels(this.cfg, p, k)) };
     } catch (e) {
-      const status = e instanceof HttpError ? e.status : (e as { status?: number }).status;
-      const name = API_PROVIDERS[p].name;
-      const error =
-        status === 401
-          ? t("The key is invalid or has been revoked. Try copying the whole key again.")
-          : status === 403
-            ? t("The key is not allowed to use the API.")
-            : status === 402
-              ? t("Your {name} account is out of credit.", { name })
-              : t("Could not check: {error}", { error: (e as Error).message.split("\n")[0]! });
-      return { error };
+      return { error: this.keyError(e, API_PROVIDERS[p].name) };
     }
   }
 
@@ -425,8 +581,9 @@ export class AiSettingsService {
   }
 
   setAsrEngine(e: unknown, o: { beforePro?: boolean } = {}): AiSettings {
-    if (!isAppAsrEngine(e)) throw new Error("bad asr engine");
+    if (!isAsrEngine(e)) throw new Error("bad asr engine");
     if (e === "hosted" && !this.mayChooseOwn(o)) throw new Error("not available for this account");
+    if (e === "openai-compatible") this.shareCustom("speech");
     writeAsrEngine(this.d.configFile, e);
     this.cfg.asr.engine = e;
     this.changed();

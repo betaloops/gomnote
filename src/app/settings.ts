@@ -7,11 +7,12 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { MEETING_LANGUAGES, type MeetingLanguage } from "../core/asr.js";
+import { type AsrEngineId, MEETING_LANGUAGES, type MeetingLanguage } from "../core/asr.js";
 import { SUMMARY_LANGUAGES, type SummaryLanguage } from "../core/llm.js";
 import type { OwnKind } from "../core/cloud.js";
 import type { Config } from "../core/config.js";
 import type { SyncKind } from "../core/schema/sync.js";
+import { onLocalNetwork } from "../core/custom.js";
 import { apiModelPath, type ApiProviderId } from "../adapters/llm/apis.js";
 import { t } from "../core/i18n/index.js";
 import { ABOUT_MAX } from "../domain/prompts/context.js";
@@ -22,7 +23,7 @@ export type Provider = Config["llm"]["provider"];
  * Providers the app offers, local first (no "auto" in the app; local is
  * the default on first launch). `auto` stays a CLI/config value; the app turns it into `local`.
  */
-const PROVIDERS: readonly Provider[] = ["local", "anthropic", "openai", "claude-code", "cloud"];
+const PROVIDERS: readonly Provider[] = ["local", "anthropic", "openai", "claude-code", "cloud", "custom"];
 
 /** The provider the app shows and saves: `auto` (the CLI default) becomes `local`. */
 export function appProvider(p: Provider): Provider {
@@ -88,6 +89,42 @@ export function writeClaudeCodeModel(configFile: string, model: string): void {
   writeSettingPath(configFile, ["llm", "claudeCode", "model"], model);
 }
 
+export type CustomChoice = Pick<Config["llm"]["custom"], "baseUrl" | "model" | "models">;
+
+/** "Custom" (core/custom.ts): the service's address, its model and the names used with it. */
+export function writeCustom(configFile: string, kind: OwnKind, c: CustomChoice): void {
+  const at = kind === "text" ? ["llm", "custom"] : ["asr", "cloud"];
+  for (const k of ["baseUrl", "model", "models"] as const) writeSettingPath(configFile, [...at, k], c[k]);
+}
+
+/** The key of "Custom" for speech is the one saved in the app, no longer one from the environment that a config written by hand names. */
+export function dropSpeechKeyEnv(configFile: string): void {
+  writeSettingPath(configFile, ["asr", "cloud", "apiKeyEnv"], "");
+}
+
+/** The address of a service as its documentation gives it; the full address of the endpoint works too. */
+export function normalizeBaseUrl(raw: unknown): string {
+  const s = String(raw ?? "").trim();
+  if (!s) throw new Error(t("The base URL is empty."));
+  const u = URL.canParse(s) ? new URL(s) : null;
+  if (!u || !/^https?:$/.test(u.protocol))
+    throw new Error(t("The base URL is not a web address. Example: {example}", { example: "https://openrouter.ai/api/v1" }));
+  if (u.username || u.password || u.search || u.hash) throw new Error(t("The base URL must not contain a key or parameters."));
+  const url = `${u.origin}${u.pathname}`.replace(/\/+$/, "").replace(/\/(chat\/completions|audio\/transcriptions)$/, "");
+  if (u.protocol === "http:" && !onLocalNetwork(url))
+    throw new Error(t("Use https: over http, anyone on the way can read the meeting and the key."));
+  return url;
+}
+
+/** Any service: no known prefix, and none at all is fine (null). */
+export function normalizeCustomKey(raw: unknown): string | null {
+  const k = String(raw ?? "")
+    .trim()
+    .replace(/^["']|["']$/g, "");
+  if (/[^\x21-\x7e]/.test(k)) throw new Error(t("The key must not contain spaces."));
+  return k || null;
+}
+
 /** A version of the project's own models: an id the server offers. */
 export function writeCloudModel(configFile: string, kind: OwnKind, model: string): void {
   writeSettingPath(configFile, kind === "text" ? ["llm", "cloud", "model"] : ["asr", "hosted", "model"], model);
@@ -126,15 +163,7 @@ export function writeProfileAbout(configFile: string, about: string): void {
   writeSetting(configFile, "profile", "about", about);
 }
 
-/** Engines the app offers; "openai-compatible" needs a hand-written asr.cloud, so config.json only. */
-export type AppAsrEngine = "whisper-local" | "soniox" | "hosted";
-const APP_ASR_ENGINES: readonly AppAsrEngine[] = ["whisper-local", "soniox", "hosted"];
-
-export function isAppAsrEngine(v: unknown): v is AppAsrEngine {
-  return typeof v === "string" && (APP_ASR_ENGINES as readonly string[]).includes(v);
-}
-
-export function writeAsrEngine(configFile: string, engine: AppAsrEngine): void {
+export function writeAsrEngine(configFile: string, engine: AsrEngineId): void {
   writeSetting(configFile, "asr", "engine", engine);
 }
 
@@ -241,6 +270,14 @@ export function writeMeetingDetect(configFile: string, enabled: boolean): void {
 /** Cài đặt → Đồng bộ: one kind of data, on this computer. */
 export function writeSyncKind(configFile: string, kind: SyncKind, on: boolean): void {
   writeSetting(configFile, "sync", kind, on);
+}
+
+/** Cài đặt → Tuỳ chọn → Chung (app/general.ts). */
+export function writeUiIcon(configFile: string, icon: "dock" | "menuBar", on: boolean): void {
+  writeSetting(configFile, "ui", icon, on);
+}
+export function writeUpdateSetting(configFile: string, key: keyof Config["update"], on: boolean): void {
+  writeSetting(configFile, "update", key, on);
 }
 
 /** Cài đặt → Tuỳ chọn → Ngôn ngữ giao diện (src/core/i18n/). */

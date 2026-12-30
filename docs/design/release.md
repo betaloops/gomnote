@@ -105,5 +105,6 @@ Tried on Windows: an unsigned build, made and installed on the development PC.
 2. `npm run release`, on macOS and on Windows.
 3. Install it on a second Mac and record a short call.
 4. Upload the .dmg, the .zip and the Windows setup to a GitHub release tagged `v<version>`. The .zip keeps its name: the address `npm run release` printed depends on it.
-5. Only then change `src/release.ts` in `gomnote-cloud` and deploy it (format: "Update notice" in [app.md](app.md)), with the `mac` block `npm run release` printed:
+5. Only then change `src/release.ts` in `gomnote-cloud` and deploy it (format: "Update notice" in [app.md](app.md)), with the block `npm run release` printed for each platform:
    it is what tells users, and what installed Macs [install by themselves](app.md#self-update-macos). A bad release reaches everyone within a day: do step 3 first.
+   A platform whose build is not uploaded yet keeps its old block: its users hear nothing until it is there.

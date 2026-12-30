@@ -1,6 +1,6 @@
 # LLM: refine and summary
 
-Providers (Anthropic, OpenAI, local llama.cpp, Claude Code), summary prompt, quality measurements. Our own models for Pro: [cloud-llm.md](cloud-llm.md).
+Providers (Anthropic, OpenAI, local llama.cpp, Claude Code, Custom: a service by its base URL), summary prompt, quality measurements. Our own models for Pro: [cloud-llm.md](cloud-llm.md).
 
 Design notes: how this area works, why, and the measurements we have.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
@@ -129,6 +129,37 @@ Design notes: how this area works, why, and the measurements we have.
   opened in the browser); if it was in use, the local model [stands in](models-ram.md#the-stand-in).
 - Measured on M1, Claude Code 2.1.273, `sonnet`: a call has ~2–4 s of overhead (process start + first token); summary of a 5-minute meeting
   (8.5k characters) at effort high 58 s; live-context guess 4.6 s. Summary quality not compared with the Anthropic API on the lab yet.
+
+## Custom: a service by its base URL
+
+In both tasks; the speech side is in [asr.md](asr.md#custom-a-service-by-its-base-url). For text, `llm.provider: "custom"`: any service with the Chat Completions API, through the same adapter as OpenAI (`OpenAICompatProvider`). For comparing models in the app
+(OpenRouter has one address for hundreds) and for a server of the user's own (Ollama, LM Studio, one at work). One service at a time per task.
+
+- Config: `llm.custom` (`baseUrl`, `model`, `models` = the names used so far). `src/core/custom.ts`, `src/adapters/custom-service.ts`. It is called by its host: "openrouter.ai".
+- **The key** is in `secrets.json` (`customApiKey`) and reaches the CLI as `GOMNOTE_CUSTOM_API_KEY`; the app never passes on one from the shell. Another address drops the saved key and models:
+  a key must not end up at another address. No key is fine. Not synced ([sync.md](sync.md#api-keys)).
+- **One service for both tasks.** Choosing Custom for the second task takes over address and key of the first, so only a model is left to pick; "Use … here too" does the same later. There is no switch and no
+  flag: "shared" means that both addresses are equal. A key typed for the shared address becomes the key of both; another address, or "Remove", concerns only the task it was done in. Each task keeps a copy
+  of the key of its own, so that a key never follows a change of address.
+- **Checked in two steps.** Address and key (`connectCustom`): the service has to list its models, or to answer an empty request when it has no list. Then the model (`setCustomModel`): a name used for
+  the first time has to answer one short question, 90 s at most, no transcript. Only the second proves the key: OpenRouter lists its models without looking at it.
+- Until both are there the model on this computer stands in ([models-ram.md](models-ram.md#the-stand-in)).
+- **https only**, except for this computer and the local network (`onLocalNetwork`).
+- **On this computer** (`localhost`, `127.*`) it counts as a local model: not used while recording, because whisper is loaded. Its memory is not ours to check: no RAM gate, and
+  we do not unload its model.
+- Layer 4 on, the summary in one pass, no context limit known. A model with a small context, as Ollama sets by default, cuts a long meeting or refuses it: **not handled**.
+- The label in the note is the model's name alone, so versions made with different models can be compared.
+- For the lab: `run|summarize --llm custom --llm-model <id> --config <file>`, with the key from `scripts/with-keys.sh` or the variable.
+- **Thinking models.** Thinking counts against the same output limit as the answer (32,000 tokens for JSON). Seen: `qwen/qwen4-35b-a3b` on OpenRouter, effort high, a 66-minute meeting: cut off after 85 s, no
+  summary. A cut answer is asked for again with effort `low`, then `none` (`OpenAICompatProvider.answer`, also for the OpenAI API); the run log has a line with the sizes of thinking and answer. An answer that
+  itself fills the limit is not asked for again. Checked with the same meeting and model: at effort high 98,015 characters of thinking and none of answer in 87 s, then at `low` a full summary in 41 s. So the
+  notes of such a model can end up written at effort `low`, after a first pass that is paid for and lost.
+- **JSON that is not enforced.** The adapter for OpenAI sends `strict: false`, and our prompts only say "the schema given". OpenRouter hands each request to one of the companies that run the model, and by its docs
+  some of them take the schema as a hint. Seen with the same meeting and model: an answer after 3 s that was no JSON. So for Custom (`looseJson`) `strict: true` is sent (`false` once the model turns it down) and
+  the schema is added to the prompt. Everywhere in this adapter an answer that cannot be used is asked for again, 3 times in all, and thinking left in the answer (`</think>`) is cut off. The run log says who ran the
+  model, why the answer was cut or refused, and its first and last 120 characters. One run on OpenRouter since then: usable JSON, no retry for it; the retry itself is **checked only** against a fake server.
+- **Not measured yet:** the quality of these models. One meeting read by hand against its transcript, `qwen/qwen4-35b-a3b` (effort `low`) next to Claude Opus 5.5: as many tasks found, but owners missing on some, one
+  task doubled, misheard names kept, and a few statements the transcript does not support. One meeting is no measurement; that belongs in the lab.
 
 ## Summary returns schema-checked JSON
 

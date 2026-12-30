@@ -24,10 +24,13 @@ export const serviceName = (s: AiSettings, k: CardOwner): string =>
 /** Chosen for its task. */
 const isChosen = (s: AiSettings, k: CardOwner): boolean => (k === "soniox" ? s.asr.engine === "soniox" : s.provider === k);
 
-const isConnected = (s: AiSettings, k: CardOwner): boolean => (k === "claude-code" ? !!s.claudeCode.command : !!keyOf(s, k).source);
+export const isConnected = (s: AiSettings, k: CardOwner): boolean => (k === "claude-code" ? !!s.claudeCode.command : !!keyOf(s, k).source);
 
-/** The first letter of a service in a small tile: no logos of other companies in the app. */
-export const tile = (name: string): Html => html`<i class="ai-tile" aria-hidden="true">${name.slice(0, 1)}</i>`;
+/** The first letter of a service in a small tile: no logos of other companies in the app. Green = it can be used right now. */
+export function tile(name: string, ready: boolean): Html {
+  const state = ready ? tr("You can use it now") : tr("Not set up yet");
+  return html`<i class="ai-tile${ready ? " ready" : ""}" role="img" aria-label="${state}" title="${state}">${name.slice(0, 1)}</i>`;
+}
 
 const isOpen = (s: AiSettings, k: CardOwner): boolean => S.aiCards[k] ?? (isChosen(s, k) && !isConnected(s, k));
 
@@ -48,7 +51,7 @@ function card(s: AiSettings, k: CardOwner): Html {
       ? tr("Meeting audio is sent to Soniox for transcription and deleted there right after.")
       : tr("The transcript and “My notes” are sent to {name}.", { name: nameOf(s, claude ? "anthropic" : k) });
   return html`<div class="ai-card">
-    <button class="ai-card-head" id="card-${k}" data-action="aiCard" data-k="${k}" aria-expanded="${open}">${tile(name)}<b>${name}</b><span class="ai-badge${on ? "" : " no"}">${on ? ICON.check : ""}${state}</span>${ICON.caret}</button>
+    <button class="ai-card-head" id="card-${k}" data-action="aiCard" data-k="${k}" aria-expanded="${open}">${tile(name, on)}<b>${name}</b><span class="ai-badge${on ? "" : " no"}">${on ? ICON.check : ""}${state}</span>${ICON.caret}</button>
     ${open ? html`${claude ? claudeWay(s) : keyWay(s, k)}<p class="ai-fine">${sent}${claude ? "" : ` ${tr("The key is encrypted and stays on this computer.")}`}</p>` : ""}
   </div>`;
 }

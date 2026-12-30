@@ -185,8 +185,8 @@ describe("finding and choosing Claude Code", () => {
     const choice = resolveLlm(cfg, {});
     expect(setChoiceModel(cfg, choice.kind, "claude-sonnet-5-5")).toBe(true);
     expect(createProvider(cfg, choice, {})?.label).toBe("claude-code:claude-sonnet-5-5");
-    expect(isRemoteLlm(choice.kind)).toBe(true);
-    expect(isRemoteLlm("local")).toBe(false);
+    expect(isRemoteLlm(choice)).toBe(true);
+    expect(isRemoteLlm({ kind: "local", label: "x", modelPath: "x" })).toBe(false);
     expect(setChoiceModel(cfg, "local", "x")).toBe(false);
   });
 });

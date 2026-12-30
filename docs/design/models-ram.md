@@ -11,15 +11,21 @@ Design notes: how this part works, why, and the measurements so far.
 
 ## The AI models screen (Settings → AI models)
 
-`renderer/app/ai-models.ts` (the page, its menus), `renderer/app/ai-connect.ts` (keys, Claude Code). One page, one block per task:
+`renderer/app/ai-models.ts` (the page, its menus), `renderer/app/ai-connect.ts` (keys, Claude Code), `renderer/app/ai-custom.ts` (Custom). One page, one block per task:
 **Speech model** and **Text model**. The names are general on purpose (more than proofreading and summaries can use the text model later) and stay
 English in the Vietnamese window. Each block has two dropdowns, the service and its model, and one line about the model: what it is good at, then its price or memory.
 
 - **Speech model**: the meeting language is at the right of the title (`asr.language`, [ADR 0004](../decisions/0004-language-vi-hard.md)). It only moves the
   "Recommended" mark (`speechModels`, `src/app/model-picks.ts`: `vi` Large v3, `en` Turbo; `en` follows what OpenAI publishes, **not measured yet**) and never
-  changes the chosen model. Services: Gomnote AI ([cloud-llm.md](cloud-llm.md#in-the-window)), Whisper, Soniox.
+  changes the chosen model. Services: Gomnote AI ([cloud-llm.md](cloud-llm.md#in-the-window)), Whisper, Soniox, Custom.
 - **Text model**: the summary language is at the right of the title ([language-layers.md](language-layers.md#summary-language)). Services: Gomnote AI first ([cloud-llm.md](cloud-llm.md#in-the-window)), Qwen, Claude, Anthropic API, OpenAI API. Its model menu also has "Enter another name…"
   for the last three, and a custom model from config.json while it is in use.
+- **The letter before a service** says whether it can be used right now: green = yes, grey outline = something is missing (key, Claude Code, base URL or model, Pro, the download). Also in words, as its tooltip and for
+  screen readers. A saved key counts as usable: it was checked when it was saved, not each time the menu opens.
+- **Custom** is the last service of both tasks. Choosing it opens a card with two fields, base URL and API key; once connected, the service menu shows the host below "Custom" ("openrouter.ai"), and the card
+  where the text goes, that we have not tested its models, "Change" and "Remove". Its model menu has a search field: the models used before, then all the service lists (hundreds at OpenRouter), and any other name as typed. It opens by itself while no model is chosen
+  ([llm.md](llm.md#custom-a-service-by-its-base-url)). No price estimate. The onboarding does not offer it.
+  Each task has its own card, also when both use the same service: what is sent differs (audio, or text). The card then says "Shared with the text model".
 - The page only states what we know. No accuracy of Soniox or Gomnote AI against whisper: not measured.
 - **Choosing takes effect at once and never asks for a key.** The key can come later; what runs until then is the [stand-in](#the-stand-in).
 - **Service cards**: only for the services that are connected and the one in use, never a list of all. Open by itself when it still has to be
@@ -34,7 +40,7 @@ English in the Vietnamese window. Each block has two dropdowns, the service and 
 
 ### The stand-in
 
-A service that is chosen but not connected (no key, Claude Code not found) is replaced by the local model until it is: `AiSettingsService.standIn()`.
+A service that is chosen but not connected (no key, Claude Code not found, Custom without address or model) is replaced by the local model until it is: `AiSettingsService.standIn()`.
 - config.json keeps the choice. `running()` is the config with the stand-in, for what the app process runs itself; CLI children read config.json, so they get
   `cliFlags()` (`--engine whisper-local`, `--llm local`).
 - The page says which local model is used meanwhile. That model is **never downloaded by itself**: the user chose a cloud service. When it is missing, the page offers

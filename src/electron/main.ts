@@ -45,6 +45,7 @@ import { cloudOrigin, HttpCloudClient } from "../adapters/cloud/client.js";
 import { listenForLlm } from "../adapters/cloud/llm-relay.js";
 import { listenForCallback } from "../adapters/cloud/loopback.js";
 import { fetchLatest } from "../adapters/update/latest.js";
+import { platformKey } from "../domain/update/release.js";
 import { loadConfig } from "../core/config.js";
 import { isLangPref, lang, resolveLang, setLang, t } from "../core/i18n/index.js";
 import { MicWatch } from "../adapters/meeting-detect/watch.js";
@@ -75,6 +76,7 @@ import { TermService } from "../app/terms.js";
 import { LiveTermSuggester, livePrompt, livePromptSent } from "../app/live-terms.js";
 import { LiveContextGuesser, liveLlm } from "../app/live-context.js";
 import { appUserModelId } from "./main/installed.js";
+import { loginItem, openedAtLogin, showInDock } from "./main/presence.js";
 import { selfUpdate } from "./main/self-update.js";
 import { installIpc } from "./main/ipc-handlers.js";
 import { removeStaleShortcut } from "./main/stale-shortcut.js";
@@ -84,6 +86,7 @@ import { LiveWorker } from "../app/live.js";
 import { liveTranscript } from "../app/live-transcript.js";
 import { appMenuTemplate, trayMenuTemplate, trayTitle, type MenuActions } from "./main/menus.js";
 import { trayIcons, type TrayIcons } from "./main/tray-icon.js";
+import { GeneralService, iconsShown } from "../app/general.js";
 import { PrefsFile } from "../app/prefs.js";
 import { ProcessingQueue } from "../app/queue.js";
 import { RecordingController } from "../app/recording.js";
@@ -161,30 +164,67 @@ const store = new Store({
   queueWait: null,
   termsPending: 0,
   update: null,
+  general: { login: null, update: null, icons: null }, // read at launch: general.refresh
   account: null,
   features: null,
   sync: null,
 });
 const state = store.state;
 
+const MAC = process.platform === "darwin";
+const self = isolated
+  ? null
+  : selfUpdate({
+      dir: homeFile("update"),
+      current: app.getVersion(),
+      leaving: () => {
+        // Nobody was looking at the window: it stays closed after the restart too.
+        if (!appWindow.get()?.isVisible()) prefs.write({ startHidden: Date.now() });
+        leaving();
+      },
+      quit: () => app.quit(),
+      log,
+    });
+
 /** Newer version (app/update.ts). <PREFIX>_UPDATE_URL: another latest.json (test). */
 const update = new UpdateService({
   current: app.getVersion(),
-  fetch: () => fetchLatest(env("UPDATE_URL") ?? UPDATE_URL, { version: app.getVersion() }),
+  fetch: () =>
+    fetchLatest(env("UPDATE_URL") ?? UPDATE_URL, { version: app.getVersion(), platform: platformKey(process.platform, process.arch) }),
   prefs,
-  self:
-    cfg.update.install && !isolated
-      ? selfUpdate({ dir: homeFile("update"), current: app.getVersion(), leaving: () => leaving(), quit: () => app.quit(), log })
-      : null,
+  self,
+  settings: () => cfg.update,
   recording: () => !!state.recording || !!state.busy,
   working: () => !!(state.recording || state.busy || state.processing || state.queue.length),
-  onChange: (r, ready) => {
-    state.update = r && { version: r.version, notes: r.notes, ready };
+  inUse: () => state.onboarding || notesFocus !== null || state.meetingDetect.holding.some((h) => h.confirmed),
+  onChange: (r, ready, restartAt) => {
+    const starts = restartAt !== null && !state.update?.restartAt;
+    state.update = r && { version: r.version, notes: r.notes, ready, restartAt };
     store.changed();
+    if (starts && !appWindow.get()?.isFocused())
+      notify(t("Restarting in 30 seconds to update"), t("Open {app} to cancel.", { app: APP.name }), () => showWindow());
   },
   log,
 });
 store.subscribe(() => update.appChanged());
+
+/** Cài đặt → Tuỳ chọn → Chung. */
+const general = new GeneralService({
+  cfg,
+  configFile: userConfig,
+  store,
+  login: isolated ? null : loginItem(),
+  selfUpdate: MAC ? { able: !!self } : null,
+  mac: MAC,
+  showIcon: (icon, on) => {
+    if (icon === "menuBar") showTray(on);
+    else showInDock(on, () => showWindow());
+  },
+  updateChanged: () => {
+    if (cfg.update.check && !isolated && !update.running) update.start();
+    update.settingsChanged();
+  },
+});
 
 /** The project's own models; set in createCloud. */
 let cloudLlm: CloudLlm | null = null;
@@ -644,6 +684,28 @@ let trayHasImage = false;
 let winTray: TrayIcons | null = null;
 let winTrayRecording = false;
 
+/** Off only on macOS (Cài đặt → Tuỳ chọn → Chung); Windows lets the user hide it in the taskbar's own settings. */
+function showTray(on: boolean): void {
+  if (!on) {
+    tray?.destroy();
+    tray = null;
+    return;
+  }
+  if (tray) return;
+  const assets = path.join(here, "..", "..", "assets");
+  winTray = process.platform === "win32" ? trayIcons(assets) : null;
+  // Black + alpha "…Template.png" (+ @2x picked up by name): macOS tints it for light/dark menu bars.
+  const trayImage = winTray?.idle ?? nativeImage.createFromPath(path.join(assets, "trayTemplate.png"));
+  if (!winTray) trayImage.setTemplateImage(true);
+  trayHasImage = !trayImage.isEmpty();
+  tray = new Tray(trayImage);
+  tray.setTitle(trayHasImage ? "" : " ◎");
+  const popUp = () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayMenuTemplate(state, menuActions)));
+  // Windows: a click opens the app, as other tray icons do there; the menu is on the right button.
+  tray.on("click", process.platform === "win32" ? () => showWindow() : popUp);
+  tray.on("right-click", popUp);
+}
+
 /** Downloads wait while a meeting is recorded (the call keeps the bandwidth); also after a failed start. */
 store.subscribe((s) => {
   if (s.recording) models.pause("recording");
@@ -983,7 +1045,9 @@ if (!app.requestSingleInstanceLock()) {
   ]);
   app.on("second-instance", () => showWindow());
   app.on("activate", () => showWindow());
+  if (MAC && !iconsShown(cfg.ui).dock) showInDock(false); // before a window shows
   app.on("browser-window-focus", () => {
+    general.refresh();
     cloud?.account.focused();
     cloud?.engine.focused();
   });
@@ -1024,6 +1088,7 @@ if (!app.requestSingleInstanceLock()) {
     if (ob !== savedOb) prefs.write({ onboarding: ob });
     state.onboarding = showOnboarding(ob, { isolated, forced: onboardingForced });
     if (state.onboarding) log(`onboarding: shown${onboardingForced ? " (forced)" : ""}`);
+    general.refresh();
     migrateMeetings(cfg, log);
     terms.refresh();
     installIpc({
@@ -1045,6 +1110,7 @@ if (!app.requestSingleInstanceLock()) {
       meetings,
       lines,
       prefs,
+      general,
       update,
       cloudLlm,
       account: cloud?.account ?? null,
@@ -1053,6 +1119,7 @@ if (!app.requestSingleInstanceLock()) {
       notesFocus: (id) => {
         const left = notesFocus !== null && id === null;
         notesFocus = id;
+        update.appChanged(); // a restart by itself waits for it
         if (left) cloud?.engine.edited(500);
       },
       profile,
@@ -1086,19 +1153,12 @@ if (!app.requestSingleInstanceLock()) {
       });
       if (gone) log(`removed ${gone}: the taskbar took Electron's icon from it`);
     }
-    const win = appWindow.create();
-    const assets = path.join(here, "..", "..", "assets");
-    winTray = process.platform === "win32" ? trayIcons(assets) : null;
-    // Black + alpha "…Template.png" (+ @2x picked up by name): macOS tints it for light/dark menu bars.
-    const trayImage = winTray?.idle ?? nativeImage.createFromPath(path.join(assets, "trayTemplate.png"));
-    if (!winTray) trayImage.setTemplateImage(true);
-    trayHasImage = !trayImage.isEmpty();
-    tray = new Tray(trayImage);
-    tray.setTitle(trayHasImage ? "" : " ◎");
-    const popUp = () => tray?.popUpContextMenu(Menu.buildFromTemplate(trayMenuTemplate(state, menuActions)));
-    // Windows: a click opens the app, as other tray icons do there; the menu is on the right button.
-    tray.on("click", process.platform === "win32" ? () => showWindow() : popUp);
-    tray.on("right-click", popUp);
+    // Opened by the system at login, or by an update nobody was watching: only the icon, no window in the user's way.
+    const { startHidden } = prefs.read();
+    if (startHidden) prefs.write({ startHidden: undefined });
+    const quiet = openedAtLogin() || (!!startHidden && Date.now() - startHidden < 10 * 60_000);
+    const win = appWindow.create({ show: !quiet || state.onboarding });
+    showTray(!MAC || iconsShown(cfg.ui).menuBar);
     await Promise.all([
       new Promise<void>((r) => captureWin!.webContents.once("did-finish-load", () => r())),
       new Promise<void>((r) => win.webContents.once("did-finish-load", () => r())),

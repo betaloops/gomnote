@@ -28,6 +28,8 @@ export interface Prefs {
   updateSkipped?: string;
   /** The version the app last prepared to install itself, and in how many launches: still not installed = stop trying (app/update.ts). */
   updateTried?: { version: string; times: number };
+  /** The app restarted itself to update while its window was closed: the next launch leaves it closed too (electron/main.ts). When, epoch ms. */
+  startHidden?: number;
   /** The account that was asked whether to turn sync on (app/sync.ts): asked once. */
   syncAsked?: string;
   /** The session ended while sync was on, and the user has neither signed in nor closed the notice since (app/sync.ts). */

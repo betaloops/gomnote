@@ -9,8 +9,8 @@
  *
  * Adapters (ASR_ENGINE_DEFS at the end says what the rest of the code may know about each):
  *   whisper-local      whisper.cpp `whisper-server` child process (default)
- *   openai-compatible  any `/audio/transcriptions` endpoint with verbose_json
- *                      segments (OpenAI-style). Sends audio off the machine.
+ *   openai-compatible  any `/audio/transcriptions` endpoint (OpenAI-style), "Custom" in the app (core/custom.ts).
+ *                      Sends audio off the machine, unless the address is on it.
  *   soniox             Soniox async API (vi + en hints, glossary as context terms).
  *                      Sends audio off the machine.
  *   hosted             the project's own service, for accounts with Pro (docs/design/cloud-llm.md).
@@ -18,6 +18,7 @@
  */
 import type { Config } from "../../core/config.js";
 import { ownModelName } from "../../core/cloud.js";
+import { customHost, onThisComputer } from "../../core/custom.js";
 import { modelLabel } from "../models/registry.js";
 import { ASR_ENGINES, type AsrSegment, type AsrEngine, type AsrSessionContext, type AsrEngineId, type AsrInfo } from "../../core/asr.js";
 
@@ -78,13 +79,8 @@ export const ASR_ENGINE_DEFS: Record<AsrEngineId, AsrEngineDef> = {
   },
   "openai-compatible": {
     describe: (cfg) => {
-      let host = cfg.asr.cloud.baseUrl;
-      try {
-        host = new URL(host).host;
-      } catch {
-        /* keep as written */
-      }
-      return { cloud: true, name: host || "OpenAI-compatible" };
+      const { baseUrl } = cfg.asr.cloud;
+      return { cloud: !onThisComputer(baseUrl), name: customHost(baseUrl) || "OpenAI-compatible" };
     },
     promptUse: () => ({ sent: true }),
     create: async (cfg) => (await import("./openai-compatible/openai-compatible.js")).OpenAICompatibleEngine.fromConfig(cfg),

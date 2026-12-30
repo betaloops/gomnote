@@ -1,6 +1,6 @@
 /** Shell, sidebar and the main view switch (render / patch). */
 import { $, S } from "./state.js";
-import { html, setHtml, type Html } from "./html.js";
+import { EMPTY, html, setHtml, type Html } from "./html.js";
 import { ICON, clock, folderOf, folders, selFolder, statusOf, tr } from "./ui.js";
 import { rowSub, viewHome } from "./home.js";
 import {
@@ -101,14 +101,34 @@ export function tick(): void {
   if (timer) timer.textContent = t;
 }
 
+/** The app is about to restart by itself (app/update.ts): on every page, with the seconds left. */
+export function renderRestartBar(): void {
+  const bar = $("#restartBar")!;
+  const u = S.st?.update;
+  bar.hidden = !u?.restartAt;
+  if (!u?.restartAt) {
+    setHtml(bar, EMPTY);
+    return;
+  }
+  if (!bar.firstElementChild)
+    setHtml(
+      bar,
+      html`<span id="restartIn"></span><button data-action="installUpdate">${tr("Restart now")}</button><button data-action="dismissUpdate">${tr("Cancel")}</button>`,
+    );
+  $("#restartIn")!.textContent = tr("Restarting in {s} s to update to {version}", {
+    s: Math.max(0, Math.ceil((u.restartAt - Date.now()) / 1000)),
+    version: u.version,
+  });
+}
+
 // ───────────────────────── main views ─────────────────────────
 
 function viewKey(): string {
   if (S.route.view === "contacts") return `contacts:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.busy ?? ""}:${contactsKey()}`;
   if (S.route.view === "settings")
-    return `settings:${S.setPane}:${JSON.stringify(S.st?.account ?? null)}:${JSON.stringify(S.st?.features ?? null)}:${JSON.stringify(S.st?.sync ?? null)}:${S.theme}:${JSON.stringify(S.profileStatus)}:${S.st?.profileName ?? ""}:${JSON.stringify(S.aboutStatus)}:${S.st?.profileAbout ?? ""}:${JSON.stringify(S.settings)}:${JSON.stringify(S.st?.meetingDetect ?? null)}:${S.webAsking}:${modelsKey()}:${S.setPane === "terms" ? termsKey() : ""}:${S.setPane === "templates" ? tplKey() : ""}:${S.setPane === "sync" ? syncPaneKey() : ""}:${S.st?.termsPending ?? 0}`;
+    return `settings:${S.setPane}:${JSON.stringify(S.st?.account ?? null)}:${JSON.stringify(S.st?.features ?? null)}:${JSON.stringify(S.st?.sync ?? null)}:${S.theme}:${JSON.stringify(S.profileStatus)}:${S.st?.profileName ?? ""}:${JSON.stringify(S.aboutStatus)}:${S.st?.profileAbout ?? ""}:${JSON.stringify(S.settings)}:${JSON.stringify(S.st?.meetingDetect ?? null)}:${JSON.stringify(S.st?.general ?? null)}:${S.webAsking}:${modelsKey()}:${S.setPane === "terms" ? termsKey() : ""}:${S.setPane === "templates" ? tplKey() : ""}:${S.setPane === "sync" ? syncPaneKey() : ""}:${S.st?.termsPending ?? 0}`;
   if (S.route.view === "home")
-    return `home:${S.st?.modelsLater ?? 0}:${S.st?.update ? `${S.st.update.version}/${S.st.update.ready}/${S.st.busy ?? ""}` : ""}:${S.st?.sync?.stopped ? `${S.st.sync.stopped}/${S.st.account?.state}` : ""}:${S.folderSel}:${JSON.stringify(folders())}:${S.query}:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.processing?.id ?? ""}:${S.st?.queue.join() ?? ""}:${S.meetings
+    return `home:${S.st?.modelsLater ?? 0}:${S.st?.update ? `${S.st.update.version}/${S.st.update.ready}/${S.st.update.restartAt}/${S.st.busy ?? ""}` : ""}:${S.st?.sync?.stopped ? `${S.st.sync.stopped}/${S.st.account?.state}` : ""}:${S.folderSel}:${JSON.stringify(folders())}:${S.query}:${S.sideHidden}:${S.st?.recording?.id ?? ""}:${S.st?.processing?.id ?? ""}:${S.st?.queue.join() ?? ""}:${S.meetings
       .map(
         (m) =>
           `${m.id}/${m.status}/${m.title}/${m.hasNote}/${m.todos?.done ?? ""}/${m.todos?.total ?? ""}/${m.folder}/${m.sync}/${m.localOnly}`,
@@ -134,7 +154,10 @@ export function asrModelText(label: string): string {
   if (id === "whisper-local") return tr("Whisper {model} (on-device)", { model: rest });
   if (id === "soniox") return tr("{name} (cloud)", { name: `Soniox ${rest}` });
   if (id === "hosted") return tr("{name} (cloud)", { name: ownModelText("speech", label) });
-  if (id === "openai-compatible") return tr("{name} (cloud)", { name: rest });
+  if (id === "openai-compatible")
+    return /@(localhost|127\.[\d.]+|\[::1\])(:\d+)?$/.test(rest)
+      ? tr("{model} (on-device)", { model: rest })
+      : tr("{name} (cloud)", { name: rest });
   return label;
 }
 
@@ -221,7 +244,15 @@ export function renderMain(force = false): void {
   patchMain();
 }
 
-const DRAFTS = ["#profileName", "#profileAbout", "#key-soniox", "#key-anthropic", "#key-openai", "#customModel"];
+const DRAFTS = [
+  "#profileName",
+  "#profileAbout",
+  "#key-soniox",
+  "#key-anthropic",
+  "#key-openai",
+  "#customModel",
+  ...["asr", "llm"].flatMap((task) => [`#customUrl-${task}`, `#customKey-${task}`]),
+];
 type Field = HTMLInputElement | HTMLTextAreaElement;
 
 /** Settings: text typed but not saved outlives a re-render (the account's answer or a download can come at any time). */

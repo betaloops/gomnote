@@ -208,4 +208,7 @@ Section Uninstall
   Delete "$DESKTOP\${NAME}.lnk"
   DeleteRegKey HKCU "${APP_ID_KEY}"
   DeleteRegKey HKCU "${UNINSTALL_KEY}"
+  ; "Start at login" (src/electron/main/presence.ts): Electron names it after the app id
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "${APP_ID}"
+  DeleteRegValue HKCU "Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run" "${APP_ID}"
 SectionEnd
