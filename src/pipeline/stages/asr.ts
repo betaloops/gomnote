@@ -23,6 +23,7 @@ export async function asrPhase(ctx: RunContext): Promise<void> {
       get deterministic() {
         return engine.deterministic;
       },
+      wordTimes: engine.wordTimes,
       start: () => engine.start(),
       stop: () => engine.stop(),
       transcribe: async (wav, req) => {

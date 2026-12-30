@@ -52,6 +52,10 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 - An action item is ticked by its box only; a click on its words edits them.
 - Action items name the owner first, in brackets. Each person has one avatar colour.
 
+### Fixed
+- Speech that came back much too short from Whisper (half a minute as one short sentence) is recognized once more, during the meeting and after it.
+- With a "Custom" speech model, a sentence from the end of the meeting could appear near its start.
+
 ## [0.1.0] — 2026-12-20
 
 First release (pre-alpha, runs from source; no signed installer published yet).

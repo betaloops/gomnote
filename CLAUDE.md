@@ -140,7 +140,7 @@ Write 2 separate Opus files: `me.opus` and `them.opus`.
    but not completely. Long chunks help a lot. (Long silences inside a chunk are collapsed to 1s.)
    It also happens on **real speech**: the whole chunk becomes "Hãy subscribe cho kênh…", the filter drops it → speech is lost. A chunk with ≥ 4s
    of speech (VAD) that has < 50% left after dropping hallucinated sentences is rerun once like pitfall #3 (`hallucinatedOverSpeech`);
-   the rerun only wins if it keeps more speech. The 17-minute sample file: 7 chunks rerun, 2293 → 2737 words, ASR +32s.
+   the rerun only wins if it keeps more speech. Speech can also vanish with no such sentence: ≥ 8s with < 1.8 words/s is rerun too (`tooFewWords`, docs/design/asr.md). The 17-minute sample file: 7 chunks rerun, 2293 → 2737 words, ASR +32s.
 5. **The mic picks up the speakers if no headphones are worn** → the `me` track contains other people's voices.
    v1 doesn't solve this, it only warns the user in the UI.
 6. **`desktopCapturer` loopback also captures notification sounds and Spotify**, no isolation per

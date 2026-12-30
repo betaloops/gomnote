@@ -152,6 +152,7 @@ export function sonioxContext(o: {
 
 export class SonioxEngine implements AsrEngine {
   readonly deterministic = true;
+  readonly wordTimes = true;
 
   static fromConfig(cfg: Config, ctx: AsrSessionContext = {}): SonioxEngine {
     const c = cfg.asr.soniox;

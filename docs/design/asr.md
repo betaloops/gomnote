@@ -28,8 +28,24 @@ What it has in common with Custom for text (address, key, sharing one service fo
 - **A new model is tried** with a two-second tone made by the app, never with a recording: it proves address, key, model and language, not quality.
 - 429, 5xx and no connection are tried again, 4 requests at most (2, 4, 8 s, or `Retry-After` up to 20 s).
 - **On this computer** the app calls it "on-device". Its memory is not ours to check: no RAM gate, and it is not unloaded before the local LLM.
+- **No word times** (`AsrEngine.wordTimes` absent), so a segment across a collapsed silence cannot be split. After the meeting, speech more than 8 s apart (as near-live's `flushSilenceSec`)
+  is therefore never put in one chunk (`maxJoinGapSec`, chunker). Seen without that limit: the leftovers of near-live shared a chunk, and a sentence said at 33:08 was put at 06:56.
 - **Not done:** word timestamps (they come outside the segments), so no split at long silences, no doubtful words, and the player marks sentences, not words.
 - **Not measured yet:** WER of any of these models. **Not run yet** against a real service with a key.
+
+## Too few words
+
+Whisper sometimes shortens speech or skips most of it, with no known phrase to give it away and a segment that covers the whole chunk. Seen on a 34-minute meeting (large-v3 through OpenRouter):
+29 s of speech came back as one sentence of five words, and the next 45 s as two sentences. Whisper on the computer had nearly all of it.
+
+- `tooFewWords` (`src/pipeline/transcribe.ts`): ≥ 8 s of VAD speech with < 1.8 words per second → the chunk is sent once more, without prompt at T=0.4, near-live and batch alike. Not for a `deterministic` engine.
+  `live.jsonl` has `retry: "sparse"`, the batch log a line "sent twice: sparse".
+- The retry wins only with ≥ 1.5× the words and no loop.
+- **Measured** on the near-live chunks of our own recordings with ≥ 8 s of speech: large-v3 on the computer, 1837 chunks, median 3.2 words/s, 73 (4%) below 1.8, 12 of them empty. OpenRouter, 67 chunks, 6 below.
+  Soniox, 155 chunks, 1 below.
+- **Measured** on 6 such chunks, retried on the computer at T=0.4: without prompt 13 → 26, 33 → 54, 16 → 76 and 32 → 58 words; one had 33 → 47, more words but worse ones (hence 1.5×); one empty chunk came back
+  as a loop. With the prompt, four of the six stayed (nearly) as short. No reference transcript, judged by eye.
+- **Not measured yet:** WER, and the retry against OpenRouter itself.
 
 ## Doubtful words by confidence
 

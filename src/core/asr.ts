@@ -31,6 +31,11 @@ export interface AsrEngine {
    * would only pay for the same answer twice, so it is skipped. Read after a chunk: an engine may learn it with the first answer.
    */
   readonly deterministic?: boolean;
+  /**
+   * Every segment comes with word times, so one that spans a collapsed silence can be split (splitAtGaps). Absent = not promised:
+   * the pipeline then never puts speech from far-apart moments in one chunk.
+   */
+  readonly wordTimes?: boolean;
 }
 
 /** Per-run context for engines that take it as data rather than in a prompt (Soniox `context.terms`). */

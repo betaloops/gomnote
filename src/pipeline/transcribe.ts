@@ -148,12 +148,14 @@ export function splitAtGaps(raw: AsrSegment[], chunk: Chunk): AsrSegment[] {
   return out;
 }
 
+/** Why a chunk was sent twice (known pitfall #3/#4). */
+export type RetryReason = "loop" | "hallucination" | "sparse";
+
 export interface ChunkResult {
   kept: Segment[];
   dropped: Segment[];
   retried: boolean;
-  /** Why the chunk was sent twice (known pitfall #3/#4), if it was. */
-  retryReason?: "loop" | "hallucination";
+  retryReason?: RetryReason;
   /** Seconds of speech VAD heard in the chunk. */
   speechSec: number;
   /** Segments the engine returned for the result that was kept (before the filter). */
@@ -177,9 +179,26 @@ export function hallucinatedOverSpeech(chunk: Chunk, f: FilterResult): boolean {
   return keptSec(f) < speech * 0.5;
 }
 
+const wordCount = (f: FilterResult) => f.kept.reduce((a, s) => a + s.text.split(/\s+/).filter(Boolean).length, 0);
+
+/** Speech this long with fewer words per second than this is suspect. Normal is ~3.2 (docs/design/asr.md, "Too few words"). */
+const SPARSE_MIN_SPEECH_SEC = 8;
+const SPARSE_WORDS_PER_SEC = 1.8;
+/** How many times the words a retry must bring to replace the first result: slightly more words were often worse ones. */
+const SPARSE_WIN = 1.5;
+
+/**
+ * Whisper shortened the speech, or skipped most of it, without a known phrase to give it away: 29s of speech came back
+ * as one sentence of five words, with a segment that covers all of it. Exported for tests.
+ */
+export function tooFewWords(chunk: Chunk, f: FilterResult): boolean {
+  const speech = speechSec(chunk);
+  return speech >= SPARSE_MIN_SPEECH_SEC && wordCount(f) < speech * SPARSE_WORDS_PER_SEC;
+}
+
 /**
  * One chunk through the engine: split at collapsed gaps, map to meeting time, hallucination
- * filter (+ one retry on loops or on a hallucination over speech), force-cut overlap removal,
+ * filter (+ one retry on loops, on a hallucination over speech or on too few words), force-cut overlap removal,
  * sentence joining.
  * Shared by the batch pipeline and the near-live worker, so both give the same text.
  */
@@ -212,15 +231,22 @@ export async function transcribeChunk(
   let f = filterSegments(toSeg(raw), o.prompt);
   let retried = false;
 
-  const reason = f.looped ? "loop" : hallucinatedOverSpeech(chunk, f) ? "hallucination" : null;
+  const reason: RetryReason | null = f.looped
+    ? "loop"
+    : hallucinatedOverSpeech(chunk, f)
+      ? "hallucination"
+      : tooFewWords(chunk, f)
+        ? "sparse"
+        : null;
   if (reason && !engine.deterministic) {
-    // Mìn #3/#4: decoding drifted (a loop, or a YouTube outro over real speech). Retry once:
+    // Mìn #3/#4: decoding drifted (a loop, a YouTube outro over real speech, speech left out). Retry once:
     // no prompt (prompts can seed both), T=0.4. A hallucination retry wins only if it keeps
-    // more speech; otherwise the first result stands.
+    // more speech, a sparse one only with clearly more words; otherwise the first result stands.
     retried = true;
     const retry = await engine.transcribe(wav, { temperature: 0.4 });
     const f2 = filterSegments(toSeg(retry));
-    if (!f2.looped && (reason === "loop" || keptSec(f2) > keptSec(f))) {
+    const better = reason === "loop" || (reason === "sparse" ? wordCount(f2) > wordCount(f) * SPARSE_WIN : keptSec(f2) > keptSec(f));
+    if (!f2.looped && better) {
       f = f2;
       engineSegments = retry.length;
     }
@@ -241,7 +267,7 @@ export async function transcribeChunk(
     kept: joinSentences(f.kept),
     dropped: f.dropped,
     retried,
-    retryReason: reason ?? undefined,
+    retryReason: retried ? reason! : undefined,
     speechSec: speechSec(chunk),
     engineSegments,
   };
@@ -275,6 +301,13 @@ export function subtractCovered(
   return out;
 }
 
+/**
+ * Without word times a segment across a collapsed silence cannot be split, and its text lands at the first moment. What
+ * near-live left over is scattered over the meeting: a sentence said at 33:08 was put at 06:56. Same
+ * limit as near-live, which sends its chunk after this much silence (live.flushSilenceSec).
+ */
+const MAX_JOIN_GAP_SEC = 8;
+
 export async function transcribeTrack(
   track: Track,
   pcm: Pcm,
@@ -293,7 +326,8 @@ export async function transcribeTrack(
   const audioSec = pcm.samples.length / pcm.sampleRate;
   const vad = await runVad(pcm, o.vadModel, o.vad);
   const regions = o.covered?.length ? subtractCovered(vad.regions, o.covered) : vad.regions;
-  const chunks = buildChunks(regions, vad.probs, vad.frameSec, o.chunk);
+  const chunkOpt = engine.wordTimes ? o.chunk : { ...o.chunk, maxJoinGapSec: MAX_JOIN_GAP_SEC };
+  const chunks = buildChunks(regions, vad.probs, vad.frameSec, chunkOpt);
   const speechSec = vad.regions.reduce((a, r) => a + (r.end - r.start), 0);
   const todo = regions.reduce((a, r) => a + (r.end - r.start), 0);
   log(
@@ -313,7 +347,10 @@ export async function transcribeTrack(
       prompt: o.prompt,
       prev: segments[segments.length - 1],
     });
-    if (r.retried) retries++;
+    if (r.retried) {
+      retries++;
+      log(`[${track}] chunk ${chunk.index + 1} at ${chunk.pieces[0]!.srcStart.toFixed(0)}s sent twice: ${r.retryReason}`);
+    }
     segments.push(...r.kept);
     dropped.push(...r.dropped);
     const done = chunk.index + 1;

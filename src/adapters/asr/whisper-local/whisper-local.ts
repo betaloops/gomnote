@@ -60,6 +60,7 @@ export function whisperInferenceForm(wav: Buffer, opts: WhisperLocalOptions, o: 
 }
 
 export class WhisperLocalEngine implements AsrEngine {
+  readonly wordTimes = true;
   private proc: ChildProcess | null = null;
   private port = 0;
   private stderrTail: string[] = [];

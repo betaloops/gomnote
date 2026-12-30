@@ -6,6 +6,7 @@
  * - Long silences between speech regions are collapsed to maxInnerGapSec, so a
  *   chunk is dense with speech: short/silent chunks make whisper hallucinate (known pitfall #4).
  *   Each chunk keeps a piece map to convert whisper timestamps back to meeting time.
+ *   With maxJoinGapSec, a longer silence ends the chunk: for engines without word times.
  * - A single utterance longer than maxSec is force-cut at the lowest-VAD-probability
  *   frame in [targetSec, maxSec-overlap], with `forceCutOverlapSec` of overlap; the
  *   duplicate words are removed later by text-level overlap merging.
@@ -17,6 +18,8 @@ export interface ChunkOptions {
   maxSec: number;
   forceCutOverlapSec: number;
   maxInnerGapSec: number;
+  /** A silence longer than this ends the chunk instead of being collapsed. Absent = no limit. */
+  maxJoinGapSec?: number;
 }
 
 export interface Piece {
@@ -83,7 +86,8 @@ export function buildChunks(regions: SpeechRegion[], probs: ArrayLike<number>, f
       const realGap = Math.max(0, r.start - lastSrcEnd);
       const gap = Math.min(realGap, opt.maxInnerGapSec);
       const fits = c.dstDuration + gap + len <= opt.maxSec;
-      if (!fits || c.dstDuration >= opt.targetSec || r.overlapPrevSec > 0) close();
+      const far = realGap > (opt.maxJoinGapSec ?? Infinity);
+      if (!fits || far || c.dstDuration >= opt.targetSec || r.overlapPrevSec > 0) close();
     }
     if (!cur) {
       cur = { index: chunks.length, pieces: [], dstDuration: 0, overlapPrevSec: r.overlapPrevSec };

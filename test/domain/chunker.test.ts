@@ -30,6 +30,17 @@ describe("chunker", () => {
     expect(mapTime(c!, 5.5)).toBeCloseTo(60); // inside the inserted gap → snaps forward
   });
 
+  it("maxJoinGapSec: a longer silence ends the chunk, a shorter one is still collapsed", () => {
+    const regions = [
+      { start: 0, end: 5 },
+      { start: 11, end: 15 }, // 6 s
+      { start: 60, end: 70 }, // 45 s
+    ];
+    const chunks = buildChunks(regions, flat(70), frameSec, { ...opt, maxJoinGapSec: 8 });
+    expect(chunks.map((c) => c.pieces.map((p) => p.srcStart))).toEqual([[0, 11], [60]]);
+    expect(chunks.map((c) => c.index)).toEqual([0, 1]);
+  });
+
   it("keeps short real gaps as audio", () => {
     const [c] = buildChunks(
       [

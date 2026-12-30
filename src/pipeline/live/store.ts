@@ -26,6 +26,7 @@ import path from "node:path";
 import { filterSegments } from "../../domain/asr/hallucination.js";
 import type { Segment, Track } from "../../core/types.js";
 import type { LiveMode } from "../../core/live.js";
+import type { RetryReason } from "../transcribe.js";
 
 const LIVE_FILE = "live.jsonl";
 
@@ -42,7 +43,7 @@ export type LiveLine =
       segments: Segment[];
       /** VAD speech in the chunk. Missing in older files: end − start is used instead. */
       speechSec?: number;
-      retry?: "loop" | "hallucination";
+      retry?: RetryReason;
       /** Nothing kept: the engine returned no segment, or the filter dropped them all. */
       empty?: "no-output" | "filtered";
       /** What the hallucination filter dropped (text cut to 200 chars). */
