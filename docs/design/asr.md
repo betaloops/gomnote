@@ -42,3 +42,29 @@ Design notes: how this area works, why, and the measurements we have.
   `secrets.json` (field `sonioxApiKey`), reaches the CLI/worker through env `SONIOX_API_KEY` (`asr.soniox.apiKeyEnv`). "Check" calls
   `GET /v1/models` (no audio sent), and reports if the model is missing or does not support the meeting language. WER/latency vs. whisper not measured yet
   (measured in gomnote-lab: recipe `engine: soniox`).
+
+## Lighter local engines: large-v3-turbo and tinyasr
+
+Measured in gomnote-lab (#13, #14) on an M1 Pro: 2 meetings, 1,544 reference words, 120 of them English words said inside Vietnamese. Layer 3 on, layer 4
+off, 1 run each. "Term list" = the layer 1 list the app builds without a meeting context; tinyasr gets the same terms as context phrases.
+
+| Engine | Layer 1 | English words right | WER | Words lost | ASR time |
+|---|---|---|---|---|---|
+| large-v3 | term list | 75% | 20.7% | 64 | 197 s |
+| large-v3 | context sentence | 69% | 24.1% | 81 | 190 s |
+| large-v3 | none | 65% | 25.8% | 91 | 159 s |
+| large-v3-turbo | term list | 75% | 23.1% | 47 | 76 s |
+| large-v3-turbo | context sentence | 59% | 27.3% | 78 | 70 s |
+| large-v3-turbo | none | 67% | 23.2% | 72 | 72 s |
+| tinyasr (`vi`, commit c2e03f2) | term list | 57% | 22.6% | 53 | 27 s |
+| tinyasr | none | 51% | 22.4% | 52 | 26 s |
+
+- **Turbo is the light choice**: with the term list it hears English as well as large-v3, about 2.6× faster. With a context sentence it does clearly worse.
+- **[tinyasr](https://github.com/dkaraush/tinyasr) is not integrated** (Zipformer, ~35 MB per language, Apache-2.0, ~280 MB of RAM). It is the fastest and loses few words, but spells
+  English the Vietnamese way (phone → "phôn", job → "chóp"). Given only the English words really said, it gets 79% right: it needs to know the words
+  beforehand. It gives no confidence per word (no doubtful words) and takes one language per recognition.
+- Its WER is about 1 point too high here: the references write numbers in digits, tinyasr often in words. Its Vietnamese is on par with large-v3.
+- Limits: 2 meetings, references corrected from a large-v3 draft (may favour whisper). The context sentence losing to the term list contradicts earlier
+  measurements ([language-layers.md](language-layers.md)); not explained yet.
+- **Not measured yet**: Windows, Intel/AMD, a computer without a GPU, RAM of turbo.
+- Measure again when tinyasr has a new `vi` model or better context phrases, or when turbo is too slow on a real user's computer. How: `tools/tinyasr-server/` in the lab.
