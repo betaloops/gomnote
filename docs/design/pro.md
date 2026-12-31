@@ -4,7 +4,7 @@ Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Dec
 
 **Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides; two Pro
 features, [sync](sync.md#building-it) and [Gomnote AI](cloud-llm.md). The server is live at `https://notes.<APP.domain>`, with Google sign-in, and in use on two computers.
-**Not built yet:** billing. During the beta, `gomnote.app/pro` takes sign-ups by email and access is granted by hand, on the admin pages.
+**Not built yet:** billing. During the beta, Pro comes from [a free place](#free-places) or by hand, on the admin pages.
 
 `CLOUD_URL` (`core/app.ts`) points every build at the server, so the lock offers what is in `FEATURES` to everyone: a feature goes in there only once it is ready
 for release, with "Privacy" in both READMEs and `gomnote.app/privacy` updated in the same go. `GOMNOTE_CLOUD_URL=` (empty) runs the app without a server: no account, plan or lock.
@@ -60,6 +60,15 @@ featureState(id, entitlements | null, now): FeatureState  // null = signed out
 - Refreshed with the profile (at app start, every hour), after sign-in, and when the window gets focus within an hour after "Upgrade" was clicked.
 - The last answer is cached, so a paying user who is offline sees no lock. Past `until`, the cache counts as expired.
 - Editing the cache only hides the lock: the server still refuses.
+
+### Free places
+
+Gomnote Early Access, `<server>/early-access` (server module `trial`), gives Pro for free to the first people who sign in there with Google: 100 places, 30 days, both changed on the admin pages. `gomnote.app/early-access` leads there. `gomnote.app/pro` is about the plan itself and stays when the program ends.
+
+- Signing in there makes the same account as signing in in the app, so the app needs nothing: it gets the entitlements at its next sign-in or refresh.
+  With Google instead of an email form, the address is checked and is the one the account has.
+- A place is taken by a sign-in, once per account. The check and the row are one SQL statement, so there are never more than there are places.
+- It never shortens Pro the account already has, and somebody who has Pro takes no place.
 
 ## Sign-in
 
@@ -126,7 +135,7 @@ Cloudflare Workers + D1, where the domain and the website already are. Five part
 
 - **identity**: users, sessions, tokens.
 - **billing**: payment providers and their webhooks. Writes entitlements; nothing else reads billing.
-- **entitlements**: which workspace may use which feature, until when. Granted by hand (admin pages, or `npm run grant`) until billing exists. `requireFeature` answers
+- **entitlements**: which workspace may use which feature, until when. Granted by a [free place](#free-places) or by hand (admin pages, or `npm run grant`) until billing exists. `requireFeature` answers
   the workspace the request may touch, or 403 `feature_required`.
 - **features**: one module each. Asks entitlements before every request that uses the feature; never asks billing. Reading and deleting what is
   already stored needs only the account.
@@ -213,6 +222,6 @@ Errors the client treats specially:
 
 ## Decided later
 
-- Which features besides [sync](sync.md) and [Gomnote AI](cloud-llm.md) are Pro, prices, plans, trials.
+- Which features besides [sync](sync.md) and [Gomnote AI](cloud-llm.md) are Pro, prices, plans.
 - Features where the server reads shared content (a public link to a meeting, processing in our cloud): which ones, and how the user agrees to each.
 - Other sign-in methods, payment providers.
