@@ -199,7 +199,7 @@ Errors the client treats specially:
 |---|---|
 | 401 | go again with a new token, at most twice; signed out only when the refresh itself answers 401 |
 | 403 `feature_required` | refresh entitlements, show the upgrade dialog |
-| 429 `quota_exceeded` | say which limit and when it resets |
+| 429 `quota_exceeded`, `daily_quota_exceeded` | say which limit and when it resets |
 | network error, 5xx | "try again later"; nothing local changes |
 
 ## Adding a Pro feature

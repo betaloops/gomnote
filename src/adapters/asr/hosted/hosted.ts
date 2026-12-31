@@ -25,7 +25,7 @@ export interface HostedOptions {
 
 const ATTEMPTS = 4;
 /** It will not work again soon. */
-const HELP = ["quota_exceeded", "llm_paused", "speech_unavailable"];
+const HELP = ["quota_exceeded", "daily_quota_exceeded", "llm_paused", "speech_unavailable"];
 
 export class HostedEngine implements AsrEngine {
   /** Known with the first answer: it depends on the model behind the version. */

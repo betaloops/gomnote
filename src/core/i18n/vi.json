@@ -438,6 +438,7 @@
   "you are signed out of your {name} account": "bạn đã đăng xuất khỏi tài khoản {name}",
   "your account does not include {name} AI (Pro)": "tài khoản của bạn không có {name} AI (Pro)",
   "your account has reached this month's limit of {name} AI; it works again next month": "tài khoản của bạn đã dùng hết mức {name} AI của tháng này, sang tháng sau sẽ dùng lại được",
+  "your account has reached today's limit of {name} AI; it works again tomorrow": "tài khoản của bạn đã dùng hết mức {name} AI của hôm nay, sang ngày mai sẽ dùng lại được",
   "{app} AI": "{app} AI",
   "{app} AI needs an account with Pro, signed in in the app": "{app} AI cần tài khoản có Pro, đăng nhập trong app",
   "{app} has been using the microphone since {time}:": "{app} đang dùng micro từ {time}:",

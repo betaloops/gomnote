@@ -65,6 +65,7 @@ describe("HostedEngine through the relay", () => {
       [401, "unauthorized", /signed out/],
       [404, "model_unavailable", /Gomnote Voice Fast/],
       [429, "quota_exceeded", /this month's limit.*on this computer/],
+      [429, "daily_quota_exceeded", /today's limit.*on this computer/],
       [503, "llm_paused", /paused.*on this computer/],
       [503, "speech_unavailable", /speech_unavailable.*on this computer/],
       [422, "speech_rejected", /speech_rejected/],

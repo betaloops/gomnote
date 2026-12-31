@@ -105,6 +105,7 @@ describe("CloudLlmProvider through the relay", () => {
       [refuse(404, "model_unavailable"), /Gomnote Max/],
       [refuse(413, "too_large"), /too long/],
       [refuse(429, "quota_exceeded"), /this month's limit/],
+      [refuse(429, "daily_quota_exceeded"), /today's limit/],
       [refuse(503, "llm_paused"), /paused for everyone/],
       [send({ t: "error", code: "llm_unavailable", message: "x", retry: false }), /llm_unavailable/],
     ] as const) {

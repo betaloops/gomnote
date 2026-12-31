@@ -72,7 +72,7 @@ says which versions there are, the default first; the app asks again after an ho
 | `locked` | in the menu with a lock; a click opens the shared dialog and changes nothing |
 | `expired` | the same with "Renew" |
 | Pro ends, or the user signs out, while it is chosen | the choice stays (it works again after renewing). Text: the next notes have a transcript, no summary, and say why. Speech: the [stand-in](models-ram.md#the-stand-in), whisper on this computer, because without a transcript there is nothing |
-| a [limit for the month](#limits) is reached | text: transcript, no summary, and the note says which limit it is. Speech: no notes yet; the message says so and to choose a speech model on this computer. The recording is kept |
+| a [limit](#limits) for the month or the day is reached | text: transcript, no summary, and the note says which limit it is. Speech: no notes yet; the message says so and to choose a speech model on this computer. The recording is kept |
 | the server has no speech recognition (no key for the company behind it) | can be chosen all the same: the stand-in works, or the notes wait when there is no whisper either, and the page says so. The app asks again every 10 minutes and takes over by itself |
 | the server no longer offers the chosen version | said on the page. Text: also in the note, never replaced by another on its own. Speech: the stand-in |
 
@@ -83,13 +83,13 @@ Elsewhere `AiSettingsService` refuses the choice too when the account may not us
 ## Server
 
 `src/llm/` and `src/speech/` in `gomnote-cloud`. Every endpoint starts with `requireFeature("llm")`. **Deploy the server before releasing an app that needs it**: an app with versions
-asks for `max`, which an older server does not know. The other way round works: the server still accepts the model ids older apps send.
+asks for `max`, which an older server does not know. The server takes only the ids of versions: an app from before them, which sends the id of a model, gets `model_unavailable`.
 
 - `GET /v1/llm/models`, `GET /v1/speech/models` → the versions (`id`, `name`) that can be used now: the company behind them has a key.
 - `POST /v1/speech/transcribe`, a form with `file` (WAV, 16 kHz, mono, 16 bits, at most 120 s), `model`, `language`, optionally `prompt` and `temperature` →
   `{segments: [{start, end, text, words?, …}], repeatable}`.
 - `POST /v1/llm/complete`, `{model, system, user, effort, schema?}`. The app says what it wants, not how to ask a provider: nobody can reach tools or other paid extras
-  with our key. At most 600,000 characters of prompt, 15 minutes, 64,000 output tokens.
+  with our key. `effort` above `high` is lowered to `high`, the most the app asks for by default. At most 600,000 characters of prompt, 15 minutes, 64,000 output tokens.
 - The answer starts at once, as JSON lines: `{"t":"wait"}` now and then, and last `{"t":"done", text, stop, model}` or
   `{"t":"error", code, message, retry}`. The app ignores a `t` it does not know. No last line = it broke off.
 
@@ -98,8 +98,9 @@ asks for `max`, which an older server does not know. The other way round works: 
 | `feature_required` (403) | no Pro, or it ended |
 | `model_unavailable` (404) | not offered, or its provider has no key |
 | `too_large` (413) | prompt too long |
-| `rate_limited` (429) | too many requests in a minute (60 for text, 300 for speech, per workspace), or too many at once this close to a limit |
+| `rate_limited` (429) | too many requests in a minute (60 for text, 300 for speech, per workspace), more than 4 calls of a kind at once, or too many at once this close to a limit |
 | `quota_exceeded` (429) | the account used up its amount for this month |
+| `daily_quota_exceeded` (429) | the account used up its amount for today |
 | `llm_paused` (503) | all accounts together used up the amount for this month |
 | `llm_busy` (in the stream) | the provider is busy or cannot be reached; `retry: true` |
 | `llm_unavailable` (in the stream) | our account there: bad key, no credit, region; retrying does not help |
@@ -113,5 +114,10 @@ asks for `max`, which an older server does not know. The other way round works: 
 - <a id="limits"></a>**Limits per month** (calendar month, Vietnam time), in dollars, set on the admin pages: one for each account, which an account can have its own
   instead of, and one for all accounts together. Speech and text count towards the same limits. None is set at first. They are checked in the same statement that writes the row of a call, so requests sent at the same moment cannot
   slip through. A request may start while something is left, so an account can end over its limit by one request. Several at once: those
-  under way count as if they gave the longest answer. The app does not retry the two limit errors, and does not show how much is left.
+  under way count as if they gave the longest answer. The app does not retry the limit errors, and does not show how much is left.
+- **Limit per day**, for each account: 25% of its limit for the month, so a script or a stolen token cannot use up the month in minutes. Without a limit for the
+  month there is none. Calls under way are not counted as if they gave the longest answer here, or a long summary would stop the speech recognition of an account with a small limit.
+- **Calls at once**, for each account: 4 for text and 4 for speech, whatever the limits. The app sends one after the other, so this leaves room for several computers.
+- **Calls without the app**: whoever has Pro can take their token and call the server themselves. Nothing in an open-source app can prevent that, so no secret or signature
+  is built in. What keeps it from paying off is the limits above and how little can be chosen: a version, not a model; no tools; effort `high` at most.
 - **Region**: the Worker is placed in Singapore. Requests from Vietnam often enter Cloudflare in Hong Kong, where neither provider answers.
