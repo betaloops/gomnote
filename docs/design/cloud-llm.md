@@ -31,7 +31,7 @@ The user picks a version of ours. Which model does the work is chosen on the ser
 | Never sent | saved voices, API keys; audio, unless it is the speech model |
 | Our server can read | all of it: it has to pass it on, so this is **not** end-to-end encrypted, unlike [sync](sync.md) |
 | Our server keeps | no text and no audio: they are in memory for the length of the request, never in the database, R2 or the log |
-| Our server keeps numbers | per request: account, time, model, tokens or seconds of audio, cost, how it ended, the service's error type. 400 days, or until the account is deleted. Also what the account used this month, and its limit if it has one of its own |
+| Our server keeps numbers | per request: account, time, model, tokens or seconds of audio, cost, how it ended, the service's error type. 400 days, or until the account is deleted. Also what the account used this month and today, and its limit if it has one of its own |
 | The outside service | gets the content and our key, not who the user is; it keeps it as its API terms say. Where a service lets us ask it not to store the content, or delete it right after, the server does |
 
 "Privacy" in both READMEs says the same. `gomnote.app/privacy` has to say it, audio included, before the server part goes live.
@@ -98,7 +98,7 @@ asks for `max`, which an older server does not know. The server takes only the i
 | `feature_required` (403) | no Pro, or it ended |
 | `model_unavailable` (404) | not offered, or its provider has no key |
 | `too_large` (413) | prompt too long |
-| `rate_limited` (429) | too many requests in a minute (60 for text, 300 for speech, per workspace), more than 4 calls of a kind at once, or too many at once this close to a limit |
+| `rate_limited` (429) | too many requests in a minute (60 for text, 300 for speech, per workspace), more than 5 calls of a kind at once, or too many at once this close to a limit |
 | `quota_exceeded` (429) | the account used up its amount for this month |
 | `daily_quota_exceeded` (429) | the account used up its amount for today |
 | `llm_paused` (503) | all accounts together used up the amount for this month |
@@ -117,7 +117,7 @@ asks for `max`, which an older server does not know. The server takes only the i
   under way count as if they gave the longest answer. The app does not retry the limit errors, and does not show how much is left.
 - **Limit per day**, for each account: 25% of its limit for the month, so a script or a stolen token cannot use up the month in minutes. Without a limit for the
   month there is none. Calls under way are not counted as if they gave the longest answer here, or a long summary would stop the speech recognition of an account with a small limit.
-- **Calls at once**, for each account: 4 for text and 4 for speech, whatever the limits. The app sends one after the other, so this leaves room for several computers.
+- **Calls at once**, for each account: 5 for text and 5 for speech, whatever the limits. The app sends one after the other, so this leaves room for several computers.
 - **Calls without the app**: whoever has Pro can take their token and call the server themselves. Nothing in an open-source app can prevent that, so no secret or signature
   is built in. What keeps it from paying off is the limits above and how little can be chosen: a version, not a model; no tools; effort `high` at most.
 - **Region**: the Worker is placed in Singapore. Requests from Vietnam often enter Cloudflare in Hong Kong, where neither provider answers.
