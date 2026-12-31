@@ -5,6 +5,9 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 
 ## [Unreleased]
 
+### Changed
+- Electron 45.8.3, with the fixes Chromium published since 45.2.3.
+
 ## [0.2.0] — 2026-12-31
 
 ### Features

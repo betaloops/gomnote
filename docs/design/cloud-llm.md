@@ -4,7 +4,8 @@ Speech recognition, proofreading (layer 4) and summaries without an API key: the
 with our keys. A Pro feature (`llm`, one feature for both); everything all Pro features share is in [pro.md](pro.md). The other engines and providers stay free
 ([ADR 0014](../decisions/0014-pro-server-side.md)).
 
-**Built** on both sides. **Not tried yet:** the real services; so far only fakes of them (`npm run dev:fake` in `gomnote-cloud`), near-live recording included.
+**Built** on both sides. Tried with a real service (OpenRouter) on a short meeting: the Max versions, speech and text. **Not tried yet:** the Fast versions, the other services, a long meeting; so far only with fakes of
+them (`npm run dev:fake` in `gomnote-cloud`).
 **Not measured yet:** how well the two speech versions hear, against whisper on the device or each other.
 
 ## Versions, not models
