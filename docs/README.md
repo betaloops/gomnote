@@ -33,7 +33,7 @@ Setting up the environment and review rules: [CONTRIBUTING.md](../.github/CONTRI
 | Release build (.dmg, Windows installer): signing, notarization, permissions across updates | [design/release.md](design/release.md) |
 | Pro features: account, entitlements and the lock | [design/pro.md](design/pro.md) |
 | Gomnote AI: our own speech and text models for Pro, through our server | [design/cloud-llm.md](design/cloud-llm.md) |
-| Sync between a user's computers (built, in use on two computers; load test on Cloudflare before release) | [design/sync.md](design/sync.md) |
+| Sync between a user's computers (built, load-tested on Cloudflare) | [design/sync.md](design/sync.md) |
 
 ## Writing docs
 

@@ -245,7 +245,7 @@ the figures stay in `gomnote-lab`. Technical limits (RAM, sizes, timeouts, confi
 | Release build (.dmg, Windows installer), signing, permissions across updates | [docs/design/release.md](docs/design/release.md) |
 | Pro features: account, entitlements, lock | [docs/design/pro.md](docs/design/pro.md) |
 | Gomnote AI: our own speech and text models for Pro, through our server | [docs/design/cloud-llm.md](docs/design/cloud-llm.md) |
-| Sync between a user's computers (built, in use on two computers; load test on Cloudflare before release) | [docs/design/sync.md](docs/design/sync.md) |
+| Sync between a user's computers (built, load-tested on Cloudflare) | [docs/design/sync.md](docs/design/sync.md) |
 | My notes, versions, comparison, action items, player, audio and PDF export | [docs/design/notes.md](docs/design/notes.md) |
 
 Overview for contributors: [docs/README.md](docs/README.md).

@@ -1,6 +1,6 @@
 # Sync between a user's computers
 
-**Built:** all of the first version, in use on two real computers. Before release: a load test on Cloudflare and what the release needs ([Building it](#building-it)). A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
+**Built:** all of the first version, in use on two real computers. Load-tested on Cloudflare ([Building it](#building-it)). A Pro feature (`FeatureId` `sync`) on the framework in [pro.md](pro.md): account, entitlements, D1 + R2,
 private content the server cannot read.
 
 The first version syncs the computers of **one person**. Sharing comes later. What is shared will be readable by the server; everything else stays
@@ -342,7 +342,10 @@ setting the keys need Pro; reading, deleting, a new code and removing a computer
 - Measured on a development machine (local D1, not Cloudflare), 1,000 accounts: 200 requests/s with a median of 5 ms, queueing from 400/s. 100 requests/s are about 27,000
   computers with the app open, each asking every 5 minutes.
 
-Not measured yet: how long D1 on Cloudflare makes a request wait. `npm run load` in `gomnote-cloud` does it, with a Worker, database and bucket of its own.
+Measured on Cloudflare (`npm run load` in `gomnote-cloud`, with a Worker, database and bucket of its own; 2,000 accounts, Worker in Singapore):
+- 130 requests/s for 30 s without an error, about 35,000 computers with the app open. The middle request waits 30 ms for D1 and takes 0.1 s from Vietnam; sending a part takes under 1 s.
+- From 160 requests/s, D1 refuses some: "overloaded, too many resources consumed within a 10 second window". Requests do not get slower before that, so waiting times give no warning.
+- The app gets a 500 then, changes nothing and tries again after 30 s, then less and less often. Sign-in and Gomnote AI use the same database and would fail too.
 
 **In the app**, 500 meetings with a 225 KB `note.json` each, against a server on the same machine (so without the network's delay): the first computer sends all in 19 s, a new
 one receives all in 2.5 s, a pass with nothing new takes 0.03 s. The main process, which also writes the recording, was never held longer than 144 ms.
@@ -412,7 +415,7 @@ Not the port your own app uses: a server with another database ends its session.
 4. Done: library: folders, terms, fixes, templates, contacts.
 5. Done: list of computers, turning off, deleting synced data, a new recovery code.
 6. Done: two real computers, against the deployed server. The README of `gomnote-cloud` has a checklist for trying a new version the same way.
-7. Load test: done on a development machine, on Cloudflare not yet. Then release.
+7. Done: load test, on a development machine and on Cloudflare.
 
 Tests: merging as pure functions, every pair of edits; computers in temp folders against a fake server that drops answers (also with new edits before the retry), breaks off and reorders
 (`test/app/sync-engine.test.ts`), also with random histories on three computers that turn sync, and what syncs, off and on: `SYNC_RUNS=300 SYNC_FROM=1000` runs more and other ones than the 40 of `npm test`. Run some after every change of
