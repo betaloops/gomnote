@@ -103,9 +103,18 @@ import { ProfileService } from "../app/profile.js";
 import { KeyStore } from "../app/settings.js";
 import { UpdateService } from "../app/update.js";
 import { AppWindow, createCaptureWindow, PromptWindow, type Nav } from "./main/windows.js";
+import { isInstalled } from "./main/installed.js";
+import { refusedSwitches } from "./main/launch-switches.js";
 import { ignoreBrokenStdio } from "./main/stdio.js";
 
 ignoreBrokenStdio(); // before anything logs: a closed launch terminal must not crash the app
+
+// Before `ready`: Chromium has not acted on them yet.
+const refused = refusedSwitches(process.argv, { platform: process.platform, installed: isInstalled() });
+if (refused.length) {
+  console.error(`${APP.name} does not take command line switches: ${refused.join(" ")}`);
+  process.exit(2);
+}
 
 const here = path.dirname(fileURLToPath(import.meta.url)); // dist/electron
 const userConfig = path.join(appSupportDir(), "config.json");

@@ -56,7 +56,7 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 - Action items name the owner first, in brackets. Each person has one avatar colour.
 
 ### Fixed
-- Installed app: another program on the computer could start it with its own code and so use its microphone permission. The switches that allowed it are off.
+- Installed app: another program on the computer could start it with its own code and so use its microphone permission. The switches that allowed it are off. On macOS the installed app no longer starts with command line switches.
 - After a crash, the speech or language model could stay in memory. It is unloaded when the app opens again.
 - Speech that came back much too short from Whisper (half a minute as one short sentence) is recognized once more, during the meeting and after it.
 - A timestamp in the summary shows, highlights and plays the sentence it belongs to. It was often the one before.

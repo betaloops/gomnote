@@ -65,7 +65,9 @@ command to run. `npm run app` uses the same scripts with `--if-needed`, which re
 Gomnote. The script reads the fuses back, and stops when a new Electron has one it does not list. Check a build: `npx electron-fuses read --app <Name>.app`.
 - Only installed builds. The dev bundle keeps Electron's defaults: changing it would change the signature its permissions are tied to.
 - `NODE_EXTRA_CA_CERTS` is ignored too (same fuse as `NODE_OPTIONS`).
-- **Still open**: Chromium's own switches. With `--remote-debugging-port` another program can drive the app's windows. No fuse covers it.
+- Chromium's own switches have no fuse: with `--remote-debugging-port` another program could drive the app's windows. On macOS the installed app exits when started with any
+  switch (`electron/main/launch-switches.ts`), also harmless ones like `--disable-gpu`. Not on Windows: its microphone permission is one for all desktop programs, so there is
+  nothing to borrow, and Windows itself may add arguments.
 - Not covered: a program that may change the files inside the app.
 - Tried on an ad-hoc build: the first and the last are blocked; near-live, notes with the local models, quitting and a crash halfway work. **Not tried yet**: a Developer ID build, Windows.
 
