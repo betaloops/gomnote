@@ -13,7 +13,7 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 ### Features
 - Optional account: sign in with Google in Settings → Profile. Your name and "About you and your work" are then the same on all your computers.
   Everything on the device still works without an account, and signed out the app only asks our server for the newest version. `GOMNOTE_CLOUD_URL=` (empty) runs the app without it.
-- Sync between your computers (Pro, free during the beta: [gomnote.app/pro](https://gomnote.app/pro)): transcripts, summaries, "My notes", folders, terms,
+- Sync between your computers (Pro, free during Early Access: [gomnote.app/pro](https://gomnote.app/pro)): transcripts, summaries, "My notes", folders, terms,
   templates and contacts. Off until you turn it on in Settings → Sync.
   - Encrypted on the device before it is sent; the server has no key. A recovery code opens the data on another computer. Recordings are never sent.
   - Settings → Sync lists what syncs. "My notes", terms, templates and contacts (with voice data) can each be turned off, per computer.

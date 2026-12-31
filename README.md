@@ -14,7 +14,7 @@ Làm cho cách người Việt nói khi họp: tiếng Việt chèn từ tiếng
 *"deadline này gấp quá, mình review lại KPI rồi follow up với khách nhé"*.
 Dùng được cho mọi người, mọi team, mọi ngành: thuật ngữ riêng của bạn thì bạn thêm vào kho thuật ngữ.
 
-> Trạng thái: **beta**. Tải bản cài ở [GitHub Releases](https://github.com/betaloops/gomnote/releases).
+> Trạng thái: **bản chính thức**, có bản cài cho Mac và Windows. Tải ở [GitHub Releases](https://github.com/betaloops/gomnote/releases).
 
 ## Dữ liệu nằm trên máy của bạn
 

@@ -14,7 +14,7 @@ Built for the way Vietnamese people talk in meetings: Vietnamese with English wo
 mixed in, like "deadline", "review", "KPI" and "follow up".
 Works for anyone, any team, any industry: your own jargon goes into the term library.
 
-> Status: **beta**. Installers are on [GitHub Releases](https://github.com/betaloops/gomnote/releases).
+> Status: **official release**, with installers for Mac and Windows. Download from [GitHub Releases](https://github.com/betaloops/gomnote/releases).
 
 ## Your data stays on your computer
 
