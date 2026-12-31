@@ -13,6 +13,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { windowsBundle } from "./make-bundle-windows.mjs";
+import { setFuses } from "./fuses.mjs";
 import { readPe } from "./pe.mjs";
 import { stageApp } from "./stage-app.mjs";
 import { visualStudio } from "./windows-tools.mjs";
@@ -90,8 +91,10 @@ function findSigntool() {
 export async function stageWindows(dir, { electron, natives, crt }) {
   const work = path.dirname(dir);
   // Hard links to node_modules: copied, or signing them would change Electron's files there too.
-  const linked = path.dirname(await windowsBundle(electron, { outDir: path.join(work, "bundle"), registerId: () => {} }));
+  const exe = await windowsBundle(electron, { outDir: path.join(work, "bundle"), registerId: () => {} });
+  const linked = path.dirname(exe);
   fs.cpSync(linked, dir, { recursive: true });
+  await setFuses(path.join(dir, path.basename(exe))); // before signing
   fs.rmSync(path.join(dir, "resources", "default_app.asar"), { force: true });
   stageApp(path.join(dir, "resources"), { platform: "win32", natives });
   // Windows looks beside the .exe that starts: the app itself (ONNX Runtime runs in it) and each server.

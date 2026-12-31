@@ -105,6 +105,7 @@ pb "Add :ElectronSquirrelPreventDowngrades bool true" "$plist" # self-update: ne
 for k in ElectronAsarIntegrity NSCameraUsageDescription NSBluetoothAlwaysUsageDescription NSBluetoothPeripheralUsageDescription; do
   pb "Delete :$k" "$plist" 2>/dev/null || true
 done
+node scripts/fuses.mjs "$app" # no one else's code under the app's permissions; before signing
 # Helper folder names stay: Electron looks them up by them.
 for h in "$app"/Contents/Frameworks/*Helper*.app; do
   kind="$(sed -nE 's/.*\((.*)\)\.app$/.\1/p' <<<"$h")"

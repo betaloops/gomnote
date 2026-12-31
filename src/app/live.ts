@@ -8,14 +8,14 @@ import type { LiveEvent } from "../core/live.js";
 import type { Segment } from "../core/types.js";
 import type { Store } from "./store.js";
 
-/** What the class needs of a child process (tests pass a fake). */
+/** A running worker (cli-runner.ts `live`; tests pass a fake). */
 export interface WorkerProcess {
-  readonly exitCode: number | null;
-  readonly signalCode: NodeJS.Signals | null;
-  kill(sig?: NodeJS.Signals): boolean;
-  once(ev: "exit", fn: () => void): unknown;
-  /** Closed to stop the worker on Windows (no SIGTERM there). */
-  readonly stdin?: { end(): unknown } | null;
+  /** Resolves when it has ended. */
+  readonly exited: Promise<void>;
+  /** Asks it to unload whisper and end. */
+  stop(): void;
+  /** Ends it by force. */
+  kill(): void;
 }
 
 export interface LiveDeps {
@@ -30,7 +30,7 @@ export interface LiveDeps {
   earlier?: (dir: string) => Segment[];
   sendPartial: (p: { track: string; start: number; text: string }) => void;
   log: (m: string) => void;
-  /** SIGTERM → SIGKILL after this long. */
+  /** Asked to stop → ended by force after this long. */
   killAfterMs?: number;
 }
 
@@ -109,7 +109,7 @@ export class LiveWorker {
   }
 
   /**
-   * SIGTERM (Windows: stdin closed): the worker unloads whisper and exits; a chunk in flight is left to the pipeline.
+   * The worker unloads whisper and exits; a chunk in flight is left to the pipeline.
    * Then forget its text: the next recording sets AppState.recording before start() runs (the capture
    * starts in between), and a window asking getLive then must not get the previous meeting's transcript.
    * Seen while the previous meeting was being processed: the queue's stage updates push state in that gap.
@@ -117,18 +117,11 @@ export class LiveWorker {
   async stop(): Promise<void> {
     const p = this.proc;
     this.proc = null;
-    if (p && p.exitCode === null && p.signalCode === null) {
-      await new Promise<void>((res) => {
-        const t = setTimeout(() => p.kill("SIGKILL"), this.d.killAfterMs ?? 15_000);
-        p.once("exit", () => {
-          clearTimeout(t);
-          res();
-        });
-        // Windows has no SIGTERM: kill() ends the worker at once and leaves its whisper-server running (and
-        // holding RAM). Closing stdin is the worker's other way out (cli `live`), and it unloads whisper first.
-        if (process.platform === "win32") p.stdin?.end();
-        else p.kill("SIGTERM");
-      });
+    if (p) {
+      const t = setTimeout(() => p.kill(), this.d.killAfterMs ?? 15_000);
+      p.stop();
+      await p.exited;
+      clearTimeout(t);
     }
     this.segs = [];
     this.parts = {};

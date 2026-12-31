@@ -54,7 +54,7 @@ const chats = () => lines().flatMap((l) => (l.chat ? [l.chat] : []));
 function make(opts: Partial<LlamaLocalOptions> = {}) {
   provider = new LlamaLocalProvider(BIN, "/models/qwen.gguf", "local:qwen", { ...OPTS, ...opts });
   const lease = { released: 0 };
-  provider.reserveRam = () => ({ release: () => void lease.released++ }) as unknown as ModelLease;
+  provider.reserveRam = () => ({ release: () => void lease.released++, server: () => {} }) satisfies ModelLease;
   return { p: provider, lease };
 }
 
@@ -199,7 +199,7 @@ describe("LlamaLocalProvider", () => {
     let reserved = 0;
     provider.reserveRam = () => {
       reserved++;
-      return { release() {} } as unknown as ModelLease;
+      return { release() {}, server() {} } satisfies ModelLease;
     };
     await expect(provider.start()).rejects.toThrow("npm run setup:llama");
     expect(reserved).toBe(0);

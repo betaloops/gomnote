@@ -80,6 +80,8 @@ export function ramNeed(entry: Pick<ModelEntry, "kind" | "bytes" | "kvBytesPerTo
 
 export interface ModelLease {
   release(): void;
+  /** The server that holds the model: found again (`reapModelServer`) if this process dies without stopping it. */
+  server(pid: number | undefined, bin: string): void;
 }
 
 interface LockInfo {
@@ -87,6 +89,7 @@ interface LockInfo {
   model: string;
   bytes: number;
   since: string;
+  server?: { pid: number; bin: string };
 }
 
 function alive(pid: number): boolean {
@@ -98,14 +101,57 @@ function alive(pid: number): boolean {
   }
 }
 
+const lockFile = (runDir: string) => path.join(runDir, "model.lock");
+
+function readLock(runDir: string): LockInfo | null {
+  try {
+    return JSON.parse(fs.readFileSync(lockFile(runDir), "utf8")) as LockInfo;
+  } catch {
+    return null; // none, being written, or garbage
+  }
+}
+
 /** File name of the model loaded right now by a live process (the lock holder), or null. */
 export function heldModel(runDir: string): string | null {
+  const held = readLock(runDir);
+  return held && alive(held.pid) ? held.model : null;
+}
+
+/** Whether `pid` still runs `bin`: the system gives the number of a process that ended to another one. */
+function runs(pid: number, bin: string): boolean {
   try {
-    const held = JSON.parse(fs.readFileSync(path.join(runDir, "model.lock"), "utf8")) as LockInfo;
-    return alive(held.pid) ? held.model : null;
+    const out =
+      process.platform === "win32"
+        ? execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true })
+        : execFileSync("ps", ["-o", "comm=", "-p", String(pid)], { encoding: "utf8" });
+    return out.includes(path.basename(bin));
   } catch {
-    return null;
+    return false; // ps: no such process
   }
+}
+
+function killServer(held: LockInfo): boolean {
+  const s = held.server;
+  if (!s || !runs(s.pid, s.bin)) return false;
+  try {
+    process.kill(s.pid, "SIGKILL"); // it only reads the model: nothing to save
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Ends the model server left by a process that is gone, or by one of `owners` (they are going), and frees the slot.
+ * A CLI child dies with the app at once, without a chance to stop its whisper-server / llama-server, which would keep
+ * gigabytes of RAM. Returns the model that was unloaded. The lock of any other live process is left alone.
+ */
+export function reapModelServer(runDir: string, owners: number[] = []): string | null {
+  const held = readLock(runDir);
+  if (!held || (alive(held.pid) && !owners.includes(held.pid))) return null;
+  const killed = killServer(held);
+  fs.rmSync(lockFile(runDir), { force: true });
+  return killed ? held.model : null;
 }
 
 export interface RamGateOptions {
@@ -123,19 +169,14 @@ export interface RamGateOptions {
  */
 export function acquireModelRam(model: string, needBytes: number, o: RamGateOptions): ModelLease {
   fs.mkdirSync(o.runDir, { recursive: true });
-  const lock = path.join(o.runDir, "model.lock");
+  const lock = lockFile(o.runDir);
   for (let attempt = 0; ; attempt++) {
     let fd: number;
     try {
       fd = fs.openSync(lock, "wx");
     } catch (e) {
       if ((e as NodeJS.ErrnoException).code !== "EEXIST" || attempt > 2) throw e;
-      let held: LockInfo | null = null;
-      try {
-        held = JSON.parse(fs.readFileSync(lock, "utf8")) as LockInfo;
-      } catch {
-        /* being written, or garbage: treat as stale below if the writer is gone */
-      }
+      const held = readLock(o.runDir);
       if (held && alive(held.pid)) {
         throw new RamError(
           t(
@@ -144,7 +185,10 @@ export function acquireModelRam(model: string, needBytes: number, o: RamGateOpti
           ),
         );
       }
-      fs.rmSync(lock, { force: true }); // holder died without releasing
+      // The holder died without releasing. Its server must be gone before free RAM is measured below.
+      if (held?.server && killServer(held))
+        for (let i = 0; i < 60 && alive(held.server.pid); i++) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+      fs.rmSync(lock, { force: true });
       continue;
     }
     try {
@@ -178,7 +222,14 @@ export function acquireModelRam(model: string, needBytes: number, o: RamGateOpti
       process.off("exit", release);
     };
     process.on("exit", release);
-    return { release };
+    const server = (pid: number | undefined, bin: string) => {
+      const cur = readLock(o.runDir);
+      if (released || pid === undefined || cur?.pid !== process.pid) return;
+      const tmp = `${lock}.${process.pid}`; // renamed into place: a reader never sees half a file
+      fs.writeFileSync(tmp, JSON.stringify({ ...cur, server: { pid, bin } } satisfies LockInfo));
+      fs.renameSync(tmp, lock);
+    };
+    return { release, server };
   }
 }
 

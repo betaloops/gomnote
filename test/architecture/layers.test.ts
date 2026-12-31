@@ -73,7 +73,7 @@ describe("layers", () => {
       .filter((f) => layer(f) !== "electron" && !f.startsWith(DESKTOP))
       .filter((f) => /^import\b[^;]*?\bfrom\s+"electron"/ms.test(fs.readFileSync(path.join(src, f), "utf8")));
     expect(bad).toEqual([]);
-    // The CLI runs in plain Node (ELECTRON_RUN_AS_NODE): it must never load electron.
+    // The CLI also runs in plain Node, from a terminal: it must never load electron.
     expect(all.filter(([a, b]) => layer(a) !== "electron" && !a.startsWith(DESKTOP) && b.startsWith(DESKTOP))).toEqual([]);
     expect(all.filter(([a, b]) => layer(a) === "cli" && layer(b) === "electron")).toEqual([]);
   });

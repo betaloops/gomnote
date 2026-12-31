@@ -11,7 +11,7 @@ Design notes: how this part works and why.
   so tests need no Electron (`test/app/app-controllers.test.ts`, `test/app/meeting-service.test.ts`): `store.ts` (the single AppState;
   controllers change it then call `changed()`, the window + tray title follow), `recording.ts` (RecordingSession + sources + live worker), `live.ts`
   (near-live worker: segments, partial text, status), `queue.ts` (queue for creating notes, one session at a time, waits while the live worker holds
-  whisper), `cli-runner.ts` (runs the CLI with Electron's Node: `job` / `pipeline` (events on fd 3) / `live`), `meeting-detect.ts`
+  whisper), `cli-runner.ts` (runs the CLI in utility processes: `job` / `pipeline` / `live`, see [below](#cli-children)), `meeting-detect.ts`
   (mic-watch + popup), `ai-settings.ts` (provider, model, engine, Keychain key, `childEnv`), `models.ts` (download/delete/select models) + `model-picks.ts` (what the page says about each model, which one is recommended) + `model-prices.ts` (cost estimate), all for Settings → AI models, + `settings.ts` (writes config.json,
   `KeyStore`), `folders.ts`, `prefs.ts` (app-state.json + window size), `startup.ts` (at app launch: starter glossary,
   provider `auto` → `local`, migrations, half-finished "processing"/"recording" sessions), `meetings.ts` (session.json + `<note>.note.json` →
@@ -19,6 +19,19 @@ Design notes: how this part works and why.
   "Summarize again" / "Recreate notes" go to the queue, delete folder, export audio and PDF, voices), `onboarding.ts`, `stage.ts` (pipeline events → status line),
   `term-queue.ts` + `terms.ts` (Settings → Terms: library, queue, ignore list; see [terms.md](terms.md)), `live-terms.ts`
   (term suggestions while recording, the "Terms heard" card).
+
+## CLI children
+
+The app runs `dist/cli/index.js` with `utilityProcess.fork` (`app/cli-runner.ts`), never Electron as plain Node: the installed app has that switched off
+([release.md](release.md#fuses)), so `ELECTRON_RUN_AS_NODE` and `child_process.fork` from main do not work there. A run from source has no such guard: it would work in dev
+and fail once installed. A utility process is not quite a Node child; `cli/host.ts` handles the differences:
+- It does not end when there is nothing left to do. Without an explicit exit, a finished pipeline would block the queue forever.
+- Output still in the pipe is lost on `process.exit` (more than 64 KB, or the last error line); messages are not. `exit` waits for the output, and the runner waits for the end of
+  stdout/stderr, which comes after the `exit` event.
+- No stdin and no extra file descriptors: events go as messages, and the live worker is asked to stop with `{ t: "stop" }`. `kill()` ends it by force after about 2 s, too
+  soon to unload whisper.
+- It dies with the app at once, no code runs: its whisper-server / llama-server would stay in RAM. Their pid is in the model lock, and `reapModelServer` ends them when the app
+  quits, at the next launch after a crash, or before the next model load ([models-ram.md](models-ram.md)).
 
 ## Electron and renderer
 

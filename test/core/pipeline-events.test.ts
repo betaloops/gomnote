@@ -2,92 +2,35 @@
  * The progress channel between `cli run` and the app (src/core/pipeline-events.ts) and what the app shows
  * for each event (src/app/stage.ts). Replaces matching the CLI's human log with regexes.
  */
-import fs from "node:fs";
-import os from "node:os";
-import path from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
-import { APP } from "../../src/core/app.js";
-import {
-  EVENTS_FD_VAR,
-  PIPELINE_EVENTS_VERSION,
-  emitterFromEnv,
-  eventLineReader,
-  noEmit,
-  parsePipelineEvent,
-  type PipelineEvent,
-} from "../../src/core/pipeline-events.js";
+import { describe, expect, it } from "vitest";
+import { PIPELINE_EVENTS_VERSION, emitterTo, noEmit, parsePipelineEvent, type PipelineEvent } from "../../src/core/pipeline-events.js";
 import { applyStep, finishSteps, stageLabel, stagePhase, stepOf } from "../../src/app/stage.js";
 import type { ProcessingStep } from "../../src/core/data.js";
 import { refine } from "../../src/domain/lang/refine.js";
 import type { LLMProvider } from "../../src/core/llm.js";
 import { summarize } from "../../src/domain/summarize/summarize.js";
 
-const VAR = `${APP.envPrefix}_${EVENTS_FD_VAR}`;
-
 describe("parsePipelineEvent", () => {
-  it("reads known events and ignores anything else", () => {
-    expect(parsePipelineEvent('{"t":"transcribe","track":"me","done":2,"total":9}')).toEqual({
-      t: "transcribe",
-      track: "me",
-      done: 2,
-      total: 9,
-    });
-    expect(parsePipelineEvent('  {"t":"lexicon"}  ')).toEqual({ t: "lexicon" });
-    expect(parsePipelineEvent("")).toBeNull();
-    expect(parsePipelineEvent("[12:00:00] asr: whisper")).toBeNull();
-    expect(parsePipelineEvent("{not json")).toBeNull();
+  it("takes known events and ignores anything else", () => {
+    const e = { t: "transcribe", track: "me", done: 2, total: 9 };
+    expect(parsePipelineEvent(e)).toBe(e);
     // A newer CLI may send kinds this app does not know: ignored, not an error.
-    expect(parsePipelineEvent('{"t":"something-new","x":1}')).toBeNull();
-    expect(parsePipelineEvent('{"x":1}')).toBeNull();
+    for (const other of [{ t: "something-new", x: 1 }, { x: 1 }, { t: 1 }, "speakers", null, undefined])
+      expect(parsePipelineEvent(other)).toBeNull();
   });
 });
 
-describe("eventLineReader", () => {
-  it("joins lines split across chunks, including a UTF-8 character cut in two", () => {
+describe("emitterTo", () => {
+  it("from a terminal sends nothing (and gomnote-lab is unchanged)", () => {
+    expect(emitterTo(null)).toBe(noEmit);
+  });
+
+  it("sends hello first, then each event", () => {
     const got: PipelineEvent[] = [];
-    const feed = eventLineReader((e) => got.push(e));
-    const bytes = Buffer.from('{"t":"asr","cloud":true,"name":"Máy chủ"}\n{"t":"speakers"}\n', "utf8");
-    const cut = bytes.indexOf(Buffer.from("á", "utf8")) + 1; // inside "á"
-    feed(bytes.subarray(0, cut));
-    expect(got).toEqual([]);
-    feed(bytes.subarray(cut, cut + 20));
-    feed(bytes.subarray(cut + 20));
-    expect(got).toEqual([{ t: "asr", cloud: true, name: "Máy chủ" }, { t: "speakers" }]);
-  });
-});
-
-describe("emitterFromEnv", () => {
-  const saved = process.env[VAR];
-  afterEach(() => {
-    if (saved === undefined) delete process.env[VAR];
-    else process.env[VAR] = saved;
-  });
-
-  it("without the variable writes nothing (terminal runs and gomnote-lab are unchanged)", () => {
-    delete process.env[VAR];
-    expect(emitterFromEnv()).toBe(noEmit);
-    // stdin/stdout/stderr are never the events channel: stdout is the human log.
-    for (const bad of ["1", "2", "x", ""]) {
-      process.env[VAR] = bad;
-      expect(emitterFromEnv(), bad).toBe(noEmit);
-    }
-  });
-
-  it("writes hello then one JSON line per event to the fd; a closed fd stops writing without throwing", () => {
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ev-"));
-    const file = path.join(dir, "ev.jsonl");
-    const fd = fs.openSync(file, "w");
-    process.env[VAR] = String(fd);
-    const emit = emitterFromEnv();
-    emit({ t: "transcribe", track: "them", done: 0, total: 3 });
-    emit({ t: "summary", step: "part", done: 1, total: 2 });
-    fs.closeSync(fd);
-    expect(() => emit({ t: "lexicon" })).not.toThrow();
-    const lines = fs.readFileSync(file, "utf8").trim().split("\n").map(parsePipelineEvent);
-    expect(lines).toEqual([
+    emitterTo((e) => got.push(e))({ t: "transcribe", track: "them", done: 0, total: 3 });
+    expect(got).toEqual([
       { t: "hello", v: PIPELINE_EVENTS_VERSION },
       { t: "transcribe", track: "them", done: 0, total: 3 },
-      { t: "summary", step: "part", done: 1, total: 2 },
     ]);
   });
 });

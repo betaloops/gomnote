@@ -39,6 +39,7 @@ import {
   shell,
   systemPreferences,
   Tray,
+  utilityProcess,
 } from "electron";
 import { APP, appSupportDir, CLOUD_URL, env, UPDATE_URL } from "../core/app.js";
 import { cloudOrigin, HttpCloudClient } from "../adapters/cloud/client.js";
@@ -61,6 +62,7 @@ import { initialOnboarding, parseOnboardingView, showOnboarding } from "../app/o
 import { AiSettingsService, KEY_IDS } from "../app/ai-settings.js";
 import { CloudLlm } from "../app/cloud-llm.js";
 import { ModelManager, neededModels } from "../app/models.js";
+import { reapModelServer } from "../adapters/models/ram.js";
 import { findModel } from "../adapters/models/registry.js";
 import { CliRunner } from "../app/cli-runner.js";
 import { MeetingService } from "../app/meeting-service.js";
@@ -511,8 +513,12 @@ const terms = new TermService({
 termsRef = terms;
 
 const cli = new CliRunner({
-  execPath: process.execPath,
-  cliEntry: path.join(here, "..", "cli", "index.js"),
+  fork: (args, env) =>
+    utilityProcess.fork(path.join(here, "..", "cli", "index.js"), args, {
+      env,
+      stdio: ["ignore", "pipe", "pipe"],
+      serviceName: `${APP.name} CLI`,
+    }),
   configFile: () => (fs.existsSync(userConfig) ? userConfig : undefined),
   templatesFile: () => (fs.existsSync(templatesFile()) ? templatesFile() : undefined),
   childEnv: () => ai.childEnv(),
@@ -1078,9 +1084,17 @@ if (!app.requestSingleInstanceLock()) {
     }
     leaving();
   });
+  // Notes being made stop here (made again when asked for): their child dies with the app, its model server must too.
+  app.on("will-quit", () => {
+    const model = reapModelServer(cfg.paths.runDir, [process.pid, ...cli.pids()]);
+    if (model) log(`unloaded ${model}`);
+  });
 
   void app.whenReady().then(async () => {
     applyLang();
+    // The app crashed or was killed with a model loaded.
+    const left = reapModelServer(cfg.paths.runDir);
+    if (left) log(`unloaded ${left}, left in memory by a run that ended abruptly`);
     Menu.setApplicationMenu(Menu.buildFromTemplate(appMenuTemplate(menuActions)));
     folders.load();
     templates.load();

@@ -122,6 +122,7 @@ Once the user agreed in the onboarding ([the AI models step](app.md#the-ai-model
 `acquireModelRam` does 2 things:
 - **Machine-wide model lock**: creates `app support/run/model.lock` with O_EXCL. If another model is already loaded (same or another process,
   e.g. the live worker and the queue), it refuses. If the pid is dead, the lock is taken over.
+  The lock also holds the pid of the model server, so one left by a process that died is ended first (`reapModelServer`; only if that pid still runs the same program).
 - **Compares need with free RAM**. Need: whisper = 1.25 × file (large-v3 ≈ 3.6 GiB; measured 3.47 GB at idle);
   LLM = file + KV (`kvBytesPerToken` × context) + 512 MB. Plus `ram.reserveMb` 512. Free RAM comes from
   `kern.memorystatus_level`, i.e. macOS's own measure (`memory_pressure`). The `vm_stat`

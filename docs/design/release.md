@@ -58,6 +58,17 @@ they built next to the binary (`bin/*.tag`), mic-watch's `build.sh` writes the h
 `--check` compares them (exit code only). It never builds on its own (checks first, nothing slow before they pass): it names the
 command to run. `npm run app` uses the same scripts with `--if-needed`, which rebuilds instead.
 
+## Fuses
+
+`scripts/fuses.mjs` switches off, inside the binary and before signing (macOS and Windows), the ways Electron offers to start an app with other code: `ELECTRON_RUN_AS_NODE`,
+`NODE_OPTIONS` and `--inspect`. Otherwise a program already on the computer could run its own code as Gomnote, with the microphone and system audio permissions the user gave to
+Gomnote. The script reads the fuses back, and stops when a new Electron has one it does not list. Check a build: `npx electron-fuses read --app <Name>.app`.
+- Only installed builds. The dev bundle keeps Electron's defaults: changing it would change the signature its permissions are tied to.
+- `NODE_EXTRA_CA_CERTS` is ignored too (same fuse as `NODE_OPTIONS`).
+- **Still open**: Chromium's own switches. With `--remote-debugging-port` another program can drive the app's windows. No fuse covers it.
+- Not covered: a program that may change the files inside the app.
+- Tried on an ad-hoc build: the first and the last are blocked; near-live, notes with the local models, quitting and a crash halfway work. **Not tried yet**: a Developer ID build, Windows.
+
 ## Signature
 
 Inside out, hardened runtime everywhere. Entitlements: `assets/entitlements/app.plist` (main app + plain helper: JIT, microphone, Apple Events) and

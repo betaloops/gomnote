@@ -32,7 +32,8 @@ import { BUILT_IN_TEMPLATES, builtInTemplate, resolveTemplate } from "../domain/
 import type { SummaryTemplate } from "../core/data.js";
 import { TemplateRepo } from "../adapters/storage/templates.js";
 import { summaryTrace } from "../pipeline/summary-trace.js";
-import { emitterFromEnv } from "../core/pipeline-events.js";
+import { emitterTo } from "../core/pipeline-events.js";
+import { exit, onStop, toApp } from "./host.js";
 import { orderTerms, selectTerms } from "../domain/lang/glossary.js";
 import { forMeetingLanguage, sessionLanguage } from "../domain/lang/meeting-language.js";
 import { guessContext, promptTermOrder, saidTerms, upTo } from "../domain/lang/meeting-context.js";
@@ -257,8 +258,8 @@ program
         template,
       };
       report = from
-        ? await resummarizePipeline(cfg, input, from, log, emitterFromEnv())
-        : await runPipeline(cfg, input, log, emitterFromEnv());
+        ? await resummarizePipeline(cfg, input, from, log, emitterTo(toApp))
+        : await runPipeline(cfg, input, log, emitterTo(toApp));
     } catch (e) {
       if (session) updateSession(session, { status: "failed", error: (e as Error).message });
       throw e;
@@ -344,7 +345,7 @@ program
       log(`timings: ${JSON.stringify(r.timings)}`);
       if (o.out) fs.writeFileSync(o.out, JSON.stringify(out, null, 2));
       console.log(JSON.stringify(out));
-      if (r.markdown === null) process.exit(2);
+      if (r.markdown === null) await exit(2);
     },
   );
 
@@ -570,7 +571,9 @@ program
 
 program
   .command("live")
-  .description("near-live worker for a recording in progress (started by the app): live.jsonl + JSON lines on stdout")
+  .description(
+    "near-live worker for a recording in progress (started by the app): live.jsonl + events to the app, or as JSON lines on stdout",
+  )
   .requiredOption("--session <dir>", "session folder being recorded")
   .option("--part <n>", "part being recorded (default: the last)")
   .option("--config <file>", "JSON config overrides")
@@ -579,19 +582,16 @@ program
     const over: DeepPartial<Config> = o.engine ? { asr: { engine: o.engine as Config["asr"]["engine"] } } : {};
     const cfg = forMeetingLanguage(loadConfig(o.config, over), sessionLanguage(readSession(o.session)));
     const ac = new AbortController();
-    for (const sig of ["SIGTERM", "SIGINT"] as const) process.once(sig, () => ac.abort());
-    // The app closes our stdin when it goes away: never outlive it with whisper loaded.
-    process.stdin.on("end", () => ac.abort());
-    process.stdin.resume();
+    onStop(() => ac.abort());
     await runLive(
       cfg,
       o.session,
       { part: o.part !== undefined ? Number(o.part) : undefined, ...cfg.live },
-      (e) => process.stdout.write(`${JSON.stringify(e)}\n`),
+      toApp ?? ((e) => process.stdout.write(`${JSON.stringify(e)}\n`)),
       log,
       ac.signal,
     );
-    process.exit(0);
+    await exit(0);
   });
 
 /** `models pull`: one stderr line per whole percent, so a 5 GB download shows it is moving. */
@@ -618,8 +618,12 @@ models
     for (const id of ids) await pullModel(id, cfg.paths.modelsDir, { log, onProgress: progressLine(id) });
   });
 
-// from:"node" — also when run by Electron's Node (ELECTRON_RUN_AS_NODE), where commander would otherwise assume a packaged app.
-program.parseAsync(process.argv, { from: "node" }).catch((e: unknown) => {
-  log(`error: ${(e as Error).message}`);
-  process.exit(1);
-});
+// from:"node": in Electron's utility process commander would otherwise read the arguments as a packaged app's.
+program
+  .parseAsync(process.argv, { from: "node" })
+  // From a terminal Node ends by itself.
+  .then(() => (toApp ? exit(Number(process.exitCode ?? 0)) : undefined))
+  .catch((e: unknown) => {
+    log(`error: ${(e as Error).message}`);
+    return exit(1);
+  });

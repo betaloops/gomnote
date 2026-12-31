@@ -2,7 +2,7 @@
  * The use cases of src/app/ (and the tray template of src/electron/main/), without Electron: each takes its
  * dependencies (store, child processes, windows, file locations) from the caller.
  */
-import { EventEmitter } from "node:events";
+import { fork } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,7 +16,7 @@ import { readSession } from "../../src/adapters/storage/sessions.js";
 import type { AppState } from "../../src/electron/ipc/views.js";
 import type { ProcessingRun } from "../../src/core/data.js";
 import { AiSettingsService } from "../../src/app/ai-settings.js";
-import { CliRunner } from "../../src/app/cli-runner.js";
+import { CliRunner, type CliProcess } from "../../src/app/cli-runner.js";
 import { MeetingDetectController, type Watch } from "../../src/app/meeting-detect.js";
 import { LiveWorker, type WorkerProcess } from "../../src/app/live.js";
 import { clock, trayMenuTemplate, trayTitle } from "../../src/electron/main/menus.js";
@@ -312,43 +312,47 @@ describe("ProcessingQueue", () => {
   });
 });
 
-class FakeProc extends EventEmitter implements WorkerProcess {
-  exitCode: number | null = null;
-  signalCode: NodeJS.Signals | null = null;
-  kills: string[] = [];
-  kill(sig?: NodeJS.Signals): boolean {
-    this.kills.push(sig ?? "SIGTERM");
-    if (sig === "SIGTERM") setTimeout(() => this.exit(0), 1);
-    return true;
+class FakeProc implements WorkerProcess {
+  asked: string[] = [];
+  exit!: () => void;
+  readonly exited = new Promise<void>((r) => {
+    this.exit = r;
+  });
+  /** `deaf`: does not end when asked to. */
+  constructor(private readonly deaf = false) {}
+  stop(): void {
+    this.asked.push("stop");
+    if (!this.deaf) setTimeout(() => this.exit(), 1);
   }
-  exit(code: number): void {
-    this.exitCode = code;
-    this.emit("exit");
+  kill(): void {
+    this.asked.push("kill");
+    this.exit();
   }
 }
 
 const recordingState = (): AppState["recording"] => ({ id: "m", startedAt: 0, warnings: [], live: { mode: "off" } });
 
 describe("LiveWorker", () => {
-  const make = (enabled = true, missingModels = false) => {
+  const make = (enabled = true, missingModels = false, deaf = false) => {
     const { store, pushes } = counted();
     store.state.recording = recordingState();
     const sent: unknown[] = [];
-    const procs: { p: FakeProc; onExit: (c: WorkerProcess) => void }[] = [];
+    const procs: FakeProc[] = [];
     const w = new LiveWorker({
       store,
       enabled: () => enabled,
       missingModels: () => missingModels,
       spawn: (_dir, _part, h) => {
-        const p = new FakeProc();
-        procs.push({ p, onExit: h.onExit });
-        p.on("exit", () => h.onExit(p));
+        const p = new FakeProc(deaf);
+        procs.push(p);
+        void p.exited.then(() => h.onExit(p));
         return p;
       },
       sendSegments: (s) => sent.push(["live", s]),
       sendPartial: (p) => sent.push(["partial", p]),
       earlier: (dir) => [{ id: dir, track: "them", start: 0, end: 1, text: "trước" } as never],
       log: () => {},
+      killAfterMs: 20,
     });
     return { w, store, pushes, sent, procs };
   };
@@ -397,17 +401,26 @@ describe("LiveWorker", () => {
     expect(w.segments.map((s) => s.text)).toEqual(["trước", "sau"]);
   });
 
-  it("a worker that dies shows as off; stop sends SIGTERM and waits for the exit", async () => {
+  it("a worker that dies shows as off; stop asks it to end and waits", async () => {
     const { w, store, procs } = make();
     w.start("/d", 1);
-    procs[0]!.p.exit(1);
+    procs[0]!.exit();
+    await procs[0]!.exited;
+    await Promise.resolve();
     expect(store.state.recording!.live).toEqual({ mode: "off", reason: "worker exited" });
     w.start("/d", 2);
     store.state.recording!.live = { mode: "near-live" };
     await w.stop();
-    expect(procs[1]!.p.kills).toEqual(["SIGTERM"]);
+    expect(procs[1]!.asked).toEqual(["stop"]);
     // Its exit after stop is not "worker exited": it was asked to go.
     expect(store.state.recording!.live.mode).toBe("near-live");
+  });
+
+  it("a worker that does not end when asked is ended by force", async () => {
+    const { w, procs } = make(true, false, true);
+    w.start("/d", 1);
+    await w.stop();
+    expect(procs[0]!.asked).toEqual(["stop", "kill"]);
   });
 
   it("stop forgets the meeting's text: the next recording's window never gets it before start()", async () => {
@@ -805,26 +818,25 @@ describe("AiSettingsService", () => {
 });
 
 describe("CliRunner", () => {
-  /** A stand-in CLI: prints its arguments, emits pipeline events on fd 3, live events on stdout. */
+  /** A stand-in CLI: prints its arguments and sends events. A Node child stands in for Electron's utility process. */
   const fakeCli = () => {
     const f = path.join(tmp, "cli.mjs");
     fs.writeFileSync(
       f,
-      `import fs from "node:fs";
-const args = process.argv.slice(2);
+      `const args = process.argv.slice(2);
 console.log("args " + JSON.stringify(args) + " key=" + (process.env.K ?? ""));
 if (args[0] === "run") {
-  fs.writeSync(3, JSON.stringify({ t: "hello", v: 1 }) + "\\n" + JSON.stringify({ t: "speakers" }) + "\\n");
-  process.exit(0);
-}
-if (args[0] === "live") {
-  process.stdout.write('{"t":"lag","latencyMs":5}\\nnot json\\n{"t":"lag",');
-  process.stdout.write('"latencyMs":7}\\n');
+  process.send({ t: "hello", v: 1 });
+  process.send("noise");
+  process.send({ t: "speakers" }, () => process.exit(0));
+} else if (args[0] === "live") {
+  process.send({ t: "lag", latencyMs: 5 });
   console.error("worker log line");
-  process.exit(0);
+  process.on("message", (m) => process.send({ t: "lag", latencyMs: m.t === "stop" ? 7 : 0 }, () => process.exit(0)));
+} else {
+  console.log("[12:00:00] Error: no audio in session");
+  process.exit(3);
 }
-console.log("[12:00:00] Error: no audio in session");
-process.exit(3);
 `,
     );
     return f;
@@ -832,8 +844,10 @@ process.exit(3);
   const runner = (config?: string, flags?: string[]) => {
     const logs: string[] = [];
     const r = new CliRunner({
-      execPath: process.execPath,
-      cliEntry: fakeCli(),
+      fork: (args, env) => {
+        const c = fork(fakeCli(), args, { env, stdio: ["ignore", "pipe", "pipe", "ipc"] });
+        return Object.assign(c, { postMessage: (m: unknown) => void c.send(m as object) }) as unknown as CliProcess;
+      },
       configFile: () => config,
       childEnv: () => ({ ...process.env, K: "secret" }),
       flags: flags && (() => flags),
@@ -843,7 +857,7 @@ process.exit(3);
     return { r, logs };
   };
 
-  it("pipeline: arguments, keys by env, progress events from fd 3, log to pipeline.log", async () => {
+  it("pipeline: arguments, keys by env, progress events as messages, log to pipeline.log", async () => {
     const { r } = runner(path.join(tmp, "config.json"));
     const events: unknown[] = [];
     expect(await r.pipeline(tmp, "/out/x.md", { mode: "fresh", onEvent: (e) => events.push(e) })).toBe(0);
@@ -870,15 +884,24 @@ process.exit(3);
     expect(fs.readFileSync(path.join(tmp, "job.log"), "utf8")).toContain("key=\n");
   });
 
-  it("live: JSON lines across chunks, other output skipped, stderr to live.log, exit reported", async () => {
+  it("live: events as messages, output to live.log, asked to stop by a message, exit reported", async () => {
     const { r } = runner();
-    const events: unknown[] = [];
-    await new Promise<void>((res) => r.live(tmp, 2, { onEvent: (e) => events.push(e), onExit: () => res() }));
-    expect(events).toEqual([
-      { t: "lag", latencyMs: 5 },
-      { t: "lag", latencyMs: 7 },
-    ]);
-    await new Promise((res) => setTimeout(res, 20)); // log stream flush
+    const events: { latencyMs?: number }[] = [];
+    let exits = 0;
+    const w = r.live(tmp, 2, {
+      onEvent: (e) => {
+        events.push(e as { latencyMs?: number });
+        if (events.length === 1) {
+          expect(r.pids()).toHaveLength(1);
+          w.stop();
+        }
+      },
+      onExit: () => exits++,
+    });
+    await w.exited;
+    expect(events.map((e) => e.latencyMs)).toEqual([5, 7]);
+    expect(exits).toBe(1);
+    expect(r.pids()).toEqual([]);
     expect(fs.readFileSync(path.join(tmp, "live.log"), "utf8")).toContain("worker log line");
   });
 });

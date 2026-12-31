@@ -18,7 +18,7 @@ Design notes: how this part works and why.
 
 ## Progress for the app
 
-- `src/core/pipeline-events.ts` — `cli run` progress for the app: JSON-lines on fd `<PREFIX>_EVENTS_FD` (the app passes 3), separate from the text log.
+- `src/core/pipeline-events.ts` — `cli run` progress for the app: one message per event over the utility process's port (`cli/host.ts`), separate from the text log; from a terminal nothing is sent.
   The app turns events into a status line in `app/stage.ts`. `stagePhase` ties each event to the model it runs (`echo` / `asr` / `speakers` / `lexicon` / `llm`, stored in `AppState.processing.phase`), so the caption under the progress names the right model for the running step (Whisper while recognizing, CAM++ while separating speakers, the LLM model while refining/summarizing). Don't make main scan the text log; new progress = a new event type.
 - **Step list** (shows every step the app does, like chatting with Claude; collapses when all are done, click to expand
   it): `app/stage.ts` `applyStep` groups events into steps (stable `key`: `echo`, `asr`, `transcribe-<track>`,

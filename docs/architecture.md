@@ -23,7 +23,7 @@ There are three groups of processes, one job each:
 |---|---|---|
 | **main** | Windows, tray, menus, system permissions, owns the recording files, processing queue, settings + keys | `src/electron/main.ts`, `src/electron/main/`, `src/app/` |
 | **renderer** | UI (app window), audio capture (hidden capture window), popup | `src/electron/renderer/` |
-| **child CLI** | Recognition, summary, near-live worker, audio export; runs on Electron's Node (`ELECTRON_RUN_AS_NODE`) | `src/cli/`, `src/pipeline*`, `src/pipeline/live/` |
+| **child CLI** | Recognition, summary, near-live worker, audio export; runs in an Electron utility process | `src/cli/`, `src/pipeline*`, `src/pipeline/live/` |
 
 Heavy work (models, network) always runs in a child process: a pipeline failure does not take the recorder down with it, and model RAM is
 returned when the process exits. Local models are in turn child processes of the CLI (`whisper-server`, `llama-server` on
@@ -106,7 +106,7 @@ Each model lives only inside its "phase" function, and the LLM phase starts only
 are never in RAM at the same time ([ADR 0006](decisions/0006-ram-sequential.md)). On top of that, `adapters/models/ram.ts` holds a machine-wide
 lock and compares the requirement with free RAM before loading any model.
 
-Progress for the app is sent as JSON-lines events on fd 3 (`src/core/pipeline-events.ts`), separate from the text log (the log keeps its exact text because
+Progress for the app is sent as messages between the processes (`src/core/pipeline-events.ts`), separate from the text log (the log keeps its exact text because
 the benchmark repo reads it).
 
 ### The four language layers

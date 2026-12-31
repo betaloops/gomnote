@@ -1,8 +1,9 @@
+import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { acquireModelRam, availableBytes, parseVmStat, ramNeed } from "../../src/adapters/models/ram.js";
+import { acquireModelRam, availableBytes, parseVmStat, ramNeed, reapModelServer } from "../../src/adapters/models/ram.js";
 import { RamError } from "../../src/core/errors.js";
 import { findModel } from "../../src/adapters/models/registry.js";
 import { defaultConfig } from "../../src/core/config.js";
@@ -68,5 +69,53 @@ describe("acquireModelRam", () => {
       JSON.stringify({ pid: 999999, model: "x", bytes: 1, since: new Date().toISOString() }),
     );
     acquireModelRam("y", GB, o).release();
+  });
+
+  /** A stand-in model server, left running by a process that is gone. */
+  const orphan = (runDir: string, bin = process.execPath, pid = 999999) => {
+    const child = spawn(process.execPath, ["-e", "setInterval(() => {}, 1000)"], { stdio: "ignore" });
+    const gone = new Promise<string | null>((r) => child.once("exit", (_c, sig) => r(sig)));
+    fs.writeFileSync(
+      path.join(runDir, "model.lock"),
+      JSON.stringify({ pid, model: "x", bytes: 1, since: new Date().toISOString(), server: { pid: child.pid, bin } }),
+    );
+    return { child, gone };
+  };
+
+  it("the model server of a dead process is ended, at start or by the next load", async () => {
+    const runDir = dir();
+    const a = orphan(runDir);
+    expect(reapModelServer(runDir)).toBe("x");
+    expect(await a.gone).toBeTruthy();
+    expect(fs.existsSync(path.join(runDir, "model.lock"))).toBe(false);
+    expect(reapModelServer(runDir)).toBeNull();
+
+    const b = orphan(runDir);
+    acquireModelRam("y", GB, { runDir, reserveBytes: 0, available: () => 100 * GB }).release();
+    expect(await b.gone).toBeTruthy();
+  });
+
+  it("never ends a program that got the server's number since, nor the server of another live process", () => {
+    const runDir = dir();
+    const other = orphan(runDir, "/x/whisper-server");
+    expect(reapModelServer(runDir)).toBeNull();
+    const live = orphan(runDir, process.execPath, process.pid);
+    expect(reapModelServer(runDir)).toBeNull();
+    expect(fs.existsSync(path.join(runDir, "model.lock"))).toBe(true);
+    expect([other.child.signalCode, live.child.signalCode]).toEqual([null, null]);
+    expect(reapModelServer(runDir, [process.pid])).toBe("x"); // that process is on its way out
+    other.child.kill();
+  });
+
+  it("the lease records its server in the lock", () => {
+    const runDir = dir();
+    const lease = acquireModelRam("y", GB, { runDir, reserveBytes: 0, available: () => 100 * GB });
+    lease.server(4242, "/x/whisper-server");
+    expect(JSON.parse(fs.readFileSync(path.join(runDir, "model.lock"), "utf8"))).toMatchObject({
+      pid: process.pid,
+      server: { pid: 4242, bin: "/x/whisper-server" },
+    });
+    lease.release();
+    expect(fs.readdirSync(runDir)).toEqual([]);
   });
 });
