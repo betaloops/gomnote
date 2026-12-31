@@ -103,11 +103,14 @@ asks for `max`, which an older server does not know. The server takes only the i
 | `daily_quota_exceeded` (429) | the account used up its amount for today |
 | `llm_paused` (503) | all accounts together used up the amount for this month |
 | `llm_busy` (in the stream) | the provider is busy or cannot be reached; `retry: true` |
-| `llm_unavailable` (in the stream) | our account there: bad key, no credit, region; retrying does not help |
+| `llm_unavailable` (in the stream) | our account there: bad key, no credit, region, and no backup that works; retrying does not help |
 | `llm_rejected`, `llm_timeout` (in the stream) | the provider refused the request; it took too long |
 | `speech_busy` (503), `speech_unavailable` (503), `speech_rejected` (422) | the same three for speech; only `speech_busy` is worth another try |
 
 - **The model behind each version**: chosen on the admin page "Model AI", table `llm_tiers`; without a row there, the default in `src/llm/tiers.ts`.
+- **Backup**: a version can have a second model, always of another company. It does the work within the same call when the first company turns us away: our money there is
+  used up, a bad or missing key, the model gone. Not when it is only busy (the app tries again), nor once something was written (nobody pays twice). The first company is asked again on the next call. The app is not told;
+  the admin page says so for 24 hours.
 - **Keys**: entered on the same page, checked with the provider first, stored encrypted; the page shows only the last characters.
 - **Usage**: a row is written before the provider is asked and completed at the end with the tokens the provider counted (speech: the seconds of audio), so a call that dies halfway is still there
   (marked as an estimate). The admin pages show cost per day, model and user. Prices are a table in the server's code, with a date.
