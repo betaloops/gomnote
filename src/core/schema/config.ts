@@ -34,6 +34,7 @@ export const ConfigSchema = z.object({
     voicesFile: z.string(),
     micWatch: z.string(),
   }),
+  echo: z.object({ enabled: z.boolean(), minPeak: pos, aboveNoiseDb: z.number(), cutDb: pos }),
   speakers: z.object({
     enabled: z.boolean(),
     model: z.string(),

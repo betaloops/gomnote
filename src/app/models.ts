@@ -5,7 +5,7 @@
  *
  * The models the setup needs download by themselves (ensure()) once the user agreed to it in the onboarding (begin()): at
  * launch, when the settings change. Put off there (postpone()): they wait until Download is pressed. Small ones first, then whisper, then the local LLM.
- * The small ones every recording needs (`required`, 30 MB together) are never asked about nor put off, and show only when they fail. While a meeting
+ * The small ones every recording needs (`required`, 40 MB together) are never asked about nor put off, and show only when they fail. While a meeting
  * is recorded the download waits (pause/resume): the call keeps the bandwidth. A lost network is
  * retried by itself; a model the user cancels is "held" (app-state.json) and left alone until they
  * press Download. summary() is the one progress line the rest of the app shows.
@@ -14,7 +14,7 @@
  * the new one takes over when it is there (`wanted`, kept in app-state.json); otherwise it is the choice at once.
  *
  * Deleting is refused for a model that is chosen (choose another first), loaded by a running job (the
- * RAM lock names it), or needed by every run (VAD, speaker embedding). Deleted files are removed, not put
+ * RAM lock names it), or needed by every run (VAD, speaker embedding, echo). Deleted files are removed, not put
  * in the Trash: freeing gigabytes is the point.
  */
 import fs from "node:fs";
@@ -94,7 +94,7 @@ export function retryableDownloadError(e: unknown): boolean {
   return /fetch failed|terminated|socket|other side closed|network/i.test(err.message ?? "");
 }
 
-/** Needed by every recording and light: downloads by itself, without a word (30 MB together). */
+/** Needed by every recording and light: downloads by itself, without a word (40 MB together). */
 const isSmall = (id: string): boolean => !!findModel(id)?.required;
 
 function sizeOf(p: string): number {

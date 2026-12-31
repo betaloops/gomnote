@@ -61,6 +61,7 @@ import { initialOnboarding, parseOnboardingView, showOnboarding } from "../app/o
 import { AiSettingsService, KEY_IDS } from "../app/ai-settings.js";
 import { CloudLlm } from "../app/cloud-llm.js";
 import { ModelManager, neededModels } from "../app/models.js";
+import { findModel } from "../adapters/models/registry.js";
 import { CliRunner } from "../app/cli-runner.js";
 import { MeetingService } from "../app/meeting-service.js";
 import { NoteRepo } from "../adapters/storage/notes.js";
@@ -478,7 +479,8 @@ const modelsRunning = () => neededModels(ai.running(), { localLlm: ai.usesLocalL
 
 /** The notes queue waits for a model of the next note still downloading (shown on the waiting meetings). */
 function queueWait(): string | null {
-  const ids = modelsRunning();
+  // Without the echo model a note is still made (pipeline/stages/echo.ts): offline, it does not wait for it.
+  const ids = modelsRunning().filter((id) => findModel(id)?.kind !== "echo");
   const names = models.pendingNeeded(ids);
   if (names.length) return t("waiting for {models} to download", { models: names.join(", ") });
   if (models.laterBytes()) return t("waiting for the AI models, not downloaded yet");

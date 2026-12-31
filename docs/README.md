@@ -24,6 +24,7 @@ Setting up the environment and review rules: [CONTRIBUTING.md](../.github/CONTRI
 | Terms, groups, suggestions | [design/terms.md](design/terms.md) |
 | LLM: providers, summary prompt | [design/llm.md](design/llm.md) |
 | Summary templates by meeting type | [design/summary-templates.md](design/summary-templates.md) |
+| Echo of the speakers in the mic (no headphones) | [design/echo.md](design/echo.md) |
 | Speakers: voices, voice library, provisional names | [design/speakers.md](design/speakers.md) |
 | Models and RAM | [design/models-ram.md](design/models-ram.md) |
 | Meeting detection | [design/meeting-detect.md](design/meeting-detect.md) |

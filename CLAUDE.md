@@ -38,7 +38,7 @@ Reasons and consequences are in the ADR in the last column. Changing a decision 
 | Area | Decision | ADR |
 |---|---|---|
 | Framework | Electron + TypeScript | [0001](docs/decisions/0001-electron-typescript.md) |
-| Capture | `desktopCapturer` with `audio: 'loopback'`, no native module in v1 | [0002](docs/decisions/0002-capture-desktopcapturer.md) |
+| Capture | `desktopCapturer` with `audio: 'loopback'`, no native module in v1. Echo of the speakers: removed after the meeting (linear filter + DTLN-aec), the recording stays as it was | [0002](docs/decisions/0002-capture-desktopcapturer.md) |
 | ASR | whisper.cpp + Metal, `large-v3`; Silero VAD; 25–30s chunks cut by VAD, force-cut with overlap if too long | [0003](docs/decisions/0003-asr-whisper-local.md) |
 | ASR language | Forced per meeting: `vi` (default, English mixed in) or `en`, chosen in Settings → AI models. No auto-detect, no language lock | [0004](docs/decisions/0004-language-vi-hard.md) |
 | Mode | **Near-live** (40–60s delay), not true live. The only exception: `asr.engine: soniox` → real-time, with partial text | [0005](docs/decisions/0005-near-live.md) |
@@ -52,7 +52,7 @@ Reasons and consequences are in the ADR in the last column. Changing a decision 
 | Pro | Paid features need our server (private repo `gomnote-cloud`), which checks the rights; the client part is here, MIT, shown with a lock. On-device features stay free | [0014](docs/decisions/0014-pro-server-side.md) |
 
 Confirmed libraries (no GPL/AGPL/LGPL): whisper.cpp `whisper-server` (MIT, child process over HTTP),
-`onnxruntime-node` + Silero VAD (MIT), macOS `afconvert` / Windows Media Foundation (`tools/audio-convert`) for decode/encode (no ffmpeg),
+`onnxruntime-node` + Silero VAD (MIT) + DTLN-aec (MIT), macOS `afconvert` / Windows Media Foundation (`tools/audio-convert`) for decode/encode (no ffmpeg),
 `opusscript` (MIT, libopus BSD-3 as WASM) + a self-written Ogg demuxer, `@anthropic-ai/sdk` (MIT).
 Opus encoding also uses `opusscript` + a self-written Ogg muxer, not a native module like `@discordjs/opus` (it would need
 rebuilding for Electron's ABI; for 16kHz mono WASM is more than enough). Electron 45 is a devDependency (MIT).
@@ -61,7 +61,7 @@ rebuilding for Electron's ABI; for 16kHz mono WASM is more than enough). Electro
 
 - Calendar. Meeting detection only by the app holding the mic and the browser tab URL (`src/{domain,adapters}/meeting-detect/`).
 - Live transcript, partial results, self-rewriting text with whisper. The only exception: Soniox real-time.
-- AEC / echo cancellation → solved by the rule of wearing headphones.
+- Echo cancellation **while recording** (the live transcript, or through the system's voice processing). After the meeting it is done: [docs/design/echo.md](docs/design/echo.md).
 - Guessing a speaker's name when the voice has no name yet and the call app gives no name either (see "Speaker names from the call app" in
   [docs/design/speakers.md](docs/design/speakers.md)).
 - Account/login/sync, Notion/Slack integration. The only exception: Pro features the project owner has decided on, built on the framework in
@@ -142,7 +142,7 @@ Write 2 separate Opus files: `me.opus` and `them.opus`.
    of speech (VAD) that has < 50% left after dropping hallucinated sentences is rerun once like pitfall #3 (`hallucinatedOverSpeech`);
    the rerun only wins if it keeps more speech. Speech can also vanish with no such sentence: ≥ 8s with < 1.8 words/s is rerun too (`tooFewWords`, docs/design/asr.md).
 5. **The mic picks up the speakers if no headphones are worn** → the `me` track contains other people's voices.
-   v1 doesn't solve this, it only warns the user in the UI.
+   Removed after the meeting, before ASR (`pipeline/stages/echo.ts`, docs/design/echo.md); the live transcript still has them.
 6. **`desktopCapturer` loopback also captures notification sounds and Spotify**, no isolation per
    app. Accepted in v1; VAD + the hallucination filter handle most of it.
 7. **Cutting chunks at fixed times splits words.** Must cut by VAD.
@@ -159,7 +159,7 @@ Write 2 separate Opus files: `me.opus` and `them.opus`.
 npm run app                           # scripts/bootstrap.mjs (npm install + setup:whisper/llama + mic-watch, Windows: + audio-convert, each only if missing or its tag changed) → build → scripts/run-app.mjs (macOS: run-app.sh via `open`, see below; Windows: vendor/<Name>/<Name>.exe from make-bundle-windows.mjs). Windows: missing git/CMake/VS Build Tools/Vulkan SDK are offered for install with winget (scripts/windows-tools.mjs)
 npm run setup:whisper                 # scripts/setup-native.mjs: build whisper-server (pinned tag; Metal, Windows: Vulkan or CPU) → vendor/; --if-needed = skip if built from this tag (bin/*.tag)
 npm run setup:llama                   # build llama-server (pinned tag, same backends) → vendor/ (local LLM); --if-needed likewise
-npm run cli -- models pull large-v3 silero-vad campplus qwen3.5-9b
+npm run cli -- models pull large-v3 silero-vad campplus dtln-aec-1 dtln-aec-2 qwen3.5-9b
 npm run cli -- run meeting.m4a --topic du-an-a      # layer 4 + summary: Anthropic if there is a key, otherwise local
 npm run cli -- run meeting.m4a --llm local          # force the local LLM (auto | anthropic | openai | local)
 OPENAI_API_KEY=… npm run cli -- run x.m4a --llm openai --llm-model gpt-6-luna
@@ -236,6 +236,7 @@ the figures stay in `gomnote-lab`. Technical limits (RAM, sizes, timeouts, confi
 | LLM providers, summary prompt, scoring "Action items" | [docs/design/llm.md](docs/design/llm.md) |
 | Summary templates by meeting type | [docs/design/summary-templates.md](docs/design/summary-templates.md) |
 | Recorder, capture sources, audio-mock | [docs/design/recorder.md](docs/design/recorder.md) |
+| Echo of the speakers in the mic (no headphones) | [docs/design/echo.md](docs/design/echo.md) |
 | Near-live, latency valve, Soniox real-time | [docs/design/near-live.md](docs/design/near-live.md) |
 | Speakers, voice library, provisional names, names from the call app | [docs/design/speakers.md](docs/design/speakers.md) |
 | Meeting detection | [docs/design/meeting-detect.md](docs/design/meeting-detect.md) |

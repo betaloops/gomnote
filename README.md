@@ -154,7 +154,7 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   (`~/Library/Application Support/gomnote/dataset/`).
 - **Hãy báo cho mọi người trong cuộc họp rằng bạn đang ghi âm.** Giọng nói là dữ liệu cá nhân
   (Luật Bảo vệ dữ liệu cá nhân, số 91/2025/QH15).
-- Nên đeo tai nghe: không đeo thì mic thu cả tiếng loa.
+- Nên đeo tai nghe: không đeo thì mic thu cả tiếng loa. Khi tạo ghi chú, app lọc tiếng loa khỏi phần "Tôi" ngay trên máy; bản chép lúc đang ghi thì chưa lọc.
 
 ## Đóng góp
 

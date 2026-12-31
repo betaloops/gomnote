@@ -72,8 +72,8 @@ A meeting in one room is recorded by one mic: everybody is on the `me` track. `s
 - **One voice alone stays "Me"** (`meWhenAlone`), named or not: a memo, a talk, a call where the other side was not captured.
 - **Who the user is**: a voice saved under the name in Settings → Profile. The app already takes action items of that name for the user's own. No other link between profile and voice.
 - The segments keep the track `me`, with a `speaker`. Whoever reads a transcript asks for `speaker` first, then the track.
-- The mic is decoded again in this stage, after whisper is gone, instead of being kept in RAM during ASR.
-- The note does not warn about headphones when nobody spoke on the computer's side.
+- With echo of the speakers removed ([echo.md](echo.md)), the cleaned mic is what is split. Otherwise the mic is decoded again in this stage, after whisper is gone, instead of being kept in RAM during ASR.
+- The note does not warn about headphones when nobody spoke on the computer's side, or when no echo was found.
 - While recording everybody is still "Me": the live names look at `them` only.
 - **Not measured yet**: voices further from the mic, or people talking at the same time. A turn < 1.5 s goes with its neighbor, as above.
 

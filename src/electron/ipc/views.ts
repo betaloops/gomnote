@@ -142,6 +142,8 @@ export interface MeetingDetail extends MeetingItem {
   segments: Seg[];
   speakers: SpeakerView[];
   noteWarnings: string[];
+  /** The sound of the speakers was taken out of the mic before transcribing. */
+  echoRemoved: boolean;
   captureWarnings: Warn[];
   asrModel: string | null;
   llmModel: string | null;
@@ -254,8 +256,8 @@ export type LiveContextState = {
   tries?: number;
 };
 
-/** Steps of making notes, by the model they run on: whisper/cloud ASR, CAM++, glossary (no model), LLM. */
-export type ProcessingPhase = "asr" | "speakers" | "lexicon" | "llm" | "note";
+/** Steps of making notes, by the model they run on: DTLN-aec, whisper/cloud ASR, CAM++, glossary (no model), LLM. */
+export type ProcessingPhase = "echo" | "asr" | "speakers" | "lexicon" | "llm" | "note";
 
 /** The optional account on the project's server (src/app/account.ts). */
 export type AccountView =
@@ -641,7 +643,7 @@ export interface ModelNote {
   blurb: string;
 }
 /** Cài đặt → Model AI (src/app/models.ts). */
-export type ModelKind = "whisper" | "llm" | "vad" | "speaker";
+export type ModelKind = "whisper" | "llm" | "vad" | "speaker" | "echo";
 export interface ModelItem {
   id: string;
   /** Display name (registry). */

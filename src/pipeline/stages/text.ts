@@ -33,7 +33,8 @@ export async function speakersStage(ctx: RunContext): Promise<void> {
     try {
       ctx.emit({ t: "speakers" });
       // Decoded again only now that whisper is gone: an hour of audio is 230 MB.
-      if (shared) ctx.multi.unshift({ track: "me", pcm: await timed(ctx, "decode_shared_mic", () => ctx.deps.loadAudio(mic.file)) });
+      if (shared)
+        ctx.multi.unshift({ track: "me", pcm: ctx.mic ?? (await timed(ctx, "decode_shared_mic", () => ctx.deps.loadAudio(mic.file))) });
       const r = await timed(ctx, "speakers", () =>
         ctx.deps.identifySpeakers(ctx.cfg, ctx.multi, ctx.segments, path.join(new NoteRepo().clipDir(ctx.out), ctx.versionId), ctx.log),
       );
@@ -45,6 +46,7 @@ export async function speakersStage(ctx: RunContext): Promise<void> {
     }
   }
   ctx.multi.length = 0; // release the PCM before the LLM loads
+  ctx.mic = null;
 }
 
 /** Voices without a name are called in the language of the notes, also when an earlier run called them in the other one. */

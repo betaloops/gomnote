@@ -43,6 +43,20 @@ export interface Config {
    * Voice identification on multi-speaker tracks ("them", "mixed"): cluster speaker
    * embeddings, name clusters from voices.json, ask the user to name new voices.
    */
+  /** The sound of the speakers taken out of the mic, after the meeting (adapters/echo/cancel.ts). */
+  echo: {
+    enabled: boolean;
+    /** The delay counts as found when its peak stands this far over the rest; unrelated tracks reach 4–5. */
+    minPeak: number;
+    /**
+     * Echo is removed when it is this much (dB) louder than the mic's own noise. Not a fixed level: in a quiet room
+     * Silero hears speech however faint, under the noise it does not. Headphones leak a little too, and cleaning has
+     * a price: time, a second pass of speech recognition on the mic, now and then a short sound of the user.
+     */
+    aboveNoiseDb: number;
+    /** Where cancelling took away this much (dB), only echo was there: silence. */
+    cutDb: number;
+  };
   speakers: {
     enabled: boolean;
     /** Registry id of the embedding model (kind "speaker"). */
@@ -482,6 +496,7 @@ export function defaultConfig(): Config {
       voicesFile: env("VOICES_FILE") ?? path.join(home, "data/voices.json"),
       micWatch: env("MIC_WATCH") ?? path.join(repoRoot, "vendor", exe("mic-watch")),
     },
+    echo: { enabled: true, minPeak: 8, aboveNoiseDb: 3, cutDb: 10 },
     speakers: {
       enabled: true,
       model: "campplus",

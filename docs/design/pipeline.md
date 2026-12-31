@@ -9,7 +9,7 @@ Design notes: how this part works and why.
 
 - `src/pipeline/runner.ts` — step 1 end-to-end: **the stage order lives only here** (read top to bottom to see it). Stages are in `src/pipeline/stages/`,
   `src/pipeline/stage.ts` (`RunContext` shared by the stages; `PipelineDeps` = model loading/service calls/audio reading, replaced by fakes in tests),
-  `prompt.ts` (layer 1, `sessionPrompt`/`appPrompt`), `asr.ts` (**ASR phase**: the engine lives only inside this function, `finally` stops it),
+  `echo.ts` (first of all: the sound of the speakers taken out of the mic, [echo.md](echo.md)), `prompt.ts` (layer 1, `sessionPrompt`/`appPrompt`), `asr.ts` (**ASR phase**: the engine lives only inside this function, `finally` stops it),
   `text.ts` (speakers, stash word timestamps, layer 3, final word timestamps), `llm.ts` (**LLM phase**: resolve → load → layer 4 → summary → term
   suggestions → `finally` unloads the model; runs only after the ASR phase has returned, so the RAM ordering is in the code structure), `note.ts` (keep ticks, note
   versions, write .md/.note.json). Stages do not call each other, they only read/write the context. Adding a stage = 1 file/function + 1 line in the list in
@@ -19,9 +19,9 @@ Design notes: how this part works and why.
 ## Progress for the app
 
 - `src/core/pipeline-events.ts` — `cli run` progress for the app: JSON-lines on fd `<PREFIX>_EVENTS_FD` (the app passes 3), separate from the text log.
-  The app turns events into a status line in `app/stage.ts`. `stagePhase` ties each event to the model it runs (`asr` / `speakers` / `lexicon` / `llm`, stored in `AppState.processing.phase`), so the caption under the progress names the right model for the running step (Whisper while recognizing, CAM++ while separating speakers, the LLM model while refining/summarizing). Don't make main scan the text log; new progress = a new event type.
+  The app turns events into a status line in `app/stage.ts`. `stagePhase` ties each event to the model it runs (`echo` / `asr` / `speakers` / `lexicon` / `llm`, stored in `AppState.processing.phase`), so the caption under the progress names the right model for the running step (Whisper while recognizing, CAM++ while separating speakers, the LLM model while refining/summarizing). Don't make main scan the text log; new progress = a new event type.
 - **Step list** (shows every step the app does, like chatting with Claude; collapses when all are done, click to expand
-  it): `app/stage.ts` `applyStep` groups events into steps (stable `key`: `asr`, `transcribe-<track>`,
+  it): `app/stage.ts` `applyStep` groups events into steps (stable `key`: `echo`, `asr`, `transcribe-<track>`,
   `speakers`, `lexicon`, `llm-load`, `refine`, `summary`, `note`); an event with the same key updates progress, a new key means the previous step is done.
   Only steps already reached are shown (which step comes next depends on the config, not guessed ahead). The `note` event = all models unloaded, writing the .md.
   Readers ignore unknown `t`, so adding an event type does not break old readers. `ProcessingQueue` keeps steps in `AppState.processing.steps`; when done it writes

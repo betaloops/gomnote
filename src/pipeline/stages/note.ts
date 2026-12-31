@@ -57,9 +57,14 @@ export function writeNoteStage(ctx: RunContext): void {
     ctx.warnings.push(tr("The summary you edited is still there: pick it in the “Version” row above."));
   }
 
-  // Nobody on the computer's side (a meeting in one room): nothing for the mic to pick up.
+  // Nobody on the computer's side (a meeting in one room), or no echo found: nothing to say.
   if (input.tracks.some((x) => x.track === "me") && ctx.segments.some((s) => s.track !== "me")) {
-    ctx.warnings.push(tr("Without headphones the mic also picks up the speakers: the “Me” track may contain other people’s voices."));
+    if (ctx.echo === "removed")
+      ctx.warnings.push(
+        tr("The mic also picked up your speakers: their sound was removed before transcribing. With headphones the transcript is better."),
+      );
+    else if (!ctx.echo)
+      ctx.warnings.push(tr("Without headphones the mic also picks up the speakers: the “Me” track may contain other people’s voices."));
   }
   if (!ctx.segments.length) ctx.warnings.push(tr("No speech was recognized."));
 
@@ -72,7 +77,13 @@ export function writeNoteStage(ctx: RunContext): void {
     durationSec: ctx.durationSec,
     sources: input.tracks.map((x) => path.resolve(x.file)),
     asrModel: ctx.asrLabel,
-    layers: { prompt: ctx.promptSent, lexicon: cfg.layers.lexicon, refine: ctx.refineOn, summary: ctx.summary !== null },
+    layers: {
+      prompt: ctx.promptSent,
+      lexicon: cfg.layers.lexicon,
+      refine: ctx.refineOn,
+      summary: ctx.summary !== null,
+      ...(ctx.echo ? { echo: ctx.echo } : {}),
+    },
     promptTerms: ctx.promptSent ? ctx.used : [],
     llmModel: ctx.llmLabel,
     warnings: ctx.warnings,

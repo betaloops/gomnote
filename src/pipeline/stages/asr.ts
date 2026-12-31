@@ -35,11 +35,13 @@ export async function asrPhase(ctx: RunContext): Promise<void> {
       },
     };
     for (const { track, file } of input.tracks) {
-      const pcm = await timed(ctx, `decode_${track}`, () => deps.loadAudio(file));
+      const ready = track === "me" ? ctx.mic : null;
+      const pcm = ready ?? (await timed(ctx, `decode_${track}`, () => deps.loadAudio(file)));
       ctx.durationSec = Math.max(ctx.durationSec, pcm.samples.length / 16000);
       if (track !== "me" && cfg.speakers.enabled) ctx.multi.push({ track, pcm });
       ctx.dataset?.addAudio(file, `${track}${path.extname(file)}`, cfg.dataset.copyAudio);
-      const live = input.live?.[track];
+      // What near-live heard in the mic had the speakers in it: the cleaned mic is transcribed whole.
+      const live = track === "me" && ctx.echo === "removed" ? undefined : input.live?.[track];
       const r = await timed(ctx, `asr_${track}`, () =>
         deps.transcribeTrack(
           track,
@@ -58,6 +60,8 @@ export async function asrPhase(ctx: RunContext): Promise<void> {
       );
       if (live) r.segments = [...live.segments, ...r.segments];
       ctx.results.push(r);
+      // Only voices on a shared mic are still read from it (stages/text.ts).
+      if (track === "me" && !(ctx.echo === "removed" && input.sharedMic)) ctx.mic = null;
     }
   } finally {
     await engine.stop();

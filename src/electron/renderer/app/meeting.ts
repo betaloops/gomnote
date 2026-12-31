@@ -327,9 +327,12 @@ function noteBody(d: MeetingDetail): Html {
             : ""
         }
       </div>`;
-  const foot = d.noteWarnings.some((w) => HEADPHONE.test(w))
-    ? html`<div class="doc-foot">${tr("Without headphones, the “Me” track may also contain other people's voices.")}</div>`
-    : "";
+  const footText = d.echoRemoved
+    ? tr("The sound of your speakers was removed from the “Me” track. With headphones the transcript is better.")
+    : d.noteWarnings.some((w) => HEADPHONE.test(w))
+      ? tr("Without headphones, the “Me” track may also contain other people's voices.")
+      : "";
+  const foot = footText ? html`<div class="doc-foot">${footText}</div>` : "";
   return html`${metaOf(d, txToggle(d), tabs)}${templateSuggestBar(d)}${versionsBar(d)}${warns.map(banner)}${S.tab === "summary" ? html`${summaryBody(d)}` : S.tab === "notes" ? notesBox(d, "tab") : speakersBody(d)}${runPanel(d)}${foot}${S.tab === "notes" ? notesFoot(d) : EMPTY}`;
 }
 
@@ -431,6 +434,8 @@ function runPanel(d: MeetingDetail): Html {
 export function stageNote(): string {
   const st = S.st;
   switch (st?.processing?.phase) {
+    case "echo":
+      return tr("Without headphones the mic also records the speakers: taking that out, on this computer (DTLN-aec).");
     case "speakers":
       return tr("Identifying speakers on this computer (CAM++), from their voices.");
     case "lexicon":

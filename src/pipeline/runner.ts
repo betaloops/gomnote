@@ -1,6 +1,7 @@
 /**
  * Step-1 pipeline: audio file(s) → .md. The order of the stages is here, and only here:
  *
+ *   echo        the speakers' sound taken out of the mic (no headphones)            pipeline/stages/echo.ts
  *   prompt      [1] tầng 1: prompt sentence from the meeting's terms                pipeline/stages/prompt.ts
  *   ASR phase   [2] decode → Silero VAD → chunks (25–30 s) → ASR (language=vi)      pipeline/stages/asr.ts
  *               ── engine stopped in `finally` (whisper frees ~3.9 GB) ──
@@ -24,6 +25,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { loadAudio } from "../adapters/audio/decode.js";
 import { createAsrEngine, describeAsr } from "../adapters/asr/engine.js";
+import { cancelEcho } from "../adapters/echo/cancel.js";
 import { transcribeTrack, type TrackResult } from "./transcribe.js";
 import type { Config } from "../core/config.js";
 import type { MeetingSpeaker, Segment, Track } from "../core/types.js";
@@ -35,6 +37,7 @@ import { createProvider, resolveLlm } from "../adapters/llm/index.js";
 import { resolveModelPath } from "../adapters/models/registry.js";
 import { noEmit, type Emit } from "../core/pipeline-events.js";
 import { asrPhase } from "./stages/asr.js";
+import { echoStage } from "./stages/echo.js";
 import type { PipelineDeps, RunContext, RunInput, Stage } from "./stage.js";
 import { llmPhase, refineStage, summaryStage, termHintsStage } from "./stages/llm.js";
 import { carryTicksStage, writeNoteStage } from "./stages/note.js";
@@ -72,6 +75,7 @@ export const DEFAULT_DEPS: PipelineDeps = {
   createAsrEngine,
   vadModel: (cfg) => resolveModelPath("silero-vad", cfg.paths.modelsDir),
   loadAudio,
+  cancelEcho,
   transcribeTrack,
   identifySpeakers,
   resolveLlm: (cfg) => resolveLlm(cfg),
@@ -99,6 +103,7 @@ export async function runPipeline(
 
 async function fullRun(cfg: Config, input: RunInput, log: (m: string) => void, emit: Emit, deps: PipelineDeps): Promise<RunReport> {
   const ctx = newContext(cfg, input, log, emit, deps);
+  await echoStage(ctx);
   const asr = describeAsr(cfg);
   emit({ t: "asr", cloud: asr.cloud, name: asr.name });
 
@@ -150,6 +155,7 @@ export async function resummarizePipeline(
   ctx.promptSent = from.layers.prompt;
   ctx.clips = from.clips;
   ctx.refineOn = from.layers.refine;
+  ctx.echo = from.layers.echo;
   log(`summary only: ${ctx.segments.length} segments from the note (${from.asrModel})${ctx.refineOn ? "" : ", not proofread yet"}`);
   speakerLabelsStage(ctx);
   await llmPhase(ctx, ctx.refineOn ? [summaryStage, termHintsStage] : WITH_LLM);
@@ -276,6 +282,8 @@ function newContext(cfg: Config, input: RunInput, log: (m: string) => void, emit
     prompt: "",
     used: [],
     promptSent: false,
+    mic: null,
+    echo: undefined,
     asrLabel: "",
     results: [],
     multi: [],

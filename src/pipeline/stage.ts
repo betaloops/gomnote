@@ -5,6 +5,7 @@
  */
 import type { MeetingNote } from "../domain/summarize/note.js";
 import type { loadAudio } from "../adapters/audio/decode.js";
+import type { cancelEcho } from "../adapters/echo/cancel.js";
 import type { createAsrEngine } from "../adapters/asr/engine.js";
 import type { TrackResult, transcribeTrack } from "./transcribe.js";
 import type { Config } from "../core/config.js";
@@ -51,6 +52,7 @@ export interface PipelineDeps {
   /** Silero VAD model file (throws when not downloaded). */
   vadModel: (cfg: Config) => string;
   loadAudio: typeof loadAudio;
+  cancelEcho: typeof cancelEcho;
   transcribeTrack: typeof transcribeTrack;
   identifySpeakers: typeof identifySpeakers;
   resolveLlm: (cfg: Config) => ReturnType<typeof resolveLlm>;
@@ -84,6 +86,12 @@ export interface RunContext {
   used: string[];
   /** The prompt reached the engine (recorded in the note's layers). */
   promptSent: boolean;
+
+  // ── echo stage ──
+  /** The mic as ASR gets it, decoded by the echo stage and emptied once used; null = read the file. */
+  mic: Pcm | null;
+  /** What the echo stage found (recorded in the note's layers); undefined = not looked at, or it failed. */
+  echo: "none" | "removed" | undefined;
 
   // ── ASR ──
   asrLabel: string;

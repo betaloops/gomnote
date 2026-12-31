@@ -313,7 +313,13 @@ function downloads(task: Task, x: Service, s: AiSettings, m: ModelsView): Html {
 
 /** The models every recording needs have names nobody chose: say what they do. */
 const shownName = (i: ModelItem): string =>
-  i.id === "silero-vad" ? tr("Speech detection model") : i.id === "campplus" ? tr("Speaker voices model") : i.name;
+  i.id === "silero-vad"
+    ? tr("Speech detection model")
+    : i.id === "campplus"
+      ? tr("Speaker voices model")
+      : i.kind === "echo"
+        ? tr("Echo removal model")
+        : i.name;
 
 function downloadLine(i: ModelItem, takesOver: boolean): Html {
   const cancel = html`<button class="link" data-action="cancelDownload" data-id="${i.id}">${tr("Cancel")}</button>`;

@@ -28,6 +28,9 @@ const SUMMARY = {
   sections: [{ heading: "Ngân sách", points: [{ text: "Chốt giữ budget", time: "00:00:01" }] }],
 };
 
+/** What the fake echo cancelling returns. */
+const CLEAN = new Float32Array(16000 * 3);
+
 function setup(
   o: {
     llm?: "local" | "api" | "none";
@@ -37,11 +40,15 @@ function setup(
     asrFails?: boolean;
     /** Seconds of speech on the computer's side; 0 = nobody there, no segment either. */
     themSec?: number;
+    /** The mic has the speakers in it; "fails" = cancelling throws. */
+    echo?: boolean | "fails";
   } = {},
 ) {
   const order: string[] = [];
   /** Tracks whose voices were told apart, per run. */
   const split: string[][] = [];
+  /** Tracks that kept what near-live transcribed. */
+  const kept: string[] = [];
   const cfg: Config = defaultConfig();
   cfg.paths.outputDir = tmp;
   cfg.paths.glossaryFiles = [path.join(tmp, "glossary.json")];
@@ -80,8 +87,16 @@ function setup(
     createAsrEngine: async () => engine,
     vadModel: () => "/vad.onnx",
     loadAudio: async () => ({ samples: new Float32Array(16000 * 3), sampleRate: 16000 }),
-    transcribeTrack: async (track, _pcm, asr, opts) => {
-      order.push(`transcribe:${track}`);
+    cancelEcho: async (_c, mic, _them, opt) => {
+      order.push("echo");
+      if (o.echo === "fails") throw new Error("not downloaded");
+      if (!o.echo) return null;
+      opt?.onProgress?.(1, 1);
+      return { pcm: { ...mic, samples: CLEAN }, sec: 60 };
+    },
+    transcribeTrack: async (track, pcm, asr, opts) => {
+      order.push(`transcribe:${track}${pcm.samples === CLEAN ? ":clean" : ""}`);
+      if (opts.covered) kept.push(track);
       if (o.asrFails) throw new Error("whisper crashed");
       // Like the real loop: the engine is asked only for speech outside what near-live covered.
       if (!opts.covered) await asr.transcribe(Buffer.alloc(0));
@@ -96,7 +111,7 @@ function setup(
     },
     identifySpeakers: async (_c, tracks, segments) => {
       order.push("speakers");
-      split.push(tracks.map((t) => t.track));
+      split.push(tracks.map((t) => (t.pcm.samples === CLEAN ? `${t.track}:clean` : t.track)));
       const nam: MeetingSpeaker = {
         id: "S1",
         track: "them",
@@ -137,7 +152,7 @@ function setup(
       (e) => events.push(e),
       deps,
     );
-  return { run, resummarize, order, split, events, logs, cfg };
+  return { run, resummarize, order, split, kept, events, logs, cfg };
 }
 
 describe("runPipeline stage order", () => {
@@ -189,7 +204,7 @@ describe("several people on one mic", () => {
   });
 
   it("in a call the mic is the user, unless they say it is shared", async () => {
-    const { run, split } = setup();
+    const { run, split } = setup({ echo: "fails" });
     await run({ tracks });
     await run({ tracks, sharedMic: true });
     expect(split).toEqual([["them"], ["me", "them"]]);
@@ -353,5 +368,63 @@ describe("summary only (Tóm tắt lại)", () => {
     expect(note.summaries!.map((v) => v.llmModel)).toEqual(["local:a", "local:b"]);
     expect(note.summaries![0]!.summary).not.toBeNull();
     expect(note.segments[0]).toMatchObject({ text: "cái project này SLA đang trễ" });
+  });
+});
+
+describe("the speakers in the mic (no headphones)", () => {
+  const both = () => ["me", "them"].map((track) => ({ track: track as "me" | "them", file: path.join(tmp, `${track}.opus`) }));
+  const live = (): RunInput["live"] => {
+    const one = { segments: [], covered: [{ start: 0, end: 30 }], redo: [], stale: 0 };
+    return { me: one, them: one };
+  };
+  const note = () => readNoteJsonFile(path.join(tmp, "m.note.json"));
+
+  it("are taken out before the engine starts; the mic is transcribed again, the other side keeps near-live", async () => {
+    const s = setup({ llm: "none", echo: true });
+    await s.run({ tracks: both(), live: live() });
+    expect(s.order.slice(0, 4)).toEqual(["echo", "transcribe:me:clean", "asr:start", "transcribe:them"]);
+    expect(s.kept).toEqual(["them"]);
+    expect(s.events.map((e) => e.t).slice(0, 3)).toEqual(["echo", "echo", "asr"]);
+    expect(note().layers.echo).toBe("removed");
+    expect(note().warnings.join()).toContain("was removed");
+  });
+
+  it("none found: near-live is kept for both, and the note says nothing about headphones", async () => {
+    const s = setup({ llm: "none" });
+    await s.run({ tracks: both(), live: live() });
+    expect(s.order.slice(0, 3)).toEqual(["echo", "transcribe:me", "transcribe:them"]);
+    expect(s.kept).toEqual(["me", "them"]);
+    expect(note().layers.echo).toBe("none");
+    expect(note().warnings.join()).not.toMatch(/headphones/);
+  });
+
+  it("a failure is not fatal: the mic as recorded, with the headphones warning", async () => {
+    const s = setup({ llm: "none", echo: "fails" });
+    await s.run({ tracks: both(), live: live() });
+    expect(s.kept).toEqual(["me", "them"]);
+    expect(note().layers.echo).toBeUndefined();
+    expect(note().warnings.join()).toMatch(/Without headphones/);
+    expect(s.logs.join("\n")).toContain("echo failed: not downloaded");
+  });
+
+  it("voices on a shared mic are told apart on the cleaned mic", async () => {
+    const s = setup({ llm: "none", echo: true });
+    await s.run({ tracks: both(), sharedMic: true });
+    expect(s.split).toEqual([["me:clean", "them"]]);
+  });
+
+  it("is not looked for in one file, nor when turned off", async () => {
+    const s = setup({ llm: "none", echo: true });
+    await s.run();
+    s.cfg.echo.enabled = false;
+    await s.run({ tracks: both() });
+    expect(s.order).not.toContain("echo");
+  });
+
+  it("summarized again, the note still knows", async () => {
+    const s = setup({ echo: true });
+    await s.run({ tracks: both() });
+    await s.resummarize();
+    expect(note().layers.echo).toBe("removed");
   });
 });

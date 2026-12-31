@@ -28,6 +28,8 @@ export type PipelineEvent =
   | { t: "hello"; v: number }
   /** The ASR engine is being loaded (local) or connected to (cloud). */
   | { t: "asr"; cloud: boolean; name: string }
+  /** The mic is checked for the sound of the speakers (`total` 0), then cleaned: `done` of `total` minutes. */
+  | { t: "echo"; done: number; total: number }
   /** Chunks of one track: `done` of `total` transcribed (0 when the track starts). */
   | { t: "transcribe"; track: Track; done: number; total: number }
   | { t: "speakers" }
@@ -68,7 +70,18 @@ export function emitterFromEnv(): Emit {
   return emit;
 }
 
-const KINDS = new Set<PipelineEvent["t"]>(["hello", "asr", "transcribe", "speakers", "lexicon", "refine", "llm-load", "summary", "note"]);
+const KINDS = new Set<PipelineEvent["t"]>([
+  "hello",
+  "echo",
+  "asr",
+  "transcribe",
+  "speakers",
+  "lexicon",
+  "refine",
+  "llm-load",
+  "summary",
+  "note",
+]);
 
 /** One line of the channel → an event, or null (blank, not JSON, unknown kind: ignored, see header). */
 export function parsePipelineEvent(line: string): PipelineEvent | null {

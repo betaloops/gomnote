@@ -9,7 +9,9 @@ sits behind a JSON-lines protocol (`src/core/recorder.ts`: `pcm`, `level`, `warn
 **Consequences.**
 - When `desktopCapturer` hits its limits (notification sounds, Spotify leaking in), it is replaced by a native helper without changing the layers above.
 - Loopback captures every sound the machine plays: the app must not play any sound while recording; the user is reminded to turn off music/notifications.
-- No echo cancellation: handled by requiring headphones (no AEC in v1).
+- The mic also records the speakers when no headphones are worn. That echo is removed **after the meeting**, from what speech recognition gets, with the computer's
+  track as the reference: a linear filter, then DTLN-aec (MIT), on the device ([design/echo.md](../design/echo.md)). `me.opus` stays as recorded. Not while recording, and
+  never through the system's voice processing. Headphones still give the best transcript, so the app keeps asking for them.
 - Mic and loopback are two independent streams → their clocks can drift; both go through one 16 kHz `AudioContext` and `aligner.ts`
   pads/drops when drift > 150 ms. Gaps are written as silence so file time = meeting time.
 - The mic opens **without** voice processing, so it doesn't fight the call app for the mic.

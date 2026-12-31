@@ -10,6 +10,8 @@ import type { ProcessingPhase, ProcessingStep } from "../electron/ipc/views.js";
 /** Which model the step runs on (the UI names it under the progress line); null = keep the current one. */
 export function stagePhase(e: PipelineEvent): ProcessingPhase | null {
   switch (e.t) {
+    case "echo":
+      return "echo";
     case "asr":
     case "transcribe":
       return "asr";
@@ -31,6 +33,10 @@ export function stagePhase(e: PipelineEvent): ProcessingPhase | null {
 /** null: the event changes nothing on screen (keep the current line). */
 export function stageLabel(e: PipelineEvent): string | null {
   switch (e.t) {
+    case "echo":
+      return e.total
+        ? t("Removing the sound of the speakers from the mic · {done}/{total} minutes", { done: e.done, total: e.total })
+        : t("Checking the mic for the sound of the speakers…");
     case "asr":
       return e.cloud ? t("Connecting to {name}…", { name: e.name }) : t("Loading the speech recognition model…");
     case "transcribe": {
@@ -72,6 +78,12 @@ export function stageLabel(e: PipelineEvent): string | null {
 /** The step an event belongs to: its key, title and progress. null = not a step (hello). */
 export function stepOf(e: PipelineEvent): Pick<ProcessingStep, "key" | "title" | "detail"> | null {
   switch (e.t) {
+    case "echo":
+      return {
+        key: "echo",
+        title: e.total ? t("Remove the sound of the speakers from the mic") : t("Check the mic for the sound of the speakers"),
+        detail: e.total ? t("{done}/{total} minutes", { done: e.done, total: e.total }) : undefined,
+      };
     case "asr":
       return {
         key: "asr",

@@ -90,6 +90,8 @@ export interface MeetingDetail extends MeetingItem {
   speakers: SpeakerView[];
   /** Warnings written into the note (pipeline). */
   noteWarnings: string[];
+  /** The sound of the speakers was taken out of the mic before transcribing. */
+  echoRemoved: boolean;
   /** Capture warnings recorded during the session. */
   captureWarnings: WarnCode[];
   asrModel: string | null;
@@ -277,6 +279,7 @@ export function getMeeting(root: string, id: string, sync = NO_SYNC): MeetingDet
       hasClip: !!clips && fs.existsSync(path.join(clips, `${sp.id}.wav`)),
     })),
     noteWarnings: note.warnings,
+    echoRemoved: note.layers?.echo === "removed",
     captureWarnings: [...new Set(meta.warnings.map((w) => w.code))],
     asrModel: note.asrModel ?? null,
     llmModel: note.llmModel ?? null,

@@ -38,13 +38,13 @@ src/
                interfaces + data: asr.ts (AsrEngine), llm.ts (LLMProvider), recorder.ts (recorder protocol, RecorderSource),
                live.ts (near-live worker events), cloud.ts (CloudClient: the optional account), custom.ts ("Custom": a service by its base URL), data.ts (session.json, note.json, voices, glossary, folders, summary templates)
   domain/      pure logic, no I/O: prompts/ (all text sent to the LLM, built-in summary templates), vad/ (chunker, speech regions),
-               asr/ (hallucination, confidence), lang/ (layers 1/3/4, term suggestions while recording, context guessing), speaker/ (clustering,
+               asr/ (hallucination, confidence), lang/ (layers 1/3/4, term suggestions while recording, context guessing), echo/ (delay, linear filter), speaker/ (clustering,
                voice library, vectors), output/ (notes, diff, action items, PDF page), summarize/ (summary, structured notes, template suggestion),
                live/ (chunk plan, valve), meeting-detect/ (detector, popup), recorder/ (aligner, level, parts), folders/, account/ (Pro feature states), sync/ (recovery code, meeting ↔ parts, merging meetings and the library)
   adapters/    interface implementations, with I/O; one subfolder per adapter: asr/ (whisper-local/, openai-compatible/,
                soniox/ (async + real-time protocol), hosted/ (our own, for Pro) + engine.ts), llm/ (anthropic/, openai/, llama-local/, claude-code/, cloud/ (our own, for Pro) + index.ts, apis.ts,
                sse.ts), custom-service.ts (what a "Custom" service offers), recorder/ (session, opus, join + desktop-capturer/ (Electron source, used only by electron/), mock/ (audio-mock),
-               native-helper/ (JSON-lines)), audio/, vad/silero, speaker/ (CAM++, diarize, provisional names), models/ (registry, RAM gate,
+               native-helper/ (JSON-lines)), audio/, vad/silero, echo/ (DTLN-aec, removing the speakers from the mic), speaker/ (CAM++, diarize, provisional names), models/ (registry, RAM gate,
                free-port), meeting-detect/ (helper), cloud/ (client of the project's server, sign-in listener, relay for our own models and what their errors mean, encryption of synced data), dataset/, storage/ (data file repos: SessionRepo, NoteRepo, VoiceRepo,
                GlossaryRepo + LexiconRepo, FolderRepo, TemplateRepo)
   pipeline/    runner.ts (stage order), stage.ts (RunContext, PipelineDeps), stages/, transcribe.ts (ASR loop, shared

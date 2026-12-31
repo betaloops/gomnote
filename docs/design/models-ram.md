@@ -35,7 +35,7 @@ English in the Vietnamese window. Each block has two dropdowns, the service and 
 - **Claude and Anthropic API are two services**, although the same company and the same models: one is the user's Claude plan through the Claude Code on this
   computer (`claude-code`), the other an API key billed by use (`anthropic`). So the choice says how it is paid. Claude has nothing to connect: its card shows
   only while it is chosen, says whether Claude Code was found, and how to install it. Whether it is signed in is not checked. Neither ever takes over from the other.
-- **Models on this computer**: the downloaded models with size and delete, disk space, the models folder. The required ones (VAD, CAM++) download
+- **Models on this computer**: the downloaded models with size and delete, disk space, the models folder. The required ones (VAD, CAM++, DTLN-aec) download
   unseen and only show when that failed, named by what they do.
 
 ### The stand-in
@@ -64,7 +64,7 @@ A service that is chosen but not connected (no key, Claude Code not found, Custo
 
 Behind it:
 - The registry has `name` (display name, not translated), `recommended`, `legacy` (a replaced model: shown with the label "Old version"; none at the moment),
-  `required` (Silero VAD, CAM++: no delete button). Config stores the **id**; `modelName()` for the UI, `modelLabel()` unchanged
+  `required` (Silero VAD, CAM++, DTLN-aec: no delete button). Config stores the **id**; `modelName()` for the UI, `modelLabel()` unchanged
   (logs, engine label in note.json, read by the lab).
 - `pullModel` (shared by CLI and app): SHA-256 computed **during download** (no rereading several GB), resumes `.part` with HTTP
   `Range` (if the server ignores Range, it downloads again from the start), `AbortSignal` (cancel keeps `.part`), checks disk space first
@@ -82,7 +82,7 @@ Behind it:
 
 Once the user agreed in the onboarding ([the AI models step](app.md#the-ai-models-step)), the app downloads the models it needs by itself (nobody has to run
 `npm run cli -- models pull`), shows progress in several places, and doesn't block the user.
-- **What, in which order** (`neededModels`, pure, tested): required components (VAD, CAM++, ~30 MB total) → the chosen whisper
+- **What, in which order** (`neededModels`, pure, tested): required components (VAD, CAM++, DTLN-aec, ~40 MB total) → the chosen whisper
   (if `asr.engine = whisper-local`) → local LLM (if `llm.provider = local`, or `auto` with no API key:
   `AiSettingsService.usesLocalLlm`). The transcript comes earliest; the LLM is only needed after the meeting. Custom models (paths) are not downloaded.
 - **When** (`ModelManager.ensure`): "Download" in the onboarding (`begin`; downloads while permissions are granted); every app launch; when AI settings change (e.g. switching to the local LLM). Test mode (screenshot, selftest,
@@ -90,8 +90,8 @@ Once the user agreed in the onboarding ([the AI models step](app.md#the-ai-model
 - **Put off** ("Later" or "Skip" in the onboarding: `postpone`, `app-state.json.modelsLater`) → `ensure` starts only the small ones, `AppState.modelsLater` has the size of the rest, and notes wait
   (`queueWait`). It ends with "Download" on the home page (`accept`), or with a model downloaded in Settings: the models every meeting needs come along, the local LLM only
   if it is the one asked for.
-- **The small ones are silent** (`required`, 30 MB together): never asked about, not put off by "Later", no progress line, cannot be stopped. A network failure is retried unseen (a waiting
-  meeting says what it waits for); any other failure shows in the sidebar and in Settings, and "Download" there brings only that one.
+- **The small ones are silent** (`required`, 40 MB together): never asked about, not put off by "Later", no progress line, cannot be stopped. A network failure is retried unseen (a waiting
+  meeting says what it waits for; it does not wait for DTLN-aec); any other failure shows in the sidebar and in Settings, and "Download" there brings only that one.
 - **Without the local LLM** (a computer with little memory): it stays the chosen text model but counts as stopped by the user (`modelsHeld`). Notes then have a transcript and
   no summary, and say why: a missing local model is a reason (`resolveLlm`), not an error, because it is found out after the speech recognition.
 - **User cancels** a model that is downloading/waiting → recorded in `app-state.json.modelsHeld`, not downloaded again automatically (even on later launches)

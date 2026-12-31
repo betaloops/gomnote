@@ -15,7 +15,7 @@ export interface ModelEntry {
   id: string;
   /** Shown in the app (Cài đặt → Model AI, model pickers). Not translated: product names. */
   name: string;
-  kind: "whisper" | "vad" | "llm" | "speaker";
+  kind: "whisper" | "vad" | "llm" | "speaker" | "echo";
   file: string;
   url: string;
   sha256: string;
@@ -125,6 +125,26 @@ export const MODELS: ModelEntry[] = [
     license: "Apache-2.0",
     source: "3D-Speaker CAM++ zh-en common advanced (Apache-2.0), ONNX by sherpa-onnx",
   },
+  // Echo cancellation (adapters/echo/): DTLN-aec, 128 units, two nets used together. By Nils L. Westhausen (MIT, LICENSE
+  // of github.com/breizhn/DTLN-aec read 2026-12-31), published as tflite; ONNX conversion from the Anarlog repo (MIT,
+  // read the same day), pinned to a commit.
+  ...([1, 2] as const).map(
+    (n): ModelEntry => ({
+      id: `dtln-aec-${n}`,
+      name: `DTLN-aec (echo, ${n}/2)`,
+      required: true,
+      kind: "echo",
+      file: `dtln_aec_128_${n}.onnx`,
+      url: `https://github.com/fastrepl/anarlog/raw/684e6daed223dfeabba75e88115ba0901827f938/crates/aec/data/models/model_128_${n}.onnx`,
+      sha256:
+        n === 1
+          ? "a060e46a6bebed03d6360262d814851dc6c2806cec7c1b6a388e617cae7c082c"
+          : "6b6e312f701a3fad2aac2981ca1ed978d25dffa0bc8da9f33235a2e91f56705a",
+      bytes: n === 1 ? 2004506 : 5285219,
+      license: "MIT",
+      source: "DTLN-aec by Nils L. Westhausen (MIT), ONNX conversion by Anarlog (MIT)",
+    }),
+  ),
 ];
 
 export function assertLicenseAllowed(entry: Pick<ModelEntry, "id" | "license">): void {

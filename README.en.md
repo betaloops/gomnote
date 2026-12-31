@@ -156,7 +156,7 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   (`~/Library/Application Support/gomnote/dataset/`).
 - **Tell everyone in the meeting that you are recording.** Voice is personal data
   (in Vietnam: the Law on Personal Data Protection, 91/2025/QH15).
-- Wear headphones: without them the mic also picks up the speakers.
+- Wear headphones: without them the mic also picks up the speakers. When making the notes, the app removes that sound from "Me" on your computer; the transcript while recording still has it.
 
 ## Contributing
 

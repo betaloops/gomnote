@@ -228,6 +228,8 @@ export interface NoteLayers {
   lexicon: boolean;
   refine: boolean;
   summary: boolean;
+  /** The speakers' sound in the mic: there was none, or it was removed before ASR. Absent: not looked at (or it failed). */
+  echo?: "none" | "removed";
 }
 
 /** Structured twin of the .md note (`<note>.note.json`), read by the app UI. */

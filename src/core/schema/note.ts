@@ -15,7 +15,13 @@ const NOTE_MIGRATIONS: Migration[] = [];
 
 export const track = z.enum(["me", "them", "mixed"]);
 
-export const layers = z.looseObject({ prompt: z.boolean(), lexicon: z.boolean(), refine: z.boolean(), summary: z.boolean() });
+export const layers = z.looseObject({
+  prompt: z.boolean(),
+  lexicon: z.boolean(),
+  refine: z.boolean(),
+  summary: z.boolean(),
+  echo: z.enum(["none", "removed"]).optional().catch(undefined),
+});
 
 export const segment = z.looseObject({
   id: z.string(),

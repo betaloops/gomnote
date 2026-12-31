@@ -122,7 +122,7 @@ x64, installed ([release.md](release.md#windows-installer)) or run from source. 
   CLI/pipeline errors and warnings (`RamError`, `SlowLlmError`, API errors, warnings in note.json, the "no LLM" reason, Soniox status
   while recording) also follow the UI language: the app passes `<PREFIX>_UI_LANG` to every child process (`AiSettingsService.childEnv`, `plainEnv` in main.ts),
   `cli/index.ts` calls `setLang`; run from a terminal it is English. Text already written to disk (errors in session.json, warnings in
-  note.json) keeps the language of that run: the renderer detects the headphones warning with `/tai nghe|headphones/`. Backend modules import
+  note.json) keeps the language of that run: the renderer detects the headphones warning with `/tai nghe|headphones/` (echo removed: `layers.echo`, not the text). Backend modules import
   `t as tr` (pipeline/runner.ts has a timing function named `t`); the test picks this name up from the import line. Not translated: LLM prompts (summarize,
   refine, term-hints, layer 1 sentence), log lines (gomnote-lab reads them; progress for the app goes through a separate event channel, see `src/core/pipeline-events.ts`), the label of an unnamed voice ("Người mới N" / "Speaker N", in the language of the notes), the line "_Chưa có tóm tắt…_" (No summary yet…) in
   the .md (meetings.ts looks for exactly this text). The "already in tag" error is compared via `TermExistsError`, not by text.
@@ -182,7 +182,7 @@ Before the permissions, so the download runs while they are granted.
   **Not measured yet**: computers with 8 or 12 GB, whisper `large-v3` beside a call on 8 GB included. The chip is not looked at: no measurements to base it on.
 - No smaller local text model for less memory: Qwen3.5-4B was tried and gets decisions and people wrong ([llm.md](llm.md#a-smaller-local-model-qwen35-4b-is-not-good-enough)).
 - **Speech model**: Whisper on this computer on every computer; behind a link "Use Gomnote AI or Soniox instead". With one of them Whisper is not downloaded. The small
-  models every recording needs (30 MB) are not asked about: when they are all that is missing the button is "Continue". With Soniox and no key the step says that the notes wait for it.
+  models every recording needs (40 MB) are not asked about: when they are all that is missing the button is "Continue". With Soniox and no key the step says that the notes wait for it.
 - **Gomnote AI can be chosen here without Pro**, for both models, unlike in Settings (a lock): someone who is about to get it would otherwise download gigabytes for nothing. An (i) beside
   it opens the shared Pro dialog, here without its sign-in and upgrade buttons: both come after the onboarding, in Settings → Profile. Once chosen, the card says so, and what happens until then: speech = recordings are kept and the notes wait, text =
   transcript without a summary. It is the state of an account whose Pro ended ([cloud-llm.md](cloud-llm.md#in-the-window)), and works by itself once Pro is there. Not in a build without

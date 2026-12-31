@@ -221,15 +221,16 @@ describe("ModelManager", () => {
 
 describe("automatic model downloads", () => {
   const LOCAL = ["silero-vad", "campplus", "large-v3", "qwen3.5-9b"];
+  const SMALL = ["silero-vad", "campplus", "dtln-aec-1", "dtln-aec-2"];
 
   it("needs the small ones first, then whisper, then the local LLM; nothing an engine does not use", () => {
-    expect(neededModels(cfg, { localLlm: true })).toEqual(LOCAL);
-    expect(neededModels(cfg, { localLlm: false })).toEqual(["silero-vad", "campplus", "large-v3"]);
+    expect(neededModels(cfg, { localLlm: true })).toEqual([...SMALL, "large-v3", "qwen3.5-9b"]);
+    expect(neededModels(cfg, { localLlm: false })).toEqual([...SMALL, "large-v3"]);
     cfg.asr.engine = "soniox";
-    expect(neededModels(cfg, { localLlm: false })).toEqual(["silero-vad", "campplus"]);
+    expect(neededModels(cfg, { localLlm: false })).toEqual(SMALL);
     cfg.asr.engine = "whisper-local";
     cfg.asr.model = "/somewhere/custom.bin"; // a custom model is not downloadable
-    expect(neededModels(cfg, { localLlm: false })).toEqual(["silero-vad", "campplus"]);
+    expect(neededModels(cfg, { localLlm: false })).toEqual(SMALL);
   });
 
   it("ensure lines up what is missing, in order, and leaves alone what the user cancelled", async () => {
