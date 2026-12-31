@@ -24,6 +24,7 @@ BlueOak-1.0.0, CC0-1.0, CC-BY-4.0, Unlicense, Python-2.0).
 | Whisper large-v3 / large-v3-turbo / small (ggml) | weights © OpenAI; ggml conversion published by the whisper.cpp project on Hugging Face (`ggerganov/whisper.cpp`) | MIT |
 | Silero VAD v6.3 (ONNX) | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) | MIT — Copyright (c) 2020-present Silero Team |
 | CAM++ speaker embedding, zh-en common advanced (ONNX) | © Alibaba Tongyi Lab (3D-Speaker), [ModelScope `iic/speech_campplus_sv_zh_en_16k-common_advanced`](https://www.modelscope.cn/models/iic/speech_campplus_sv_zh_en_16k-common_advanced); ONNX export published by [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (Apache-2.0) | Apache-2.0 |
+| DTLN-aec, 128 units (ONNX, two files) | by Nils L. Westhausen ([breizhn/DTLN-aec](https://github.com/breizhn/DTLN-aec)); ONNX conversion from the Anarlog project | MIT |
 
 Models are verified by SHA-256 and checked against a license whitelist
 (MIT / Apache-2.0 / BSD / CC-BY) in `src/adapters/models/registry.ts`.

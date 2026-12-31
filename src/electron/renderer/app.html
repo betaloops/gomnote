@@ -21,13 +21,16 @@
       </label>
       <nav id="nav" class="nav" aria-label="Navigation"></nav>
       <span class="grow"></span>
-      <button type="button" id="sideSync" class="side-sync" data-action="syncPane" hidden></button>
       <button type="button" id="profileBtn" class="side-foot" data-action="profileMenu" title="Profile and settings" aria-haspopup="true" aria-expanded="false">
         <span id="footAvatar" class="avatar me"></span>
         <span class="foot-text"><span class="foot-title"><span id="footName"></span><span id="footPro" class="pro-tag" hidden>Pro</span></span><span id="sideFoot" class="foot-sub"></span></span>
         <span id="footBadge" class="badge" hidden></span>
         <svg class="foot-caret" viewBox="0 0 16 16" aria-hidden="true"><path d="M5 6.2L8 3.2l3 3M5 9.8l3 3 3-3"/></svg>
       </button>
+      <div class="side-status">
+        <button type="button" id="sideSync" class="side-sync" data-action="syncPane" hidden></button>
+        <span id="sideVersion" class="side-version"></span>
+      </div>
     </aside>
     <main class="main">
       <header id="topbar" class="topbar drag"></header>

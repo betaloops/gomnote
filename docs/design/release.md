@@ -69,7 +69,7 @@ Gomnote. The script reads the fuses back, and stops when a new Electron has one 
   switch (`electron/main/launch-switches.ts`), also harmless ones like `--disable-gpu`. Not on Windows: its microphone permission is one for all desktop programs, so there is
   nothing to borrow, and Windows itself may add arguments.
 - Not covered: a program that may change the files inside the app.
-- Tried on an ad-hoc build: the first and the last are blocked; near-live, notes with the local models, quitting and a crash halfway work. **Not tried yet**: a Developer ID build, Windows.
+- Tried on an ad-hoc build: the first and the last are blocked; near-live, notes with the local models, quitting and a crash halfway work. A Developer ID build starts, updates itself and keeps its permissions. **Not tried yet**: Windows.
 
 ## Signature
 
@@ -81,8 +81,7 @@ The app is notarized and stapled first, then the dmg: the app opens offline afte
 
 - Tried, ad-hoc build copied out of the dmg into a folder with spaces, M1 with macOS 26: onboarding, audio-mock recording, pipeline with large-v3-turbo,
   speakers and the local LLM; the signature stays valid after use. dmg 154 MB, app 424 MB.
-- Developer ID signature and notarization: 0.1.0 built that way. **Not tried yet**: real mic + system audio from the release bundle, permissions kept after a real
-  update, a Mac without dev tools, macOS 14/15.
+- Developer ID signature and notarization: 0.1.0 built that way. **Not tried yet**: real mic + system audio from the release bundle, a Mac without dev tools, macOS 14/15.
 
 ## Windows installer
 

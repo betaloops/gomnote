@@ -179,7 +179,7 @@ const BUSY_AFTER_MS = 2000;
 /** Of a meeting that stays unsynced although sync works (the mark on it says why). */
 const LEFT_OUT: ReadonlySet<SyncMark | null> = new Set<SyncMark>(["too-large", "newer", "unreadable", "broken", "kept"]);
 
-/** The line above the profile button; only while sync is on here. */
+/** Below the profile button, in one row with the version; only while sync is on here. */
 export function renderSideSync(): void {
   const el = $<HTMLButtonElement>("#sideSync");
   if (!el) return;
@@ -191,17 +191,17 @@ export function renderSideSync(): void {
   const busy = !!s?.progress && Date.now() - S.syncBusyAt >= BUSY_AFTER_MS;
   const now = healthHere(s && !busy ? { ...s, progress: null } : s);
   const out = S.meetings.filter((m) => LEFT_OUT.has(m.sync)).length;
-  const text =
-    now.dot === "bad"
-      ? tr("Not everything is synced")
-      : now.dot === "idle"
-        ? tr("Sync is on")
-        : now.dot === "ok" && out
-          ? tr("Synced, except {n} meetings", { n: out })
-          : now.text;
+  const except = now.dot === "ok" && out ? tr("Synced, except {n} meetings", { n: out }) : "";
+  // The row is narrow: a few words here, the whole of it in the tooltip.
+  const text = {
+    bad: tr("Not fully synced"),
+    idle: tr("Sync is on"),
+    busy: tr("Syncing…"),
+    ok: except ? tr("Synced, except {n}", { n: out }) : tr("Synced"),
+  }[now.dot];
   const icon = now.dot === "bad" ? ICON.unsynced : now.dot === "busy" ? ICON.sync : ICON.cloud;
   el.classList.toggle("warn", now.dot === "bad");
-  el.title = now.dot === "bad" || now.dot === "ok" ? now.text : tr("Open Settings → Sync");
+  el.title = now.dot === "idle" ? tr("Open Settings → Sync") : except ? `${except} · ${now.text}` : now.text;
   setHtml(el, html`${icon}<span>${text}</span>`);
 }
 

@@ -147,6 +147,7 @@ const prefs = new PrefsFile(path.join(appSupportDir(), "app-state.json"), isolat
 
 const store = new Store({
   appName: APP.name,
+  appVersion: app.getVersion(),
   recording: null,
   stopped: null,
   busy: null,

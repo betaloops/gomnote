@@ -75,7 +75,7 @@ The page is the content, not the containers around it. Every screen follows the 
 
 Bottom of the sidebar (`renderer/app/profile-menu.ts`): avatar with initials, name, and one line below it. That line is, in this order: notes being
 created, model download, no summary model, the account's email, the summary model. A badge counts the terms waiting for review.
-The state of sync is not in it: it has a line of its own right above ([sync.md](sync.md#what-the-user-sees)).
+The state of sync is not in it: it is in the small grey row below ([sync.md](sync.md#what-the-user-sees)), at the left, with the version of the app (`AppState.appVersion`) at the right.
 
 A click opens a card above the button: name with the plan as a small tag ([pro.md](pro.md#entitlements)), email, Upgrade to Pro (not with Pro), Edit profile, Settings (Preferences), AI models with the
 model in use, Suggested terms when some wait, Sign in / Sign out.
@@ -267,7 +267,7 @@ Every copy tells the user about a new version; the installed app on macOS also [
   window), install on quit without reopening, a file with another signature refused → notice. Such a test needs `ShipIt` signed without the hardened runtime: ad-hoc has
   no Team ID, so library validation keeps it from loading its frameworks, and launchd restarts it for ever (`launchctl remove <bundle id>.ShipIt`; its log is in
   `~/Library/Caches/<bundle id>.ShipIt/`).
-- **Not tried yet**: between two notarized releases, whether the permissions stay, the real download from GitHub.
+- Tried between two notarized builds (0.1.0 → 0.2.0), downloaded from GitHub: installed, and macOS did not ask for the permissions again.
 - Windows: notice only. Needs a signing certificate first, to know that a downloaded setup is ours.
 
 ### main's stdout can break

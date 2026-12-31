@@ -84,7 +84,7 @@ export function toggleProfileMenu(): void {
   showMenu(button(), [card()], { above: true });
 }
 
-/** The button, the line of sync above it, and the card when it is open: app state changed. */
+/** The button, the row below it (sync, version), and the card when it is open: app state changed. */
 export function renderFoot(): void {
   renderSideSync();
   const st = S.st;
@@ -96,6 +96,9 @@ export function renderFoot(): void {
   setHtml($("#footAvatar")!, avatar());
   $("#footName")!.textContent = who();
   $("#footPro")!.hidden = plan()?.state !== "available";
+  const version = $("#sideVersion")!;
+  version.textContent = st ? `v${st.appVersion}` : "";
+  version.title = st ? tr("Version {version}", { version: st.appVersion }) : "";
 
   // Under the name: what the app is busy with or missing; otherwise the email.
   const f = $("#sideFoot")!;

@@ -75,9 +75,9 @@ would get. After Pro has ended, what still works stays usable: the list of compu
 **Status.** In that pane, on this computer's line: synced, syncing (12/230), not synced with the reason. Known here, so also offline. A meeting with unsent edits has a small mark. No
 sound and no pop-up.
 
-The sidebar has the same in one line above the [profile button](app.md#profile-button), only while sync is on here; a click opens the pane. "Syncing" shows there only when a pass has been
-busy for 2 seconds, so that the line does not flicker. With a problem it says "Not everything is synced", the reason in the tooltip. Meetings that cannot be synced while the rest is
-("too large"…) are counted: "Synced, except 2 meetings". Synced meetings have no mark of their own: a mark on every row would hide the few that matter.
+The sidebar has the same below the [profile button](app.md#profile-button), in one row with the version of the app, only while sync is on here; a click opens the pane. "Syncing" shows there only when a pass has been
+busy for 2 seconds, so that the line does not flicker. The row is narrow, so it has a few words ("Synced", "Syncing…") and the tooltip the rest (time, count). With a problem it says "Not fully synced", the reason in the tooltip. Meetings that cannot be synced while the rest is
+("too large"…) are counted: "Synced, except 2". Synced meetings have no mark of their own: a mark on every row would hide the few that matter.
 
 **Stopped by itself.** A notice on Home says why and has the button to go on: the session ended, this computer was removed, everything was deleted or started over on
 another computer, Pro expired (`SyncView.stopped`). Not for what the user did on this computer (turning off, deleting, signing out). Closed, it stays closed for that reason until sync

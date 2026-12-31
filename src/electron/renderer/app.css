@@ -213,18 +213,21 @@ svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width:
 .nav-item .label { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .nav-head { display: flex; align-items: center; height: 28px; padding: 0 9px; margin-top: 18px; font-size: 12px; font-weight: 500; color: var(--muted); }
 .side-sync {
-  flex: none; display: flex; align-items: center; gap: 9px; height: 28px; padding: 0 8px; width: calc(100% - 20px);
-  margin: 6px 10px 2px; border-radius: 8px; text-align: left; font-size: 11.5px; color: var(--muted);
+  flex: 0 1 auto; min-width: 0; display: flex; align-items: center; gap: 6px; height: 24px; padding: 0 8px;
+  border-radius: 7px; text-align: left; font-size: 11px; color: var(--muted);
 }
 .side-sync[hidden] { display: none; }
 .side-sync:hover { background: var(--side-hover); }
 .side-sync.warn { color: var(--warn); }
-.side-sync svg { width: 15px; height: 15px; margin: 0 6.5px; flex: none; stroke-width: 1.3; }
+.side-sync svg { width: 14px; height: 14px; flex: none; stroke-width: 1.3; }
 .side-sync span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .side-foot {
   height: 44px; flex: none; display: flex; align-items: center; gap: 9px; padding: 0 8px; width: calc(100% - 20px);
-  margin: 0 10px 10px; border-radius: 10px; text-align: left;
+  margin: 0 10px 2px; border-radius: 10px; text-align: left;
 }
+/* One row at the very bottom: sync at the left when it is on, the version at the right (alone: at the left). */
+.side-status { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; height: 24px; margin: 0 10px 8px; }
+.side-version { flex: none; padding: 0 8px; font-size: 11px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .side-foot:hover { background: var(--side-hover); }
 .side-foot[aria-expanded="true"] { background: var(--nav-on); }
 .foot-caret { width: 12px; height: 12px; margin-left: -3px; color: var(--faint); }

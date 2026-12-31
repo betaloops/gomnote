@@ -15,7 +15,7 @@ Gomnote records meetings, so most of its data is sensitive. By default everythin
 
 | Data | Where | Leaves the machine when |
 |---|---|---|
-| Audio (`me.opus`, `them.opus`) | `~/Library/Application Support/gomnote/recordings/` | Only when you choose a cloud ASR engine (Soniox, OpenAI-compatible) |
+| Audio (`me.opus`, `them.opus`) | `~/Library/Application Support/gomnote/recordings/` | Only when you choose a cloud ASR engine (Soniox, OpenAI-compatible, or Gomnote AI: through our server, which can read it and keeps none of it) |
 | Transcript, "My notes" | `.md` / `.note.json` / `notes.md` | Sent to the chosen LLM (Anthropic, OpenAI, your own Claude Code) for refine and summary; not if you choose the "On-device" LLM. With Gomnote AI: through our server, which can read it and keeps none of it. With sync on: to our server, end-to-end encrypted |
 | Voice features (`voices.json`) | `data/`, mode 0600, no audio | Only with sync on, end-to-end encrypted (biometric data; not included in the dataset) |
 | Dataset (audio + transcript of each layer) | `dataset/`, **off by default** (enable with `--dataset`) | Never |

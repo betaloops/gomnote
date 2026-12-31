@@ -5,6 +5,8 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 
 ## [Unreleased]
 
+## [0.2.0] — 2026-12-31
+
 ### Features
 - Optional account: sign in with Google in Settings → Profile. Your name and "About you and your work" are then the same on all your computers.
   Everything on the device still works without an account, and signed out the app only asks our server for the newest version. `GOMNOTE_CLOUD_URL=` (empty) runs the app without it.
@@ -36,6 +38,7 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
   - The app has its own executable, with Gomnote's name, icon and version in the taskbar, Task Manager, notifications and About.
   - Shortcuts use Ctrl, and texts name Windows' own places (Windows Settings, Recycle Bin, the icon near the clock).
 - Profile button at the bottom of the sidebar, with profile, plan and settings. The plan is also in Settings → Profile.
+- The bottom of the sidebar shows the version of the app, in one row with the state of sync.
 - The installed app on macOS updates itself: it downloads a new version in the background, never during a recording, and installs it when you quit or click "Restart now".
 
 ### Changed

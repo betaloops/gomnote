@@ -342,6 +342,8 @@ export type SyncStep =
 
 export interface AppState {
   appName: string;
+  /** This build, x.y.z. */
+  appVersion: string;
   recording: {
     id: string;
     /** Clock time at which the meeting's 0:00 lies: breaks taken before (stop, continue) are left out. */

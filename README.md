@@ -14,8 +14,7 @@ Làm cho cách người Việt nói khi họp: tiếng Việt chèn từ tiếng
 *"deadline này gấp quá, mình review lại KPI rồi follow up với khách nhé"*.
 Dùng được cho mọi người, mọi team, mọi ngành: thuật ngữ riêng của bạn thì bạn thêm vào kho thuật ngữ.
 
-> Trạng thái: **tiền alpha**. Có app desktop để ghi âm (chạy từ source).
-> Chưa có bản cài đặt.
+> Trạng thái: **tiền alpha**. Tải bản cài ở [GitHub Releases](https://github.com/betaloops/gomnote/releases).
 
 ## Dữ liệu nằm trên máy của bạn
 
@@ -78,11 +77,25 @@ audio → Silero VAD → chunk 25–30s → whisper large-v3 (vi, chạy local, 
 
 ## Yêu cầu
 
-- **macOS**: Apple Silicon (M1 trở lên), 16 GB RAM
-- **Windows, Linux**: sắp ra mắt
+- **macOS**: macOS 14 trở lên, Apple Silicon (M1 trở lên), 16 GB RAM
+- **Windows**: Windows 10 trở lên, bản 64-bit, 16 GB RAM
+- **Linux**: sắp ra mắt
+- Máy ít hơn 16 GB RAM: vẫn nhận dạng trên máy được, phần tóm tắt thì dùng dịch vụ đám mây
 - Build từ source trên macOS: [Node.js](https://nodejs.org) ≥ 22, Xcode Command Line Tools (`xcode-select --install`), CMake (`brew install cmake`)
 
 ## Cài đặt
+
+Tải file cho máy của bạn ở [GitHub Releases](https://github.com/betaloops/gomnote/releases):
+
+- **macOS** (`.dmg`): mở file, kéo Gomnote vào Applications rồi mở app từ đó. Các bản sau app tự cập nhật.
+- **Windows** (`.exe`): chạy bộ cài, không cần quyền admin. Bộ cài chưa có chữ ký số: nếu Windows hiện "Windows protected your PC", bấm **More info** → **Run anyway**.
+  Có bản mới thì app báo để bạn tải về.
+
+Lần mở đầu tiên, app hướng dẫn thiết lập và hỏi trước khi tải các model cần dùng (whisper `large-v3` và LLM local, khoảng 9 GB; chỉ whisper, khoảng 3 GB,
+nếu dùng dịch vụ đám mây để tóm tắt hoặc máy có ít hơn 16 GB RAM).
+Mặc định tóm tắt bằng LLM local; muốn dùng Anthropic hoặc OpenAI thì nhập API key trong Cài đặt (⌘,) → Model AI.
+
+### Chạy từ source
 
 ```bash
 git clone https://github.com/betaloops/gomnote.git
@@ -91,10 +104,7 @@ npm run app
 ```
 
 Lần `npm run app` đầu tiên cài các gói npm và build `whisper-server`, `llama-server` cùng helper nhận diện cuộc họp (vài phút);
-các lần sau bỏ qua phần đã có, chỉ build lại khi phiên bản được ghim thay đổi. Lần mở đầu tiên, app hướng dẫn thiết lập và
-hỏi trước khi tải các model cần dùng (whisper `large-v3` và LLM local, khoảng 9 GB; chỉ whisper, khoảng 3 GB, nếu dùng dịch vụ đám mây để tóm tắt
-hoặc máy có ít hơn 16 GB RAM).
-Mặc định tóm tắt bằng LLM local; muốn dùng Anthropic hoặc OpenAI thì nhập API key trong Cài đặt (⌘,) → Model AI.
+các lần sau bỏ qua phần đã có, chỉ build lại khi phiên bản được ghim thay đổi.
 
 ## Dùng
 

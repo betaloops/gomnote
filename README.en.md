@@ -14,8 +14,7 @@ Built for the way Vietnamese people talk in meetings: Vietnamese with English wo
 mixed in, like "deadline", "review", "KPI" and "follow up".
 Works for anyone, any team, any industry: your own jargon goes into the term library.
 
-> Status: **pre-alpha**. There is a desktop recording app (run from source).
-> No installer yet.
+> Status: **pre-alpha**. Installers are on [GitHub Releases](https://github.com/betaloops/gomnote/releases).
 
 ## Your data stays on your computer
 
@@ -79,11 +78,25 @@ audio → Silero VAD → chunk 25–30s → whisper large-v3 (vi, runs locally, 
 
 ## Requirements
 
-- **macOS**: Apple Silicon (M1 or later), 16 GB RAM
-- **Windows, Linux**: coming soon
+- **macOS**: macOS 14 or later, Apple Silicon (M1 or later), 16 GB RAM
+- **Windows**: Windows 10 or later, 64-bit, 16 GB RAM
+- **Linux**: coming soon
+- With less than 16 GB of memory, speech recognition still runs on the computer; summaries then use a cloud service
 - To build from source on macOS: [Node.js](https://nodejs.org) ≥ 22, Xcode Command Line Tools (`xcode-select --install`), CMake (`brew install cmake`)
 
 ## Installation
+
+Get the file for your computer from [GitHub Releases](https://github.com/betaloops/gomnote/releases):
+
+- **macOS** (`.dmg`): open it, drag Gomnote into Applications and open the app from there. Later versions install themselves.
+- **Windows** (`.exe`): run the installer, no administrator needed. It is not signed yet: if Windows says "Windows protected your PC", choose **More info** → **Run anyway**.
+  The app tells you when there is a new version to download.
+
+On first launch the app walks you through setup and asks before downloading the models it needs (whisper `large-v3` and the local LLM, about 9 GB; only whisper,
+about 3 GB, if a cloud service writes the summaries or the computer has less than 16 GB of memory).
+Summaries use the local LLM by default; to use Anthropic or OpenAI instead, enter an API key in Settings (⌘,) → AI models.
+
+### Run from source
 
 ```bash
 git clone https://github.com/betaloops/gomnote.git
@@ -92,10 +105,7 @@ npm run app
 ```
 
 The first `npm run app` installs the npm packages and builds `whisper-server`, `llama-server` and the meeting detection helper
-(a few minutes); later runs skip what is already done and rebuild only when a pinned version changes. On first launch the app
-walks you through setup and asks before downloading the models it needs (whisper `large-v3` and the local LLM, about 9 GB; only whisper, about 3 GB, if a
-cloud service writes the summaries or the computer has less than 16 GB of memory).
-Summaries use the local LLM by default; to use Anthropic or OpenAI instead, enter an API key in Settings (⌘,) → AI models.
+(a few minutes); later runs skip what is already done and rebuild only when a pinned version changes.
 
 ## Usage
 
