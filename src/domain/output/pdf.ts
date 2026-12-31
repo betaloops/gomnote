@@ -95,7 +95,7 @@ export function pdfDoc(m: PdfSource, parts: PdfParts, myName: string): PdfDoc {
   }
   const when = new Date(m.createdAt);
   const locale = lang() === "vi" ? "vi-VN" : "en-GB";
-  const spoke = me && m.segments.some((s) => s.track === "me") ? [me] : [];
+  const spoke = me && m.segments.some((s) => s.track === "me" && !s.speaker) ? [me] : [];
   const named = m.speakers.flatMap((s) => (s.name ? [s.name] : []));
   return {
     title: m.title,

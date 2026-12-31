@@ -420,6 +420,18 @@ describe("sync", () => {
     expect(readSession(a).localOnly).toBeUndefined();
   });
 
+  it("a shared mic: said by the user, else read from the notes; refused while recording", () => {
+    const { svc, startRecording } = setup();
+    const dir = session("a");
+    expect(svc.get("a")!.sharedMic).toBe(false);
+    expect(svc.setSharedMic("a", true)).toEqual({ ok: true });
+    expect(readSession(dir).sharedMic).toBe(true);
+    expect(svc.get("a")!.sharedMic).toBe(true);
+    startRecording("a", dir);
+    expect(svc.setSharedMic("a", false)).toMatchObject({ ok: false });
+    expect(readSession(dir).sharedMic).toBe(true);
+  });
+
   it("notes from another computer that came in while typing are kept, with what was typed", () => {
     const { svc } = setup();
     session("a", { uid: UA });

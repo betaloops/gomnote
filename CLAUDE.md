@@ -44,7 +44,7 @@ Reasons and consequences are in the ADR in the last column. Changing a decision 
 | Mode | **Near-live** (40–60s delay), not true live. The only exception: `asr.engine: soniox` → real-time, with partial text | [0005](docs/decisions/0005-near-live.md) |
 | RAM | whisper and the local LLM **sequential, never in RAM together**: unload whisper (`finally` in `pipeline/runner.ts`) before loading the LLM | [0006](docs/decisions/0006-ram-sequential.md) |
 | LLM | Behind a swappable interface: Anthropic, OpenAI, local (`llama-server` + Qwen3.5-9B), the user's own Claude Code (`claude -p`, their Claude plan), Gomnote AI (our server, Pro) or "Custom", a service by its base URL and key (`custom`, OpenAI-compatible). `auto` only in the CLI and never picks the last three; the app chooses explicitly, default `local` | [0008](docs/decisions/0008-llm-swappable.md) |
-| Speakers | Track `me` = Me; `them`/`mixed`: CAM++ + clustering, names from saved voices. Names from the call app are only provisional names/suggestions | [0009](docs/decisions/0009-speakers.md) |
+| Speakers | Track `me` = Me, split by voice only when people share the mic (one room, or the user says so); `them`/`mixed`: CAM++ + clustering, names from saved voices. Names from the call app are only provisional names/suggestions | [0009](docs/decisions/0009-speakers.md) |
 | Output | 1 markdown file per meeting in 1 folder (+ `.note.json`) | [0010](docs/decisions/0010-output-markdown.md) |
 | Trigger | Manual click to record. Meeting detection by the app holding the mic (on by default) **only asks**, never records on its own. No calendar | [0011](docs/decisions/0011-meeting-detection.md) |
 | License | MIT + CLA; no GPL/AGPL/LGPL, no Commons Clause | [0012](docs/decisions/0012-license-policy.md) |

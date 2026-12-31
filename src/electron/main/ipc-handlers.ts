@@ -434,9 +434,9 @@ export function installIpc(c: IpcContext): void {
    */
   /**
    * `template`: picked with "Tóm tắt lại" / "Tạo lại ghi chú" (unset = the meeting's now); it becomes the meeting's own
-   * only once the user confirms.
+   * only once the user confirms. `confirmed`: what else to save then; false = stop.
    */
-  const rerun = async (id: unknown, mode: "fresh" | "summary", template?: string): Promise<boolean> => {
+  const rerun = async (id: unknown, mode: "fresh" | "summary", template?: string, confirmed = () => true): Promise<boolean> => {
     const m = meeting(id);
     if (recordingId() === m) return false;
     const useTemplate = () => !template || ms.setTemplate(m, template).ok;
@@ -477,10 +477,21 @@ export function installIpc(c: IpcContext): void {
       defaultId: 0,
       cancelId: 1,
     });
-    return response === 0 && useTemplate() && ms.reprocess(m, mode);
+    return response === 0 && confirmed() && useTemplate() && ms.reprocess(m, mode);
   };
   handle("process", (id, template) => rerun(id, "fresh", template));
   handle("resummarize", (id, template) => rerun(id, "summary", template));
+  // Several people share the mic: notes that exist are made again, once the user agrees; the choice is kept only then.
+  handle("setSharedMic", async (id, on) => {
+    const m = meeting(id);
+    if (!ms.get(m)?.notePath) return ms.setSharedMic(m, on);
+    let r: { ok: boolean; error?: string } | null = null;
+    await rerun(m, "fresh", undefined, () => {
+      r = ms.setSharedMic(m, on);
+      return r.ok;
+    });
+    return r ?? { ok: false, canceled: true };
+  });
   handle("rename", (id, title) => {
     ms.rename(meeting(id), String(title ?? ""));
     return true;

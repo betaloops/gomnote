@@ -29,9 +29,19 @@ const SUMMARY = {
 };
 
 function setup(
-  o: { llm?: "local" | "api" | "none"; llmLabel?: string; summaryFails?: boolean; loadFails?: boolean; asrFails?: boolean } = {},
+  o: {
+    llm?: "local" | "api" | "none";
+    llmLabel?: string;
+    summaryFails?: boolean;
+    loadFails?: boolean;
+    asrFails?: boolean;
+    /** Seconds of speech on the computer's side; 0 = nobody there, no segment either. */
+    themSec?: number;
+  } = {},
 ) {
   const order: string[] = [];
+  /** Tracks whose voices were told apart, per run. */
+  const split: string[][] = [];
   const cfg: Config = defaultConfig();
   cfg.paths.outputDir = tmp;
   cfg.paths.glossaryFiles = [path.join(tmp, "glossary.json")];
@@ -76,10 +86,17 @@ function setup(
       // Like the real loop: the engine is asked only for speech outside what near-live covered.
       if (!opts.covered) await asr.transcribe(Buffer.alloc(0));
       const s: Segment = { id: `${track}-0`, track, start: 0.5, end: 2.5, text: "cái project này SLA đang trễ" };
-      return { track, segments: [s], dropped: [], stats: { audioSec: 3, speechSec: 2, chunks: 1, retries: 0, asrSec: 0.1 } };
+      const speechSec = track === "them" ? (o.themSec ?? 20) : 20;
+      return {
+        track,
+        segments: speechSec ? [s] : [],
+        dropped: [],
+        stats: { audioSec: 30, speechSec, chunks: 1, retries: 0, asrSec: 0.1 },
+      };
     },
-    identifySpeakers: async (_c, _t, segments) => {
+    identifySpeakers: async (_c, tracks, segments) => {
       order.push("speakers");
+      split.push(tracks.map((t) => t.track));
       const nam: MeetingSpeaker = {
         id: "S1",
         track: "them",
@@ -120,7 +137,7 @@ function setup(
       (e) => events.push(e),
       deps,
     );
-  return { run, resummarize, order, events, logs, cfg };
+  return { run, resummarize, order, split, events, logs, cfg };
 }
 
 describe("runPipeline stage order", () => {
@@ -154,6 +171,38 @@ describe("runPipeline stage order", () => {
     await expect(run()).rejects.toThrow(/whisper crashed/);
     expect(order).toEqual(["asr:start", "transcribe:them", "asr:stop"]);
     expect(fs.existsSync(path.join(tmp, "m.md"))).toBe(false);
+  });
+});
+
+describe("several people on one mic", () => {
+  const tracks: RunInput["tracks"] = [
+    { track: "me", file: "/me.opus" },
+    { track: "them", file: "/them.opus" },
+  ];
+  const warned = () => readNoteJsonFile(path.join(tmp, "m.note.json")).warnings.some((w) => /headphones/.test(w));
+
+  it("a meeting in one room (nobody on the computer's side): the mic is split, no word about headphones", async () => {
+    const { run, split } = setup({ themSec: 0 });
+    await run({ tracks });
+    expect(split).toEqual([["me", "them"]]);
+    expect(warned()).toBe(false);
+  });
+
+  it("in a call the mic is the user, unless they say it is shared", async () => {
+    const { run, split } = setup();
+    await run({ tracks });
+    await run({ tracks, sharedMic: true });
+    expect(split).toEqual([["them"], ["me", "them"]]);
+    expect(warned()).toBe(true);
+  });
+
+  it("the user's no counts in a room too; so does voice identification turned off", async () => {
+    const { run, split, cfg } = setup({ themSec: 0 });
+    await run({ tracks, sharedMic: false });
+    expect(split).toEqual([["them"]]);
+    cfg.speakers.enabled = false;
+    await run({ tracks, sharedMic: true });
+    expect(split).toHaveLength(1);
   });
 });
 

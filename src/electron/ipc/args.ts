@@ -33,6 +33,7 @@ export const IPC_ARGS = {
   chooseAbout: z.tuple([id, z.number().int().min(-1).max(10)]),
   trash: z.tuple([id]),
   setLocalOnly: z.tuple([id, z.boolean()]),
+  setSharedMic: z.tuple([id, z.boolean()]),
   deletedMeetings: none,
   restoreMeeting: z.tuple([id]),
   syncOthers: none,

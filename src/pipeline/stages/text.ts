@@ -10,13 +10,30 @@ import { labelsIn } from "../../domain/prompts/language.js";
 import { wordTimes } from "../../domain/output/word-times.js";
 import { timedWords } from "../../adapters/speaker/diarize.js";
 import { t as tr } from "../../core/i18n/index.js";
-import { timed, type RunContext } from "../stage.js";
+import { timed, type RunContext, type RunInput } from "../stage.js";
+import type { TrackResult } from "../transcribe.js";
 
-/** Who is speaking on the multi-speaker tracks. Never fatal: without it the note says "Họ". */
+/** Less speech than this on the computer's side (s): nobody was on a call. A chime or two may still sound like speech. */
+const NO_CALL_SEC = 10;
+
+/**
+ * Do several people talk into this mic? What the user said (session.json `sharedMic`), else: a meeting in one room, i.e.
+ * nobody spoke on the computer's side. In a call it is not guessed: without headphones the others are on the mic too.
+ */
+export function sharedMic(input: RunInput, results: TrackResult[]): boolean {
+  if (input.sharedMic !== undefined) return input.sharedMic;
+  return !results.some((r) => r.track !== "me" && r.stats.speechSec >= NO_CALL_SEC);
+}
+
+/** Who is speaking on the multi-speaker tracks. Never fatal: without it the note says "Họ" (a shared mic: "Tôi"). */
 export async function speakersStage(ctx: RunContext): Promise<void> {
-  if (ctx.multi.length && ctx.segments.length) {
+  const mic = ctx.input.tracks.find((x) => x.track === "me");
+  const shared = !!mic && ctx.cfg.speakers.enabled && sharedMic(ctx.input, ctx.results);
+  if ((ctx.multi.length || shared) && ctx.segments.length) {
     try {
       ctx.emit({ t: "speakers" });
+      // Decoded again only now that whisper is gone: an hour of audio is 230 MB.
+      if (shared) ctx.multi.unshift({ track: "me", pcm: await timed(ctx, "decode_shared_mic", () => ctx.deps.loadAudio(mic.file)) });
       const r = await timed(ctx, "speakers", () =>
         ctx.deps.identifySpeakers(ctx.cfg, ctx.multi, ctx.segments, path.join(new NoteRepo().clipDir(ctx.out), ctx.versionId), ctx.log),
       );

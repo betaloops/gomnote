@@ -169,6 +169,8 @@ export interface MeetingDetail extends MeetingItem {
   canKeep: boolean;
   /** Recorded tracks the transcript player can play ([] = no audio on disk). */
   audio: SegTrack[];
+  /** Several people talk into the mic: the "me" track is split by voice too. */
+  sharedMic: boolean;
   /** "Ghi chú của tôi" (notes.md); "" = none. */
   myNotes: string;
   /** Steps of the last time the notes were made (session.json `run`); null = made before steps were kept. */

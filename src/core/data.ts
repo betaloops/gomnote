@@ -110,6 +110,11 @@ export interface SessionMeta {
   recordedOn?: { id: string; name: string };
   /** "Keep only on this computer": never sent to the server. */
   localOnly?: boolean;
+  /**
+   * Several people talk into this computer's mic: the "me" track is split by voice too. `false` = never. Unset = the
+   * pipeline finds out (pipeline/stages/text.ts sharedMic).
+   */
+  sharedMic?: boolean;
 }
 
 /** One step of making notes, as the app showed it (app/stage.ts); `title`/`detail` in the UI language of that run. */

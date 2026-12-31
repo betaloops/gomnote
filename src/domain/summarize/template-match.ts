@@ -81,14 +81,17 @@ const times = (text: string, cue: string) => text.split(` ${cue} `).length - 1;
 /** How much a cue is part of the text: 1 = said once per 1000 words or more (once is enough in a short text). */
 const weight = (text: string, thousands: number, cue: string) => Math.min(1, times(text, cue) / thousands);
 
-/** People who really spoke: 5% of the speech or more. 0 = not known: the live transcript has one "them" for everybody. */
+/**
+ * People who really spoke: 5% of the speech or more. 0 = not known: the live transcript has one "them" for everybody, and
+ * one "me" for everybody in the room.
+ */
 function talkers(segments: MeetingLook["segments"]): number {
-  if (segments.some((s) => s.track !== "me" && !s.speaker)) return 0;
+  if (segments.some((s) => s.track !== "me" && !s.speaker) || segments.every((s) => s.track === "me" && !s.speaker)) return 0;
   const sec = new Map<string, number>();
   let all = 0;
   for (const s of segments) {
     const d = Math.max(0, s.end - s.start);
-    const who = s.track === "me" ? "me" : (s.speaker ?? s.track);
+    const who = s.speaker ?? s.track;
     sec.set(who, (sec.get(who) ?? 0) + d);
     all += d;
   }

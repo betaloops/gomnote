@@ -7,7 +7,7 @@
  *     a segment without usable word timing takes the speaker with most window overlap.
  *
  * Runs after ASR (whisper unloaded) and before the LLM, so the summary sees names.
- * Only tracks with several people ("them", "mixed"): "me" is the user by construction.
+ * Only tracks with several people: "them", "mixed", and "me" when people share the mic (pipeline/stages/text.ts sharedMic).
  * The pure parts (windows, assignment, clip choice) are unit-tested; the driver only adds
  * the model.
  */
@@ -238,6 +238,22 @@ export function splitBySpeaker(seg: Segment, windows: Span[], labels: number[], 
   });
 }
 
+/**
+ * One voice alone on the mic is the user: it stays "Me", without a speaker. Only from two voices on is the mic shared.
+ */
+export function meWhenAlone(speakers: MeetingSpeaker[], segments: Segment[]): SpeakerResult {
+  const mine = speakers.filter((s) => s.track === "me");
+  if (mine.length !== 1) return { speakers, segments };
+  return {
+    speakers: speakers.filter((s) => s !== mine[0]),
+    segments: segments.map((s) => {
+      if (s.speaker !== mine[0]!.id) return s;
+      const { speaker: _, ...rest } = s;
+      return rest;
+    }),
+  };
+}
+
 export interface SpeakerResult {
   speakers: MeetingSpeaker[];
   /** Segments with `speaker` set, cut at speaker changes (new objects; others untouched). */
@@ -348,13 +364,13 @@ export async function identifySpeakers(
   }
   // Drop speakers no segment ended up with (their windows lost every vote).
   const used = new Set([...bySeg.values()].flatMap((parts) => parts.map((p) => p.speaker!)));
-  const kept = speakers.filter((s) => used.has(s.id));
-  for (const s of speakers) if (!used.has(s.id)) fs.rmSync(path.join(clipDir, `${s.id}.wav`), { force: true });
+  const r = meWhenAlone(
+    speakers.filter((s) => used.has(s.id)),
+    segments.flatMap((s) => bySeg.get(s.id) ?? [s]),
+  );
+  for (const s of speakers) if (!r.speakers.includes(s)) fs.rmSync(path.join(clipDir, `${s.id}.wav`), { force: true });
   // Fixed labels for the unnamed ones: "Người mới 1", "Người mới 2"… (named ones keep a label too).
   let n = 0;
-  for (const sp of kept) sp.label = sp.name ? sp.name : `Người mới ${++n}`;
-  return {
-    speakers: kept,
-    segments: segments.flatMap((s) => bySeg.get(s.id) ?? [s]),
-  };
+  for (const sp of r.speakers) sp.label = sp.name ? sp.name : `Người mới ${++n}`;
+  return r;
 }

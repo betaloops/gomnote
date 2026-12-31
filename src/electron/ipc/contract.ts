@@ -87,6 +87,8 @@ export interface IpcMethods {
   trash: M<[id: string], boolean>;
   /** "Keep only on this computer" (asks first when the server has it) / "Sync this meeting". */
   setLocalOnly: M<[id: string, on: boolean], Result & { canceled?: boolean }>;
+  /** Several people share the mic. With notes, asks and makes them again; `canceled`: the user said no. */
+  setSharedMic: M<[id: string, on: boolean], Result & { canceled?: boolean }>;
   /** Deleted in the last 30 days, newest first. */
   deletedMeetings: M<[], DeletedMeeting[]>;
   restoreMeeting: M<[uid: string], Result>;
@@ -272,6 +274,7 @@ export const IPC_CHANNELS = {
   chooseAbout: "meetings:chooseAbout",
   trash: "meetings:trash",
   setLocalOnly: "meetings:setLocalOnly",
+  setSharedMic: "meetings:setSharedMic",
   deletedMeetings: "meetings:deleted",
   restoreMeeting: "meetings:restore",
   syncOthers: "meetings:syncOthers",

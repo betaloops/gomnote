@@ -213,14 +213,13 @@ export function txRows(segs: Seg[], speakers: SpeakerView[], live = false): Html
       const tag = hint
         ? html`<span class="hint" title="${tr("Recognized from a saved voice ({pct}% match). Final names come after recording stops.", { pct: Math.round(hint.similarity * 100) })}">${tr("by voice")}</span>`
         : "";
-      const colour =
-        s.track === "me"
+      const colour = s.speaker
+        ? ` tone${tones.get(s.speaker) ?? tone(s.speaker)}`
+        : s.track === "me"
           ? ""
-          : s.speaker
-            ? ` tone${tones.get(s.speaker) ?? tone(s.speaker)}`
-            : hint
-              ? ` tone${tones.get(`~${hint.name}`)}`
-              : "";
+          : hint
+            ? ` tone${tones.get(`~${hint.name}`)}`
+            : "";
       out.push(
         html`<div class="turn ${s.track}${colour}"><div class="turn-head"><b>${who}</b>${tag}<span class="at">${clock(s.start)}</span></div>`,
       );

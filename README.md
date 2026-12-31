@@ -45,7 +45,7 @@ audio → Silero VAD → chunk 25–30s → whisper large-v3 (vi, chạy local, 
 - Nhận dạng giọng nói chạy **trên máy** (whisper.cpp). Hiệu đính và tóm tắt mặc định cũng chạy **trên máy**
   (Qwen3.5-9B qua llama.cpp): không gửi gì ra ngoài. Có API key thì đổi sang Anthropic hoặc OpenAI được (chọn được model),
   hoặc dùng dịch vụ bất kỳ tương thích OpenAI bằng base URL (OpenRouter, Ollama…).
-- Người nói: phía mic là "Tôi". Phía loa (hoặc file import) được tách theo giọng thành "Người mới 1", "Người mới 2"…
+- Người nói: phía mic là "Tôi". Họp trực tiếp, nhiều người chung một mic, thì phía mic cũng được tách theo giọng. Phía loa (hoặc file import) được tách theo giọng thành "Người mới 1", "Người mới 2"…
   Nghe thử rồi đặt tên trong app; các cuộc họp sau tự ghi tên người đó. Chỉ lưu đặc trưng giọng (dãy số), không lưu
   âm thanh, trên máy (`~/Library/Application Support/gomnote/data/voices.json`); xoá được trong Cài đặt.
 - Một file markdown mỗi buổi: tiêu đề, các mục theo chủ đề (chốt gì, vấn đề, số chính, kèm mốc giờ), "Việc cần làm"

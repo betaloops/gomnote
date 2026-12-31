@@ -39,6 +39,8 @@ export interface RunInput {
   about?: string;
   /** Terms heard in the meeting (session.json heardTerms): first in the topic prompt's "Bàn về …". */
   heard?: string[];
+  /** Several people talk into the mic (session.json `sharedMic`); unset = found out (stages/text.ts sharedMic). */
+  sharedMic?: boolean;
   /** Summary template (domain/prompts/templates.ts resolveTemplate); unset = general. */
   template?: SummaryTemplate;
 }

@@ -12,7 +12,7 @@ Design notes: how this part works and why.
   the nearest cluster), `diarize.ts` (1.5 s/0.75 s windows inside VAD regions → embed → cluster → match voices → each segment takes the speaker
   with the most overlap; writes preview samples `<note>.voices/S<n>.wav`), `voices.ts` (`voices.json` 0600: name + centroid,
   no audio; 1–1 matching with threshold 0.7). Runs after ASR (whisper already unloaded), before the LLM; on error only a warning, no
-  transcript lost. Not run on the `me` track (always "Me"). An unnamed voice = the fixed label "Người mới N" ("Speaker N" in [English notes](language-layers.md#summary-language)); the user names it in
+  transcript lost. Not run on the `me` track (always "Me") unless people [share the mic](#several-people-on-one-mic). An unnamed voice = the fixed label "Người mới N" ("Speaker N" in [English notes](language-layers.md#summary-language)); the user names it in
   the app → `nameSpeaker` (app/meetings.ts) saves the voice (same name merges, weighted by seconds, at most 120 s per meeting),
   replaces the label in note.json, the summary and the .md. **Automatic matches are not written back to the voice library** (one wrong match cannot drag
   a voice off). Voice samples are not played while recording (rule #2). Voiceprints are biometric data: they never go into the dataset, and
@@ -60,6 +60,22 @@ Design notes: how this part works and why.
   tearing a meeting into many small clusters. **A voice saved from a cluster mixing 2 people cannot fix itself**: delete that voice, then name
   it again from a clean cluster (naming with the same name only blends more into the old center). Not built yet: a warning when naming a cluster that looks like it mixes
   2 people.
+
+## Several people on one mic
+
+A meeting in one room is recorded by one mic: everybody is on the `me` track. `sharedMic` (`pipeline/stages/text.ts`) decides whether that track is split by voice as well:
+
+1. What the user said: "Several people share this mic", in the menu beside "Create notes" and in that of the summary tab (`session.json.sharedMic`, `MeetingService.setSharedMic`).
+   With notes, the app asks and recreates them; the choice is kept only then. `false` counts too: never split.
+2. Else: less than 10 s of speech on the computer's side (`NO_CALL_SEC`; a chime may sound like speech). In a call it is not guessed: without headphones the others are on the mic too.
+
+- **One voice alone stays "Me"** (`meWhenAlone`), named or not: a memo, a talk, a call where the other side was not captured.
+- **Who the user is**: a voice saved under the name in Settings → Profile. The app already takes action items of that name for the user's own. No other link between profile and voice.
+- The segments keep the track `me`, with a `speaker`. Whoever reads a transcript asks for `speaker` first, then the track.
+- The mic is decoded again in this stage, after whisper is gone, instead of being kept in RAM during ASR.
+- The note does not warn about headphones when nobody spoke on the computer's side.
+- While recording everybody is still "Me": the live names look at `them` only.
+- **Not measured yet**: voices further from the mic, or people talking at the same time. A turn < 1.5 s goes with its neighbor, as above.
 
 ## Speaker names from the call app
 

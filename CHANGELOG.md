@@ -17,6 +17,7 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
   - Settings → Sync lists your computers and when each last synced. From there: remove a computer, make a new recovery code, turn sync off, delete the synced data.
 - Gomnote AI (Pro): speech recognition, proofreading and summaries in the cloud without an API key, chosen in Settings → AI models. Each comes as Max (recommended) and Fast.
   The text, or the audio when it is the speech model, goes through our server to outside AI services; the server keeps none of it, only how much was used.
+- Meetings in one room: when nobody is on the computer's side, the voices on your mic are told apart, and you can name them. "Several people share this mic" does the same for a call you join together.
 - Export a meeting as a PDF: summary, transcript, "My notes".
 - Edit the summary line by line: click the words to change them; the grip before a line deletes it, adds one below, or turns a point into an action item and back. Drag the grip to
   move a line, also between sections. "Undo" after deleting or moving. A summary you edited is kept when you summarize again.

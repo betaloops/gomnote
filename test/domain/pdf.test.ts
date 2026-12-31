@@ -67,6 +67,9 @@ describe("pdfDoc", () => {
     expect(pdfDoc(meeting(), ALL, "Vũ").participants).toEqual(["Vũ", "Lan"]);
     expect(pdfDoc(meeting(), ALL, "Lan").participants).toEqual(["Lan"]);
     expect(pdfDoc(meeting(), ALL, "").participants).toEqual(["Lan"]);
+    // Several people on the user's mic: the user is there only by name.
+    const room = meeting({ segments: [{ track: "me", speaker: "S1", start: 0, text: "A" }] });
+    expect(pdfDoc(room, ALL, "Vũ").participants).toEqual(["Lan"]);
     const imported = meeting({ segments: [{ track: "mixed", start: 0, text: "A" }], speakers: [] });
     expect(pdfDoc(imported, ALL, "Vũ").participants).toEqual([]);
   });

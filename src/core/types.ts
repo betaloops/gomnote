@@ -19,7 +19,7 @@ export interface Segment {
   flags?: string[];
   avgLogprob?: number;
   noSpeechProb?: number;
-  /** MeetingSpeaker.id from voice identification (speaker/); absent on the "me" track. */
+  /** MeetingSpeaker.id from voice identification (speaker/); absent on the "me" track unless people share the mic. */
   speaker?: string;
   /**
    * Live transcript only: a tentative name for who said it (adapters/speaker/live.ts). Sent to the app,

@@ -45,7 +45,7 @@ audio → Silero VAD → chunk 25–30s → whisper large-v3 (vi, runs locally, 
 - Speech recognition runs **on your computer** (whisper.cpp). Refining and summarizing also run **on your computer** by default
   (Qwen3.5-9B via llama.cpp): nothing leaves the machine. With an API key you can switch to Anthropic or OpenAI (model selectable),
   or use any OpenAI-compatible service by its base URL (OpenRouter, Ollama…).
-- Speakers: the mic side is "Me". The speaker side (or an imported file) is split by voice into
+- Speakers: the mic side is "Me". When people in one room share the mic, that side is split by voice too. The speaker side (or an imported file) is split by voice into
   numbered speakers. Listen to a sample and name them in the app; later meetings label that person automatically. Only voice
   features (a list of numbers) are stored, no audio, on your computer (`~/Library/Application Support/gomnote/data/voices.json`);
   you can delete them in Settings.

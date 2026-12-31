@@ -8,7 +8,7 @@ import { NoteRepo } from "../../src/adapters/storage/notes.js";
 import { RecordingSession } from "../../src/adapters/recorder/session.js";
 import { updateSession } from "../../src/adapters/storage/sessions.js";
 import { clusterEmbeddings } from "../../src/domain/speaker/cluster.js";
-import { assignByOverlap, pickClip, speakerWindows, splitBySpeaker, timedWords } from "../../src/adapters/speaker/diarize.js";
+import { assignByOverlap, meWhenAlone, pickClip, speakerWindows, splitBySpeaker, timedWords } from "../../src/adapters/speaker/diarize.js";
 import { joinSentences, joinSplitWords } from "../../src/pipeline/transcribe.js";
 import { cosine } from "../../src/domain/speaker/vector.js";
 import { FBANK_BINS, fbank, fbankFrames } from "../../src/domain/speaker/fbank.js";
@@ -276,6 +276,25 @@ describe("cutting segments at speaker changes", () => {
     const js = joinSentences(segs);
     expect(js).toHaveLength(1);
     expect(timedWords(js[0]!)!.map((w) => w.text)).toEqual([" Anh", " gửi", " file", " nhé."]);
+  });
+});
+
+describe("the user's own mic", () => {
+  const sp = (id: string, track: "me" | "them") =>
+    ({ id, track, label: "", name: null, voiceId: null, similarity: null, sec: 20, clip: null, centroid: [] }) as MeetingSpeaker;
+  const seg = (id: string, track: "me" | "them", speaker: string) => ({ id, track, start: 0, end: 1, text: "a", speaker });
+
+  it("one voice alone stays Me; the voices of a call are not touched", () => {
+    const them = seg("b", "them", "S2");
+    const r = meWhenAlone([sp("S1", "me"), sp("S2", "them")], [seg("a", "me", "S1"), them]);
+    expect(r.speakers.map((s) => s.id)).toEqual(["S2"]);
+    expect(r.segments).toEqual([{ id: "a", track: "me", start: 0, end: 1, text: "a" }, them]);
+  });
+
+  it("two voices are told apart", () => {
+    const speakers = [sp("S1", "me"), sp("S2", "me")];
+    const segments = [seg("a", "me", "S1"), seg("b", "me", "S2")];
+    expect(meWhenAlone(speakers, segments)).toEqual({ speakers, segments });
   });
 });
 

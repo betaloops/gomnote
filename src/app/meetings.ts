@@ -117,6 +117,8 @@ export interface MeetingDetail extends MeetingItem {
   audio: PlayTrack[];
   /** "Keep only on this computer" can be chosen here: the recording is here, or its computer is no longer in the list. */
   canKeep: boolean;
+  /** Several people talk into the mic: as the user said, else as the voices in these notes show. */
+  sharedMic: boolean;
   /** The user's own notes ("Ghi chú của tôi", `notes.md` in the session folder); "" = none. */
   myNotes: string;
   /** Steps of the last time the notes were made (session.json `run`); null = none kept. */
@@ -282,6 +284,7 @@ export function getMeeting(root: string, id: string, sync = NO_SYNC): MeetingDet
     canEdit: !!json && note.summary !== null,
     audio: playTracks(dir, meta),
     canKeep: !!meta.uid && (!meta.recordedOn || sync.hasDevice(meta.recordedOn.id) === false),
+    sharedMic: meta.sharedMic ?? note.segments.some((s) => s.track === "me" && !!s.speaker),
     myNotes: readUserNotes(dir),
     run: meta.run ?? null,
     context: contextOf(meta),

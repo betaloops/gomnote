@@ -456,6 +456,18 @@ export class MeetingService {
     return error ? { ok: false, error } : { ok: true };
   }
 
+  /**
+   * Several people share this mic (or not): the next notes tell their voices apart (docs/design/speakers.md). Not while the
+   * recorder or the pipeline owns session.json.
+   */
+  setSharedMic(id: string, on: boolean): Outcome {
+    if (this.isRecording(id)) return { ok: false, error: t("The meeting is being recorded.") };
+    if (this.isProcessing(id)) return { ok: false, error: t("The meeting is being processed.") };
+    this.sessions.update(id, { sharedMic: on });
+    this.d.changed();
+    return { ok: true };
+  }
+
   // ── folders ──
 
   /** Move a meeting to a folder (null = "Chưa phân loại"). */

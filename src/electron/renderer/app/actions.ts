@@ -248,6 +248,12 @@ function shortList(d: MeetingDetail, now: string): { list: string[]; fits: boole
   return { list: [...new Set([now, ...near, "general"])], fits: fit.length > 0 };
 }
 
+/** "Several people share this mic", in the menus that make the notes. Only where the recording is. */
+const sharedMicItem = (d: MeetingDetail): HtmlValue =>
+  d.audio.includes("me")
+    ? html`<button data-action="sharedMic" role="menuitemcheckbox" aria-checked="${d.sharedMic}" title="${tr("Tells apart the voices on your mic, for people in the same room.")}">${ICON.user}<span class="grow">${tr("Several people share this mic")}</span>${d.sharedMic ? ICON.check : ""}</button>`
+    : "";
+
 /** Beside "Create notes" of a stopped meeting: a template makes the notes with it right away. The button alone takes the checked one. */
 function createMenu(anchor: HTMLElement, d: MeetingDetail): void {
   const now = d.autoTemplate ?? templateOf(d);
@@ -258,7 +264,8 @@ function createMenu(anchor: HTMLElement, d: MeetingDetail): void {
     anchor,
     [
       html`<div class="doc-menu"><div class="menu-head">${fits ? tr("Templates that fit this meeting") : tr("Create notes with template")}</div>${list.map(item)}
-        <hr><button data-action="createMenuAll">${ICON.grid}<span class="grow">${tr("All templates…")}</span></button></div>`,
+        <hr><button data-action="createMenuAll">${ICON.grid}<span class="grow">${tr("All templates…")}</span></button>
+        ${sharedMicItem(d)}</div>`,
     ],
     { min: 240 },
   );
@@ -294,6 +301,7 @@ function docMenu(anchor: HTMLElement, d: MeetingDetail): void {
         <button data-action="newTemplate">${ICON.plus}<span class="grow">${tr("New template")}</span></button>
         <hr><button data-action="resummarize" data-template="${known.includes(now) ? now : ""}">${ICON.redo}<span class="grow">${tr("Summarize again")}</span></button>
         <button data-action="processMenu"${away ? html` disabled` : ""}>${ICON.wave}<span class="grow">${tr("Recreate notes")}…</span></button>
+        ${sharedMicItem(d)}
         ${away ? html`<div class="menu-note">${tr("The recording is on {computer}.", { computer: away })}</div>` : ""}
       </div>`,
     ],
@@ -743,6 +751,17 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       if (r.canceled) return;
       if (!r.ok) return toast(r.error ?? tr("Could not save."), 5000);
       toast(on ? tr("This meeting stays only on this computer") : tr("This meeting is synced"));
+      return;
+    }
+    case "sharedMic": {
+      closeMenu();
+      const on = !S.detail?.sharedMic;
+      const remade = !!S.detail?.notePath;
+      const r = await B.setSharedMic(id, on);
+      if (r.canceled) return;
+      if (!r.ok) return toast(r.error ?? tr("Could not save."), 5000);
+      await loadDetail();
+      if (!remade) toast(on ? tr("The notes will tell apart the voices on your mic") : tr("Everything on your mic will be “Me”"));
       return;
     }
     case "trash":

@@ -4,7 +4,7 @@
  *   prompt      [1] tầng 1: prompt sentence from the meeting's terms                pipeline/stages/prompt.ts
  *   ASR phase   [2] decode → Silero VAD → chunks (25–30 s) → ASR (language=vi)      pipeline/stages/asr.ts
  *               ── engine stopped in `finally` (whisper frees ~3.9 GB) ──
- *   speakers    CAM++ voices on multi-speaker tracks, named from voices.json        pipeline/stages/text.ts
+ *   speakers    CAM++ voices on multi-speaker tracks (a shared mic too)             pipeline/stages/text.ts
  *   lexicon     [3] tầng 3: deterministic corrections                               pipeline/stages/text.ts
  *   LLM phase   [4] tầng 4 refine → summary → term hints                            pipeline/stages/llm.ts
  *               ── provider stopped in `finally` (a local model is unloaded) ──

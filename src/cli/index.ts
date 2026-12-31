@@ -153,6 +153,7 @@ program
     let live: RunInput["live"];
     let previousAutoTitle: string | undefined;
     let userNotes = "";
+    let sharedMic: boolean | undefined;
     let from: NoteTranscript | undefined;
     const own = ownTemplates(o.templates as string | undefined);
     let template = templateOption(o.template as string | undefined, own);
@@ -196,6 +197,7 @@ program
       title ??= meta.title;
       about ??= meta.about;
       heard = meta.heardTerms;
+      sharedMic = meta.sharedMic;
     }
     if (o.me) tracks.push({ track: "me", file: o.me as string });
     if (o.them) tracks.push({ track: "them", file: o.them as string });
@@ -246,6 +248,7 @@ program
         title,
         about,
         heard,
+        sharedMic,
         out:
           (o.out as string | undefined) ?? (session ? new NoteRepo(cfg.paths.outputDir).pathForSession(readSession(session)) : undefined),
         live,

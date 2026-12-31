@@ -57,7 +57,8 @@ export function writeNoteStage(ctx: RunContext): void {
     ctx.warnings.push(tr("The summary you edited is still there: pick it in the “Version” row above."));
   }
 
-  if (input.tracks.some((x) => x.track === "me")) {
+  // Nobody on the computer's side (a meeting in one room): nothing for the mic to pick up.
+  if (input.tracks.some((x) => x.track === "me") && ctx.segments.some((s) => s.track !== "me")) {
     ctx.warnings.push(tr("Without headphones the mic also picks up the speakers: the “Me” track may contain other people’s voices."));
   }
   if (!ctx.segments.length) ctx.warnings.push(tr("No speech was recognized."));

@@ -90,6 +90,7 @@ export const SessionSchema = z.looseObject({
   recordedOn: z.looseObject({ id: z.string(), name: z.string() }).optional().catch(undefined),
   // Not `.catch`: a value that cannot be read must not turn into "may be sent".
   localOnly: z.boolean().optional(),
+  sharedMic: z.boolean().optional().catch(undefined),
 });
 
 // Compile-time: what the schema accepts is a SessionMeta (a required field added to SessionMeta and not
