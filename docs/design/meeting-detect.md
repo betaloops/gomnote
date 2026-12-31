@@ -2,7 +2,7 @@
 
 A call app holding the mic → popup asking to record; browser tab URL.
 
-Design notes: how this part works, why, and the measurements so far.
+Design notes: how this part works and why.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
 
 ## Building mic-watch

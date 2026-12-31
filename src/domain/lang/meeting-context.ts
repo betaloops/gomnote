@@ -7,7 +7,7 @@
  *  - an LLM guess of the topics from the first minutes (`CONTEXT_SYSTEM`), checked by checkContext: its terms only
  *    from saidTerms, and its topic only from Vietnamese words and names said often enough, known, or typed in the notes.
  * The sentence is always the same template: "Cuộc họp {topic}. Bàn về {terms}." (a fixed form: the wording alone
- * moved WER by up to 9 points, lab #5, #6).
+ * moves the result, lab #5, #6).
  *
  * The model answers in structured JSON: up to CONTEXT_OPTIONS topics with a score each (the app uses the best and lets
  * the user pick another), and the heard terms it finds the meeting is about, scored too.

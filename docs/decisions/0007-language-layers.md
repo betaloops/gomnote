@@ -13,6 +13,6 @@ Layer 3 before layer 4: layer 3 is free and certain, so it cleans up first; the 
 **Consequences.**
 - No hardcoded phonetic variants in code: only in `data/`.
 - Layer 3: words ≤ 6 characters match exactly only; a term's own name doesn't match words with Vietnamese diacritics ("rồi" ≠ "ROI").
-- Layer 1 A/B measurements: having a prompt, even off-topic, gives ×4 punctuation; on-topic terms are clearly more accurate; but the prompt
+- Layer 1 A/B runs: having a prompt, even off-topic, gives better punctuation; on-topic terms are clearly more accurate; but the prompt
   also pulls similar-sounding words toward the terms. Details: [design/language-layers.md](../design/language-layers.md).
-- Layer 4 is off by default for the local LLM (measured with Qwen3-8B: more wrong fixes than right ones; Qwen3.5-9B not measured yet).
+- Layer 4 is off by default for the local LLM (tried with Qwen3-8B: more wrong fixes than right ones; Qwen3.5-9B not measured yet).

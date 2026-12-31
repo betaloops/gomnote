@@ -123,8 +123,8 @@ export const TOPIC_MAX_TERMS = 6;
 
 /**
  * Tầng 1 from the meeting's context sentence (session.json `about`, guessed from the first minutes): the sentence,
- * then "Bàn về" + the first meeting terms it does not already say, within the budget. Measured in gomnote-lab #4
- * (one clip): a context sentence instead of the long term list −8 WER points, a few terms after it −5 more.
+ * then "Bàn về" + the first meeting terms it does not already say, within the budget. gomnote-lab #4:
+ * a context sentence does better than the long term list, and a few terms after it help further.
  * The sentence is cut at a word to fit the budget (whisper would keep only the end of a longer prompt).
  */
 export function buildTopicPrompt(

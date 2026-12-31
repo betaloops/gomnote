@@ -2,7 +2,7 @@
 
 Recording 2 Opus tracks, capture sources, audio-mock. Protocol: CLAUDE.md "Recorder protocol".
 
-Design notes: how this part works, why, and the measurements so far.
+Design notes: how this part works and why.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
 
 ## Modules

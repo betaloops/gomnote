@@ -2,7 +2,7 @@
 
 The glossary (term library), each meeting's terms, term suggestions. The library lives in **Settings → Terms**; no grouping.
 
-Design notes: how this part works, why, and the measurements so far.
+Design notes: how this part works and why.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
 
 ## Flat A→Z library, new meetings start with no terms
@@ -59,7 +59,7 @@ Compared with the library, this is where the feedback loop is blocked:
   for counting only), or typed in the notes once.
 - **similar**: an unknown word close to a library term (`nearTerm`): suggests **the library's spelling** ("Heard “SoTalk”: is it SkyTalk?"), never
   the word whisper wrote. If that library term is already in the meeting, no suggestion (the prompt already has it and whisper still writes it wrong).
-- **new** (only "Review after the meeting", never into the prompt: see "Rules from the measurements" below): `candidates()` (as in post-meeting suggestions), said ≥ 2 times in ≥ 2 sentences, **and with an uppercase letter after the first** (iPhone, GDPR, HR).
+- **new** (only "Review after the meeting", never into the prompt: see "Rules from the lab" below): `candidates()` (as in post-meeting suggestions), said ≥ 2 times in ≥ 2 sentences, **and with an uppercase letter after the first** (iPhone, GDPR, HR).
   Without the uppercase rule, across 3 real meetings almost all were ordinary English ("order", "offer", "Ok", "model"), which whisper already writes correctly,
   the prompt doesn't help, and there is no LLM to filter. With the rule: iPhone, SE, iPad, SIM / GDPR, OTP / QA, CV, HR, CSA, CPE. Names with only the first letter
   capitalized ("Mailchimp") are dropped: an accepted cost.
@@ -71,28 +71,23 @@ has it in the prompt. **Not into the library**. Changing the folder during recor
 still on screen go to the queue (`session.json.termHints`, flag `live`; similar is stored by **the heard word** so the queue asks again
 "Is this “{term}”, misheard?" and a yes makes it a layer 3 variant). Known ones don't (already in the library). The next pipeline run keeps `live` hints
 (`mergeTermHints`, cli `run`), no overwrite.
-Lab: `live.jsonl` has a line `{t:"prompt", at, prompt, used}` at the start and whenever the prompt changes (the measurements below use it).
+Lab: `live.jsonl` has a line `{t:"prompt", at, prompt, used}` at the start and whenever the prompt changes (the lab uses it).
 Checked in the real app with audio-mock (a 29-minute meeting, whisper large-v3): after ~2 minutes the card shows iPhone ×4, SE ×2; on stop both go into
 the queue. Clicking "Use" for real writes to `terms` (iPhone, SE). The recording screen redraws when suggestions change thanks to the `liveKey` key including suggestions; not
 clicked through again in the real app since suggestions were added to the key.
 
-**Measurement (gomnote-lab experiments #2, #3).** `cli live-terms` runs a transcript through the live suggestions like a person
+**What the lab showed (gomnote-lab #2, #3).** `cli live-terms` runs a transcript through the live suggestions like a person
 clicking "Use" on everything (3 suggestions/30s; `simulateLiveTerms`). Lab: A = like the app (no layer 4), B = A + those terms **from the start**
-(an upper bound for both benefit and harm; batch and near-live share `transcribeChunk`). There is no reference transcript for these 2 meetings (the only clip with
-a reference produces no suggestions), so the layer 2 text diff A↔B was read, like the layer 1 A/B ([language-layers.md](language-layers.md)).
-Result: **harmful**. Measured with **new** suggestions clickable via "Use" and no ≤ 4-character rule (the 2 rules in the next section come from this measurement).
-- The 29-minute meeting (B adds 12 terms: device names and codes, abbreviations, content, campaign): whisper **copies the term
-  list**: a device name → two or three device codes in a row (here X10A, X20B, X30);
-  X10A 1 → 10 times, iPhone 24 → 21; B loses the whole first sentence and adds a made-up sentence "Cảm ơn
-  các bạn đã theo dõi…" ("Thanks for watching…"). The device codes are exactly the words whisper was unsure of: fed back into the prompt, it repeats them.
-- The 51-minute meeting (18 terms): "CSR" (correct, in the library) → "CSA" 6 times (CSA is a *new* suggestion taken from the transcript itself), "Chat" →
-  "CSAT" (the same effect as in the layer 1 A/B), "xa" → "CSAT", "CP" → "CV". A few spots look better ("SOB" → "SOP"), not enough to make up for it.
-- Terms already in the library and ordinary words (content, campaign, Review, headcount, iPad, SIM) change almost nothing.
+(an upper bound for both benefit and harm; batch and near-live share `transcribeChunk`). Without a reference transcript, the layer 2 text diff A↔B was read, like the layer 1 A/B ([language-layers.md](language-layers.md)).
+Result: **harmful**. Tried with **new** suggestions clickable via "Use" and no ≤ 4-character rule (the 2 rules in the next section come from this).
+- Whisper **copies the term list**: one device name becomes two or three device codes in a row, and a made-up sentence replaces real speech. The codes are exactly the words whisper was unsure
+  of: fed back into the prompt, it repeats them.
+- Short abbreviations pull in similar-sounding words: "CSR" → "CSA", "Chat" → "CSAT". A few spots look better, not enough to make up for it.
+- Terms already in the library and ordinary words (content, campaign, Review, headcount) change almost nothing.
 Conclusion: **new** suggestions (taken from what whisper wrote) put into the prompt mid-meeting = a feedback loop; short abbreviations
-pull in similar-sounding words (CSR→CSA, Chat→CSAT) even when they are library terms. No WER yet: needs a reference transcript for a stretch of the 29-minute meeting (minutes
-0–10, the device codes) or of the 51-minute one to get numbers.
+pull in similar-sounding words (CSR→CSA, Chat→CSAT) even when they are library terms. Not scored: that needs a reference transcript.
 
-**Rules from the measurements.**
+**Rules from the lab.**
 1. **New** suggestions have no "Use": only "Review after the meeting" (`LiveTermSuggester.later` → hidden for the meeting, into the queue on stop);
    `use` refuses (`usable(kind)` = known/similar). They still show, so the user sees them and because the post-meeting queue needs them.
 2. Library terms of **≤ 4 characters** (after `termKey`, `SHORT_KEY`) are never suggested during recording (neither known nor as a similar target; nearTerm

@@ -3,7 +3,7 @@
 Templates by meeting type (daily stand-up, weekly meeting, 1:1, review, brainstorm, client meeting, interview): the content groups and rules
 of each type. The shared prompt, the schema and "Action items" do not change with the template.
 
-Design notes: how this part works, why, and the measurements so far.
+Design notes: how this part works and why.
 "Not measured yet" / "not tried yet" mark open work. Shared summary prompt: [llm.md](llm.md).
 
 ## Decision
@@ -35,10 +35,10 @@ team / item / question, and the heading is that thing's name. No groups = free g
 `domain/prompts/templates.ts`. `name`/`hint` are English i18n keys; the labels in the app are in `app/templates.ts` `BUILT_IN_LABELS`
 (written as `t("…")` directly in code so the i18n test picks up the keys; the test ties them to the domain's `name`/`hint`). Headings, guides and
 rules sent to the LLM should be written in Vietnamese like every prompt (notes in English: `HEADINGS_EN` has the headings, a test asks for each), and must not use a specific person / company / topic as an example
-(measured with Qwen3-8B: the model copied the example verbatim into the notes).
+(seen with Qwen3-8B: the model copied the example verbatim into the notes).
 
 **A template only replaces the sections part**, it does not change the `SummaryOutput` schema: `renderNote`, `todos.ts` (ticks, filter by person), version
-comparison, `missingTopics` and the lab all stay unchanged. "Action items" always comes first, the todo rules (F1 97% with Sonnet) stay as they are; a template only
+comparison, `missingTopics` and the lab all stay unchanged. "Action items" always comes first, the todo rules stay as they are; a template only
 **adds** rules.
 
 ## Prompt
@@ -109,15 +109,14 @@ Most people press the button and never open its arrow. So when neither the meeti
 - Only built-in kinds, edited ones included. A user's own template is matched by the words of its headings, and an hour of talk has them all. The suggestion and the folder do not count.
 - Not stored in `session.json.template`: the recurring suggestion learns from what people chose, and would repeat a wrong guess every week.
 - It needs the transcript made while recording. Without one (live transcript off, or the model not there) it is General.
-- Measured on 25 real meetings, the way they look right after Stop (no title, no summary, speakers not told apart): 6 got a template, 19 General. All 4 weekly
-  meetings whose transcript scored highest got Weekly (3.8–5.4) and 2 got Review (4.0, 4.2). Below the limit were the wrong ones: "client" at 3.0–3.2 for talks that were not client meetings.
-  A fifth weekly meeting (best score: "client" 2.0) stays General. The limits were set on these same meetings, so they are not proven on others.
+- The limits were set on our own meetings, the way they look right after Stop (no title, no summary, speakers not told apart): the clear weekly meetings and reviews get their template, everything
+  doubtful stays General. They are not proven on other meetings.
 
 ## Not measured yet
 
 - **Not run with a real LLM yet** (a test run with Qwen3.5-9B was blocked by the RAM gate because the machine was busy; no API calls without asking).
   To measure in gomnote-lab: the 82-minute operations meeting with the Weekly team meeting template (number of action items, action items without an owner), the video feedback meeting with the
-  Review / feedback template, "Action items" F1 on the answer-key set with the General template (must not change, since the prompt is byte-identical to the measured one)
+  Review / feedback template, "Action items" on the answer-key set with the General template (must not change, since the prompt is byte-identical to the measured one)
   and with other templates (whether their own rules lower recall). Local Qwen: the JSON grammar is unchanged, but the prompt is ~1–2k characters longer.
 - Whether the model writes the fixed headings correctly, or `fitTemplate` has to regroup a lot.
 

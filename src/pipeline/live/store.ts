@@ -17,8 +17,8 @@
  * them with its own chunk boundaries. Diagnostic fields (speechSec, retry, empty, dropped)
  * say why a chunk came back thin; older files lack them.
  *
- * Chunks made before the meeting's context was known are redone the same way (`readLive` option `stale`): the context is guessed from ~4 minutes on, and the prompt with it was worth 9–10 WER
- * points on the lab clip (#7). A chunk's prompt is the last "prompt" line before it: the worker writes them in order
+ * Chunks made before the meeting's context was known are redone the same way (`readLive` option `stale`): the context is guessed from ~4 minutes on, and the prompt with it
+ * does better (lab #7). A chunk's prompt is the last "prompt" line before it: the worker writes them in order
  * (prompt when it changes, then the chunks transcribed with it).
  */
 import fs from "node:fs";

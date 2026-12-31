@@ -50,30 +50,27 @@ export interface Config {
     windowSec: number;
     hopSec: number;
     /**
-     * Stop merging clusters below this centroid cosine. 17-min sample: 3 speakers found for
-     * any value in 0.55–0.7; different people's centroids reached 0.56. 0.65: two southern
-     * women's voices (centroids 0.63 apart) become one cluster at 0.6 in 2 meetings (and that cluster
-     * gets saved as one voice); 0.65 splits them, other meetings barely change, 0.7 shreds.
+     * Stop merging clusters below this centroid cosine. At 0.6 two
+     * similar voices (centroids 0.63 apart) become one cluster (and that cluster gets saved as one
+     * voice); 0.65 splits them and other meetings barely change, from 0.7 on it shreds.
      */
     clusterThreshold: number;
-    /** A known voice matches at or above this cosine (same person across halves: 0.90–0.97). */
+    /** A known voice matches at or above this cosine. */
     matchThreshold: number;
     /** Clusters with less speech are folded into the nearest one (laughs, cross-talk windows). */
     minSpeakerSec: number;
     /**
      * Cutting a segment at a speaker change: parts shorter than this (s) or with fewer words
-     * join a neighbour. 17-min sample: every part ≥ 3 s was confirmed by embedding the part
-     * itself (0.63–0.94 to its speaker, ≤ 0.45 to the other); the ~1 s parts at a segment's
-     * start were wrong or unclear (first words get an early time), hence one full window.
+     * join a neighbour. The ~1 s parts at a segment's
+     * start are wrong or unclear (first words get an early time), hence one full window.
      */
     splitMinSec: number;
     splitMinWords: number;
     /**
      * Tentative names while recording (adapters/speaker/live.ts): each live segment of the "them" track is
      * compared with the saved voices on its own (no clustering). Only voices.json is read, never
-     * written. Measured on 3 meetings, voices saved from another meeting: 0.62 + margin
-     * 0.15 named 465/742 segments (77% of speech) with none wrong; segments of a voice not in the
-     * store got a wrong name 3/390 times (0.8%). 0.6 + 0.1: 6.4% wrong for those. Segments with
+     * written. Strict on purpose (0.62 + margin 0.15): a wrong name
+     * must be rare, also for a voice not in the store; 0.6 + 0.1 pulled those in. Segments with
      * two people mostly score low and stay "Họ".
      */
     live: {
@@ -176,8 +173,7 @@ export interface Config {
       rtUrl: string;
       rtModel: string;
       /**
-       * Soniox's real-time throughput varies (measured: 0.4× to 1.2× real time on the
-       * same 20s). A track whose audio sent − audio processed exceeds this is reconnected from
+       * Soniox's real-time throughput varies, at times below real time. A track whose audio sent − audio processed exceeds this is reconnected from
        * now: the live view stays current, the skipped time is transcribed after the meeting.
        */
       rtMaxLagSec: number;
@@ -279,10 +275,9 @@ export interface Config {
       threads: number;
       timeoutMs: number;
       /**
-       * Let Qwen think before answering at effort ≥ high (the summary). Off: measured A/B
-       * on two meetings, the summary went 414.7 s → 140.1 s where
-       * the thinking did converge and 764.0 s → 135.1 s where it did not, with the same topics and
-       * no fewer ideas — the JSON schema and the rules in code carry what thinking would. It costs
+       * Let Qwen think before answering at effort ≥ high (the summary). Off: the summary is several
+       * times faster with the same topics, and sometimes the thinking never converges. The JSON schema
+       * and the rules in code carry what thinking would. It costs
        * some task timestamps, so see docs/design/llm.md before turning it back on.
        */
       thinking: boolean;
@@ -290,23 +285,22 @@ export interface Config {
        * Tokens the thinking may use on top of `maxOutputTokens`, when the context has them free
        * (llama-server charges thinking and answer to the same max_tokens; the chat template forces
        * `<think>` open, so the answer only starts once the model writes its way out).
-       * Only used when `thinking` is on. 8192: the writing pass of an 18-minute meeting spent every one of its 8192
-       * tokens thinking and produced no answer at all (7867 reasoning tokens, 469 s), losing the
-       * summary; given 12288 it did the same again, so that chain simply does not converge, while a
-       * same-sized meeting that did finish used ~6.5k. Past this many the call is stopped and the
-       * answer written without thinking (llama-local.ts `chatOrRedo`), which took 47 s on that
-       * meeting — so this is also the time wasted before the fallback, ~7.6 min at ~17 tok/s.
+       * Only used when `thinking` is on. 8192: above the
+       * ~6.5k seen when thinking finishes. For some meetings it never does, whatever the budget, and the
+       * summary would be lost. Past this many the call is stopped and the
+       * answer written without thinking (llama-local.ts `chatOrRedo`), so this is also the time
+       * wasted before the fallback.
        */
       thinkingTokens: number;
       /**
-       * Tầng 4 with the local model. Off: on a 17-min meeting Qwen3-8B made more wrong
+       * Tầng 4 with the local model. Off: Qwen3-8B made more wrong
        * edits than right ones ("chống gì"→"campaign", "Là"→"La", dropped words) and took
-       * 2.5–5.4 min. Summary still uses it. Not measured with qwen3.5-9b.
+       * minutes. Summary still uses it. Not measured with qwen3.5-9b.
        */
       refine: boolean;
       /**
        * Two-pass summary: an outline of every topic, then the note from transcript + outline.
-       * One pass dropped/merged topics on the 17-min sample. Costs one more call.
+       * One pass dropped/merged topics in a test. Costs one more call.
        */
       outline: boolean;
       /** Effort of the outline pass ("medium" = no Qwen thinking, faster). */

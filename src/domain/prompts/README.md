@@ -16,13 +16,13 @@ Code elsewhere only picks which call runs and fills in the data (transcript, the
 
 Notes in English: `language.ts` swaps the phrases of these prompts that would end up in the notes (`IN_ENGLISH`), `context.ts` names the language.
 
-The prompts themselves are in Vietnamese; every measurement in `docs/design/llm.md` was made with them.
+The prompts themselves are in Vietnamese; what we learned about them (`docs/design/llm.md`) holds for this wording.
 
 Edit the wording freely; `test/domain/prompts.test.ts` flags an edit that breaks the contract with the code:
 a JSON prompt mentions only fields that exist in the schema and mentions every field the model must fill; the line formats of
 `OUTLINE_SYSTEM` and `PART_SYSTEM` still parse.
 
-Changing the wording changes what was measured (measurements in `docs/design/llm.md`): measure again in gomnote-lab before keeping it.
+Changing the wording can undo that: measure again in gomnote-lab before keeping it.
 To try without changing code: config `llm.summarySystem` / `llm.refineSystem`. To see the real prompt of one summary run:
 `npm run cli -- summarize --trace`.
 

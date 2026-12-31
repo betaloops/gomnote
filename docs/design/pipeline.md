@@ -2,7 +2,7 @@
 
 The order of the steps that turn a recording into notes, progress for the app, VAD.
 
-Design notes: how this part works, why, and the measurements so far.
+Design notes: how this part works and why.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
 
 ## Stage order

@@ -10,6 +10,5 @@ engine is only a config change.
 - Chunks of 25–30 s, cut at VAD boundaries; if too long, force-cut with overlap. Cutting at fixed times splits words.
 - By default audio never leaves the machine. Cloud engines (Soniox, Gomnote AI for Pro, "Custom": a service by its base URL) are the user's choice.
 - > 4 threads make ggml 5–200× slower: `config.ts` refuses.
-- **No Core ML:** measured first load at 46 minutes, later loads 20 minutes (compiling the encoder for the Neural Engine), while
-  Metal finishes the 17-minute sample file in 169 s. Revisit only when whisper.cpp/macOS no longer take that long to compile **and** measurements show
+- **No Core ML:** each load takes tens of minutes (compiling the encoder for the Neural Engine), with Metal seconds. Revisit only when whisper.cpp/macOS no longer take that long to compile **and** measurements show
   it is ≥ 1.5× faster with no worse transcript.

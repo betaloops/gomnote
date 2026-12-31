@@ -25,5 +25,5 @@ the user gives the base URL and key of (any OpenAI-compatible API: OpenRouter, G
   No Pro → no summary, the transcript survives. Details: [design/cloud-llm.md](../design/cloud-llm.md).
 - "Custom" (`custom`) is one service, for trying models and for people who run their own server. The speech model has the same choice, and both can share the service. Free, never picked by `auto`, and we do not vouch for the
   quality: the app says so. There is no built-in OpenRouter entry: it is entered here. Details: [design/llm.md](../design/llm.md#custom-a-service-by-its-base-url).
-- Default Anthropic API model: Opus 5.6, the same model as through Claude Code, at twice the list price of Sonnet 5.5, which stays in the list
-  ("Action items" on par in the scores on record, which predate Opus 5.6 here). Measurements: [design/llm.md](../design/llm.md).
+- Default Anthropic API model: Opus 5.6, the same model as through Claude Code, at twice the list price of Sonnet 5.5, which stays in the list.
+  Details: [design/llm.md](../design/llm.md).

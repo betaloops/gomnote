@@ -207,4 +207,4 @@ translations are in `src/core/i18n/vi.json` (a test reports missing ones).
 | Field in config.json | `Config` + `defaultConfig()` (`src/core/config.ts`) + `ConfigSchema` (`core/schema/config.ts`); a mismatch is a compile error |
 | Dependency | Only whitelisted licenses; `npm run licenses` must pass (blocks GPL/LGPL/AGPL and "MIT + Commons Clause" too) |
 
-Detailed design by area (how it runs, why, measurements): [design/](README.md#design-by-area).
+Detailed design by area (how it runs, why): [design/](README.md#design-by-area).

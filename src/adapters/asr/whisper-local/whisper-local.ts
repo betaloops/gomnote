@@ -35,8 +35,8 @@ import { freePort } from "../../models/free-port.js";
  * at max_len (default 60) characters on token boundaries: mid-word ("trạng" | "thái") and
  * even mid-character, where the server replaces each half with U+FFFD and the bytes are
  * lost ("dư�" | "�i"). It also cuts hallucination phrases in two, so the filter misses the
- * tail. Effectively off. Measured on a 17-min meeting: the decoded words are the same
- * (2677 vs 2671; the differences are exactly those breakages). joinSplitWords and
+ * tail. Effectively off. The decoded words are the same
+ * except exactly those breakages. joinSplitWords and
  * joinSentences stay as a safety net for whisper's own segment boundaries.
  */
 export const MAX_LEN = 10_000;

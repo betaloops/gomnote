@@ -1,14 +1,14 @@
 /**
  * The meeting's context, guessed while recording (the user should
- * not have to type anything). Logic in domain/lang/meeting-context.ts; measured in gomnote-lab #7 (a guess at minute 4
- * + the meeting's terms: −9 to −10 WER points against the plain term list).
+ * not have to type anything). Logic in domain/lang/meeting-context.ts; gomnote-lab #7: a guess at minute 4
+ * + the meeting's terms does better than the plain term list.
  *
  * At each of GUESS_AT_SEC one LLM call reads the whole transcript so far and the user's notes, until the user picks. The
  * model answers in structured JSON (meeting-context.ts ContextOutput): up to 3 topics and the heard terms, each with a
  * score. The best topic goes into the prompt at once (RecordingSession.setAbout(…, auto, options)), the heard terms
  * first in it, and the user may pick another topic or none (`choose`; there is no field to type in): no guess after that.
  *
- * Every prompt change moves ~3% of the words (lab #2, #3): a later guess sees the earlier options and repeats one that is
+ * Every prompt change also changes words elsewhere (lab #2, #3): a later guess sees the earlier options and repeats one that is
  * still right word for word; the prompt then stays as it is. An unsure later answer keeps the earlier options.
  *
  * During a meeting only an API model may run (RAM rule: whisper is loaded); with a local LLM there is no guess. The

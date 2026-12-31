@@ -184,8 +184,8 @@ export function notesBlock(notes: string | undefined): string {
 
 /**
  * Notes on one part of a long meeting; the final summary is written from these.
- * Measured with Qwen3-8B: on a 51-minute meeting it copied the transcript's own "[time] Name: sentence"
- * form: one line per utterance, or the transcript verbatim (14k chars, 5 minutes), and no
+ * Seen with Qwen3-8B on a long meeting: it copied the transcript's own "[time] Name: sentence"
+ * form: one line per utterance, or the transcript verbatim, and no
  * VIỆC/CHỐT mark at all. Hence an output form unlike the transcript, a length target, and
  * what counts as a task spelled out ("em sẽ…" is one).
  */

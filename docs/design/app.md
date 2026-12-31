@@ -2,7 +2,7 @@
 
 The `app/` layer, Electron main, IPC, renderer, UI language, onboarding, folders, new recordings.
 
-Design notes: how this part works, why, and the measurements we have.
+Design notes: how this part works and why.
 "Not measured yet" / "not tried yet" marks open work. Settled decisions: [../decisions/](../decisions/).
 
 ## App layer

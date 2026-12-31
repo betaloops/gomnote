@@ -107,8 +107,6 @@ export interface VoiceMatch {
 /**
  * One-to-one matching of a meeting's speaker centroids to known voices: the most similar
  * (speaker, voice) pair first, each voice used at most once. Below `threshold` → unknown.
- * Measured on the 17-min sample (each half clustered separately): same person 0.90–0.97,
- * different people ≤ 0.56.
  */
 export function matchVoices(centroids: ArrayLike<number>[], voices: Voice[], threshold: number): VoiceMatch[] {
   const pairs: { s: number; v: number; sim: number }[] = [];

@@ -96,12 +96,10 @@ export class LlamaLocalProvider implements LLMProvider {
    *
    * The chat template forces `<think>` open when enable_thinking is true, so the model must write
    * its way out with `</think>` before the answer (and the JSON grammar) begins — and it does not
-   * always get there. Measured on that 18-minute meeting, the writing pass produced
-   * 7867 reasoning tokens and **0 answer tokens** in 469 s at a budget of 8192, then did the same
-   * for all 12288 tokens in 679 s when given more: the chain simply does not converge, while the
-   * same pass on a same-sized meeting finished on ~6.5k. Waiting it out costs the
+   * always get there. For some meetings the chain simply does not converge and
+   * eats any budget without one answer token. Waiting it out costs the
    * whole summary, so the thinking is cut at its own budget and the answer written without it:
-   * worse than a thought-through note, far better than none, and it took 47 s on that meeting.
+   * worse than a thought-through note, far better than none.
    */
   private async chatOrRedo(system: string, user: string, thinking: boolean, extra: Record<string, unknown>): Promise<ChatResult> {
     try {

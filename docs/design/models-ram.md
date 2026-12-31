@@ -2,7 +2,7 @@
 
 Model registry, RAM gate, why Metal only.
 
-Design notes: how this part works, why, and the measurements so far.
+Design notes: how this part works and why.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
 
 ## Registry
@@ -132,13 +132,10 @@ Once the user agreed in the onboarding ([the AI models step](app.md#the-ai-model
 
 ## No CoreML
 
-**Metal only, no CoreML.** Measured on M1 16 GB, the 17-minute sample file (1004s, 823s of speech, 38 chunks),
-large-v3, beam 5, DTW:
-- Metal: ASR 169s (5.9× real time), model load 2.3 s.
-- Core ML (encoder on the Neural Engine): whisper-server ready after **46 minutes on the first load, 20 minutes on later ones**
-  (ANECompilerService compiles the encoder; macOS's cache doesn't help much). ASR speed not measured: the load
-  alone rules it out, since near-live and the pipeline load whisper per meeting.
-- Metal is already more than enough for near-live (a 25–30s chunk finishes in about 7s).
+**Metal only, no CoreML.** With Core ML (encoder on the Neural Engine) whisper-server needs **tens of minutes to be ready, also on later loads**
+(ANECompilerService compiles the encoder; macOS's cache doesn't help much), against seconds with Metal. That alone rules it out, since near-live and the pipeline load whisper per meeting.
+ASR speed with it is not measured.
+- Metal is fast enough for near-live.
 - There is no CoreML code (build, GPU flag, encoder model). Don't add it
   unless whisper.cpp/macOS change how loading works (no compiling for tens of minutes every time) **and** measurements show ASR
   ≥ 1.5× faster with a transcript that is no worse.

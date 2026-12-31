@@ -2,7 +2,7 @@
 
 Zod schemas, reads/writes through repos, broken files are never overwritten.
 
-Design notes: how this part works, why, and the measurements so far.
+Design notes: how this part works and why.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
 
 ## Schemas and read/write rules

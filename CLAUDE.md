@@ -140,7 +140,7 @@ Write 2 separate Opus files: `me.opus` and `them.opus`.
    but not completely. Long chunks help a lot. (Long silences inside a chunk are collapsed to 1s.)
    It also happens on **real speech**: the whole chunk becomes "Hãy subscribe cho kênh…", the filter drops it → speech is lost. A chunk with ≥ 4s
    of speech (VAD) that has < 50% left after dropping hallucinated sentences is rerun once like pitfall #3 (`hallucinatedOverSpeech`);
-   the rerun only wins if it keeps more speech. Speech can also vanish with no such sentence: ≥ 8s with < 1.8 words/s is rerun too (`tooFewWords`, docs/design/asr.md). The 17-minute sample file: 7 chunks rerun, 2293 → 2737 words, ASR +32s.
+   the rerun only wins if it keeps more speech. Speech can also vanish with no such sentence: ≥ 8s with < 1.8 words/s is rerun too (`tooFewWords`, docs/design/asr.md).
 5. **The mic picks up the speakers if no headphones are worn** → the `me` track contains other people's voices.
    v1 doesn't solve this, it only warns the user in the UI.
 6. **`desktopCapturer` loopback also captures notification sounds and Spotify**, no isolation per
@@ -220,9 +220,11 @@ Detailed directory tree (which file lives where), the full dependency rules and 
 [docs/architecture.md → Directory layout](docs/architecture.md#directory-layout). Adding/moving a module: update it there.
 
 ### Design docs — read before changing that area
-Details per area (how it runs, reasons, measurements, things not tried yet) are in `docs/design/`. When changing an area, read that file first,
-and record new decisions/measurements **in that file**, not here. Docs describe the current state: no history of changed minds
-(old names, "previously it was…", strikethrough, dates the project owner decided). Lessons with measurements ("don't do X: measured Y") are kept.
+Details per area (how it runs, reasons, things not tried yet) are in `docs/design/`. When changing an area, read that file first,
+and record new decisions **in that file**, not here. Docs describe the current state: no history of changed minds
+(old names, "previously it was…", strikethrough, dates the project owner decided). Lessons ("don't do X: Y happened") are kept.
+**No quality figures in this repo** (WER, F1, counts of right/wrong, tables comparing models or prompts), in docs and code comments alike: the samples are too small to publish. Write the conclusion;
+the figures stay in `gomnote-lab`. Technical limits (RAM, sizes, timeouts, config thresholds) stay.
 
 | Area | File |
 |---|---|
@@ -231,7 +233,7 @@ and record new decisions/measurements **in that file**, not here. Docs describe 
 | ASR engines, doubtful words, Soniox async | [docs/design/asr.md](docs/design/asr.md) |
 | Layers 1/3/4, whisper prompt A/B | [docs/design/language-layers.md](docs/design/language-layers.md) |
 | Glossary (A→Z library), meeting terms, suggestions | [docs/design/terms.md](docs/design/terms.md) |
-| LLM providers, summary prompt, "Action items" measurements | [docs/design/llm.md](docs/design/llm.md) |
+| LLM providers, summary prompt, scoring "Action items" | [docs/design/llm.md](docs/design/llm.md) |
 | Summary templates by meeting type | [docs/design/summary-templates.md](docs/design/summary-templates.md) |
 | Recorder, capture sources, audio-mock | [docs/design/recorder.md](docs/design/recorder.md) |
 | Near-live, latency valve, Soniox real-time | [docs/design/near-live.md](docs/design/near-live.md) |
@@ -268,8 +270,7 @@ Overview for contributors: [docs/README.md](docs/README.md).
    be just a config change.
 4. **whisper: `beam_size=5`, `no_language_probabilities=true`.** Language is already forced (`vi` or `en`); without the second flag,
    whisper-server's `verbose_json` still runs `whisper_lang_auto_detect`, i.e. 1 extra encoder pass per request.
-   Measured on M1 with large-v3, 57s file: dropping that pass saves ~1.0s per request; beam 5 costs ~0.7s more; in total
-   on par with greedy with language detection. Set both as server flags (`-bs 5 -nlp`) and per request.
+   Dropping that pass pays for what beam 5 costs over greedy. Set both as server flags (`-bs 5 -nlp`) and per request.
 5. **License: also block "MIT + Commons Clause"** (forbids selling a product whose value derives mainly from that software;
    the repo still says "MIT", so it slips through easily). Must read the **actual license file**, not just the `license` field.
    `npm run licenses` = `scripts/licenses.mjs`, no external tool (license-checker is unmaintained and
@@ -313,14 +314,14 @@ Overview for contributors: [docs/README.md](docs/README.md).
   (Seen: "đẹp lại" ≈ "đét lai" → wrongly fixed to "deadline".)
 - whisper-server with `verbose_json` turns on token timestamps and by default **splits segments at 60 characters by token**: mid-word
   ("trạng" | "thái"), sometimes mid UTF-8 character (the server replaces it with "�", bytes lost), and it splits hallucinated sentences in two
-  so the filter misses the tail ("video hấp dẫn"). Send `max_len=10000` (= off). Measured on the 17-minute file: decoded text is the same,
+  so the filter misses the tail ("video hấp dẫn"). Send `max_len=10000` (= off). The decoded text is the same,
   differing only at exactly those broken spots. `joinSplitWords` / `joinSentences` (pipeline/transcribe.ts) stay as a safety net.
 - Chunks compress long silences to 1s, so one whisper segment can span 1 minute of meeting and get a wrong timestamp.
   `splitAtGaps` splits by per-word timestamps, using **DTW** (`-dtw <preset> -nfa`, preset per model in
-  `adapters/models/registry.ts`). Token timestamps are usually too coarse for this. DTW requires flash attention off: ASR ~25% slower.
+  `adapters/models/registry.ts`). Token timestamps are usually too coarse for this. DTW requires flash attention off: ASR is slower.
   Groups of ≤ 2 words are unreliable (the first word of a segment often gets an early timestamp) → merged into the next group.
 - Layer 3: the term name itself (not the variants in data) **does not match Vietnamese words with diacritics**. Seen:
-  without diacritics "rồi" = "roi" = "ROI" → every "rồi" became "ROI" (45 times in the sample file). Variants with diacritics ("rô ai") still match.
+  without diacritics "rồi" = "roi" = "ROI" → every "rồi" became "ROI". Variants with diacritics ("rô ai") still match.
 - Layer 3: the match window is 1 word longer than the term (to catch "lan đing pết"), but **an edge word that contributes nothing must not
   be swallowed**. Seen: "2 QA, landing page" → "2 landing page" ("QA" lost).
 - Dataset logging is **off by default** (a build installed from GitHub must not copy meeting audio on its own).

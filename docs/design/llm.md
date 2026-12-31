@@ -1,11 +1,11 @@
 # LLM: refine and summary
 
-Providers (Anthropic, OpenAI, local llama.cpp, Claude Code, Custom: a service by its base URL), summary prompt, quality measurements. Our own models for Pro: [cloud-llm.md](cloud-llm.md).
+Providers (Anthropic, OpenAI, local llama.cpp, Claude Code, Custom: a service by its base URL), summary prompt, what we learned about both. Our own models for Pro: [cloud-llm.md](cloud-llm.md).
 
-Design notes: how this area works, why, and the measurements we have.
+Design notes: how this area works and why.
 "not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
 
-## Providers, prompts and measurements
+## Providers and prompts
 
 - `src/adapters/llm/` interface `LLMProvider` (+ `start/stop` for the local model, `maxInputTokens/countTokens` for small contexts, `stages`: how the pipeline
   uses the provider (whether layer 4 runs, whether the summary has an outline pass); the pipeline asks `stages`, it does not compare provider names),
@@ -26,10 +26,8 @@ Design notes: how this area works, why, and the measurements we have.
   The valve stops early: generation < `llm.local.minTokPerSec` (3) over the last 60s (thinking tokens included), or no first token
   after 30s + prompt tokens / `minPromptTokPerSec` (20). The `SlowLlmError` error says plainly that the machine is overloaded; 0 = off.
   Summary longer than the context → notes per part, then merged (`summarize.ts`). Layer 4 returns only the passages it changed.
-  Local: layer 4 is **off** by default (`llm.local.refine`; measured with Qwen3-8B: more wrong fixes than right ones). Thinking
-  (`llm.local.thinking`, effort ≥ high) is **off** by default (see "Thinking off" below). The measurement
-  "without thinking Qwen3-8B repeats timestamps and misses decisions; with thinking ~100s for a 17-minute meeting"
-  is for Qwen3-8B with markdown output, and does not apply to Qwen3.5-9B + JSON schema. Results still vary between
+  Local: layer 4 is **off** by default (`llm.local.refine`; tried with Qwen3-8B: more wrong fixes than right ones). Thinking
+  (`llm.local.thinking`, effort ≥ high) is **off** by default (see "Thinking off" below). Results vary between
   runs (T=0.6 with thinking on, 0.3 with it off).
   The summary prompt splits by topic; rule "the decision = what was said last"; inventing deadlines/people is forbidden.
 
@@ -41,61 +39,46 @@ Design notes: how this area works, why, and the measurements we have.
   Short ("a summary should be short", keep all sections and "Action items"): topic sections of **one line per point**, split into two levels only when needed (`SECTIONS_SHORT`, field `details` of a point): 2–5
   points (max 7), ~25 words, reason and main number in the same line; points under one (~15 words) only for 2+ items of the same kind to look up or compare (prices, clauses, options, opposing opinions); prioritize decisions/problems/open items/key numbers, drop sentence-by-sentence play-by-play and minor
   numbers, don't repeat the sentence that assigns a task already in "Action items". The reader "grasps it in 1–2 minutes, looks up details in the transcript by timestamp"
-  (writing "no need to listen to the recording again" makes the model copy almost everything). Measured with Sonnet 5.5, a 51-minute meeting (Sonnet's transcript,
-  3 runs), no limit → with limit: topic bullets 103 (63 sub-bullets) → 28–30, total words 2719 → 1380–1575; in practice ~30 words/bullet, the model does not keep
-  to 25. A 29-minute meeting: 33 → 22–26 bullets, 1246 → ~900 words. **The shortness limit must say explicitly that it does NOT apply to "Action
-  items"**: without that the model trims the tasks too, F1 drops to 75–82 (recall 60–70%). Stated explicitly: F1 91/95/93 (no limit:
-  97/92), recall 95–100%, but the task count goes 19 → 22–26 (a few extra plan-like items). Don't add
-  "including small tasks (follow-ups, updates…)": measured, tasks went up to 22–25, precision 83–91%.
+  (writing "no need to listen to the recording again" makes the model copy almost everything). With the limit the notes of a long meeting are about half as long; the model does not keep strictly
+  to 25 words. **The shortness limit must say explicitly that it does NOT apply to "Action
+  items"**: without that the model trims the tasks too and some are lost. Don't add
+  "including small tasks (follow-ups, updates…)": it brings in items that are not tasks.
 
-  **One line is the default; don't give a number of sub-points per point**: "each point 0 or 2–3 details" is read as a quota. Measured with Opus 5.5 through
-  Claude Code (points + points under them, words in the sections; one run each, two for the rule in use):
-
-  | Meeting | Flat, no second level | "0 or 2–3 details" | Split only when needed (in use) |
-  |---|---|---|---|
-  | 46 minutes | 23, 486 words | 15 + 16, 530; 8 of 15 points split | 18 + 2, 435 / 21 + 2, 456; 1 split |
-  | 81 minutes | 29, 644 words | 21 + 32, 677; 16 of 21 split | 26 + 2, 662 / 28 + 5, 707; 1 and 2 split |
-
-  What stays split: prices, the tiers of an offer, two contract clauses that contradict each other. Tasks 5/5 and 15/16 (flat: 5 and 15). The longest line is 26–38 words:
-  the model joins facts with ";". Action items stay one line each. The pass for a missing topic (`TOPIC_SYSTEM`) stays flat: it writes 1–3 points.
-  Qwen3.5-9B on the 17-minute sample, 12k context (no RAM for more), one run each: 6 + 13 points, all 6 split, 232 words → 14 + 2, 1 split, 299 words. Its points now
-  say the conclusion, where "0 or 2–3 details" gave labels (a topic name) with the content below. Tasks 8 → 5, mostly by merging; one run each, so not a measured
-  effect. **Not compared with the flat prompt on this model**, nor "Action items" scored.
+  **One line is the default; don't give a number of sub-points per point**: "each point 0 or 2–3 details" is read as a quota.
+  Asked that way, most points get split; with "split only when needed" very few do. What stays split: prices, the tiers of an offer, two contract clauses that contradict each other. The model joins
+  facts with ";", so a line can run longer than asked. Action items stay one line each. The pass for a missing topic (`TOPIC_SYSTEM`) stays flat: it writes 1–3 points.
+  Qwen3.5-9B behaves the same way: its points now say the conclusion, where "0 or 2–3 details" gave labels (a topic name) with the content below. **Not scored** on this model.
 
   **"Don't repeat a task" is about the assignment, not about its dates, decisions and numbers**: those stay in the sections, also when a task mentions them. With only
-  "leave out what is already in todos", one summary made in the app (the 81-minute meeting) had the dates of an event in the task "plan the event" and nowhere else, one of them lost. With the rule: the
-  event has its own line in 3 of 3 runs (Opus 5.5; without it 1 of 3, the other two had it inside another line), 30–31 points, 679–788 words (without: 28–30, 734–758), 16–17 tasks (16–18).
-  On the 46-minute meeting, 5 runs: 5 tasks in 4, 4 in one.
-  Qwen3.5-9B, 17-minute sample, one run: 10 points, none split, 6 tasks; all groups present, the next meeting on the day finally agreed (Monday, not "tomorrow").
-  Don't add "advice to others is not about the speaker" for a sentence that advises other people: right in 1 of 3 runs with it, 1 of 3 without. Who a piece of advice is for is
+  "leave out what is already in todos", the dates of an event could end up in the task "plan the event" and nowhere else. With the rule the event gets its own line.
+  Don't add "advice to others is not about the speaker" for a sentence that advises other people: it made no difference. Who a piece of advice is for is
   still sometimes wrong.
 
-  Tighten "Action items" by **deliverable** (without this rule: "too many, tasks split too finely"): a video feedback meeting,
-  18 minutes, gpt-6.2-sol produced 27 tasks (one video split into 3–7 steps, the same task for 2 people as 2 lines, "send feedback" / "fix per
-  feedback" as separate tasks). Rule: one item = one result that must be delivered; its steps/details are merged after ":"; several
+  Tighten "Action items" by **deliverable** (without this rule: "too many, tasks split too finely"): in a video feedback meeting
+  one video became several steps, the same task for 2 people became 2 lines, and "send feedback" / "fix per
+  feedback" were separate tasks. Rule: one item = one result that must be delivered; its steps/details are merged after ":"; several
   people working together → owner "A, B"; obvious accompanying steps, consequences and general direction are not tasks; usually 1–3 tasks/person;
-  "don't drop a deliverable to keep it short" still stays. Same meeting: gpt-6.2-sol 27 → 8, Sonnet 5.5 → 9, no deliverable lost
-  (small details like which file to use moved down to sections). **F1 not scored yet** with this rule on the lab's answer set: the answer key
-  splits tasks more finely, so 1–1 pair recall will drop even if no task is missed. Long meetings (notes per part, local LLM only: the API
+  "don't drop a deliverable to keep it short" still stays. The list gets much shorter and no deliverable was lost
+  (small details like which file to use move down to sections). **Not scored yet** with this rule: the lab's answer key splits tasks more finely. Long meetings (notes per part, local LLM only: the API
   runs in 1 pass): `combineMessage` says to merge VIỆC (task) lines with the same deliverable; `missingMarked` treats a VIỆC as already present when there is a todo within ±15s
   **or** a todo contains ≥ 2 of its 2-word phrases and ≥ 1/5 of its phrases (steps of a merged task carry other timestamps); missing VIỆC lines
   that duplicate each other under the same rule are added back only once. Not rerun yet on a real long meeting.
-  **Reports are not tasks**: a weekly operations meeting (82 minutes, teams reporting in turn) still produced 54 tasks
-  with the deliverable rule, 18 tasks with no assignee: weekly plans the teams described themselves and tasks
+  **Reports are not tasks**: a weekly operations meeting, teams reporting in turn, still produced far too many tasks
+  with the deliverable rule: weekly plans the teams described themselves and tasks
   the reporter said someone else was doing. Rule: only record tasks the meeting created (assigned, accepted when asked, decisions with
   someone to do them); reports/plans presented by the team itself with nothing assigned or decided → sections; chores for the meeting itself do not
-  count; an owner may be a team name; a task with no clear assignee is kept only when it was clearly decided it must be done. Result: gpt-6.2-sol 54 → 15,
-  Sonnet 5.5 → 14, both 0 tasks without an assignee; manual check: the dropped tasks were all reports.
+  count; an owner may be a team name; a task with no clear assignee is kept only when it was clearly decided it must be done. With it, the tasks that
+  went away were all reports (checked by hand).
 
   **Don't use specific people/topic names as examples in the prompt**: Qwen3-8B copies them verbatim (a person's name, "Campaign Tết").
-  Local summary in 3 passes (`llm.local.outline`): (1) topic list `[a–b] name — keywords`, effort medium, ~50s;
+  Local summary in 3 passes (`llm.local.outline`): (1) topic list `[a–b] name — keywords`, effort medium;
   (2) minutes from transcript + list; (3) a topic with no `[hh:mm:ss]` timestamp of the minutes falling in its time range
   → written separately from that transcript stretch and merged in (`missingTopics`, by timestamp; by keyword was tried, wrong in both
   directions). If the outline has content (CHỐT/VIỆC, i.e. decision/task lines) then pass 2 copies the outline's mistakes and ignores the transcript → the outline is kept as a bare list.
-  Measured on the 17-minute sample file: 1 pass 92s but lost one whole topic; 3 passes ~160s, all topics present. Still a scheduling-decision
-  error (writes both "thứ 2" and "thứ 3/4", i.e. Monday vs. Tuesday/Wednesday). The Anthropic API runs 1 pass.
+  One pass is faster but lost a whole topic; three passes kept them all. A scheduling decision that changes during the meeting can still come out wrong
+  (both days written). The Anthropic API runs 1 pass.
   Provider + model + API key are chosen in the app ("Settings", ⌘,): `app/settings.ts`. Provider and model are written to `config.json`
-  (`llm.model` for Anthropic, default `claude-opus-5-6`; `claude-sonnet-5-5` in the list costs half, with "Action items" on par in the measurements below; `llm.openai.model`); keys are encrypted with safeStorage (Keychain) in
+  (`llm.model` for Anthropic, default `claude-opus-5-6`; `claude-sonnet-5-5` in the list costs half; `llm.openai.model`); keys are encrypted with safeStorage (Keychain) in
   `secrets.json` (0600, one field per provider), and reach the CLI only through env (`ANTHROPIC_API_KEY` / `OPENAI_API_KEY`)
   of the child process, never in config or on the command line. A key saved in the app wins over a key from the
   environment. "Check" on a key calls `GET /models` (no transcript sent) only to see that the key works and that the chosen model exists. The choices stay
@@ -127,8 +110,7 @@ Design notes: how this area works, why, and the measurements we have.
   2.1.273 under nvm; first-found would have picked the old one. An old CLI that does not know a flag → the error says `claude update`.
 - In Settings it is the service "Claude", apart from "Anthropic API". Not found: the card says so with a "How to install" button (`CLAUDE_CODE_SETUP_URL`,
   opened in the browser); if it was in use, the local model [stands in](models-ram.md#the-stand-in).
-- Measured on M1, Claude Code 2.1.273, `sonnet`: a call has ~2–4 s of overhead (process start + first token); summary of a 5-minute meeting
-  (8.5k characters) at effort high 58 s; live-context guess 4.6 s. Summary quality not compared with the Anthropic API on the lab yet.
+- A call has a few seconds of overhead (process start + first token). Summary quality not compared with the Anthropic API yet.
 
 ## Custom: a service by its base URL
 
@@ -158,8 +140,7 @@ In both tasks; the speech side is in [asr.md](asr.md#custom-a-service-by-its-bas
   some of them take the schema as a hint. Seen with the same meeting and model: an answer after 3 s that was no JSON. So for Custom (`looseJson`) `strict: true` is sent (`false` once the model turns it down) and
   the schema is added to the prompt. Everywhere in this adapter an answer that cannot be used is asked for again, 3 times in all, and thinking left in the answer (`</think>`) is cut off. The run log says who ran the
   model, why the answer was cut or refused, and its first and last 120 characters. One run on OpenRouter since then: usable JSON, no retry for it; the retry itself is **checked only** against a fake server.
-- **Not measured yet:** the quality of these models. One meeting read by hand against its transcript, `qwen/qwen4-35b-a3b` (effort `low`) next to Claude Opus 5.5: as many tasks found, but owners missing on some, one
-  task doubled, misheard names kept, and a few statements the transcript does not support. One meeting is no measurement; that belongs in the lab.
+- **Not measured yet:** the quality of these models. That belongs in the lab.
 
 ## Summary returns schema-checked JSON
 
@@ -187,28 +168,20 @@ and the missed-topic pass call `llm.json` with a zod schema, not `llm.text` foll
 - `cli summarize` also prints `note` (data after the rules, timestamps in seconds). `--trace`: JSON calls record `output` as JSON.
   `llm.summarySystem` replaces the prompt, but the output always follows the schema: a custom prompt must talk in terms of the fields, not
   markdown (`TIÊU ĐỀ:`, `## Việc cần làm`).
-- **Not measured yet with JSON.** The measurements above ("Action items" F1 97% for Sonnet, length, Qwen's missed topics) were taken with markdown output.
-  They need re-measuring in gomnote-lab before being trusted: Sonnet 5.5 on the 51-minute meeting (answer key 20 tasks), Qwen3.5-9B the 17-minute sample file (grammar + thinking
-  in llama-server not yet run for real with this schema), OpenAI.
+- **Not scored yet with JSON**: the lab's scores of "Action items" are from the time of markdown output.
 
 ## Local model token budget: thinking eats the answer
 
-An 18-minute meeting ("meeting 1" below), when `max_tokens` was taken from the 8192 reserve: **"Không tạo được tóm tắt: LLM output truncated (max_tokens)"**
-("Could not create the summary: …"), both during the run and on "Summarize again". Measured on exactly that pass (qwen3.5-9b, the minutes pass from the outline):
-
-| | prompt | generated | time |
-|---|---|---|---|
-| outline (no thinking, effort medium) | 7 528 tokens | 122 answer tokens | 36 s |
-| minutes (thinking + JSON grammar) | 7 777 tokens | **7 867 thinking tokens, 0 answer tokens** → `length` | 469 s |
+Seen when `max_tokens` was taken from the 8192 reserve: **"Không tạo được tóm tắt: LLM output truncated (max_tokens)"**
+("Could not create the summary: …"), both during the run and on "Summarize again". In the minutes pass from the outline (thinking + JSON grammar) the whole budget went to thinking and none to the answer.
 
 Three things add up (worth knowing when tuning the budget): (1) llama-server counts **thinking and the answer against one shared `max_tokens`**; (2) Qwen3.5's
 chat template opens `<think>\n` already when `enable_thinking` is set (see `/props`), so the model must write `</think>` itself before the JSON grammar
 can start — a long chain of thought uses up the whole budget before any word of the minutes; (3) **the reserve in
 `maxInputTokens`** (2 × `maxOutputTokens` = 8192) is not the space **actually free** in the context: the prompt takes only
 7.8k/32k, so using the reserve as `max_tokens` leaves ~25k of context idle while the request is squeezed to 8k.
-Raising the budget does **not** help: rerunning that exact pass with 12 288 tokens, thinking again ate all 12 288 in
-679 s, still 0 answer tokens. The chain of thought for this meeting **does not converge** — while the same pass on another 18-minute meeting ("meeting 2",
-155 segments, transcript 5 372 tokens) **finished** in 370 s ≈ 6.5k tokens. So just giving it more room is not an option.
+Raising the budget does **not** help: for some meetings the chain of thought **does not converge** and eats any budget, while the same pass on another meeting of the same length finishes
+in about 6.5k tokens. So just giving it more room is not an option.
 
 The fix (`llama-local.ts`), in two parts:
 1. A request's `max_tokens` = `maxOutputTokens` + (`llm.local.thinkingTokens` if thinking), capped by the space actually
@@ -218,50 +191,29 @@ The fix (`llama-local.ts`), in two parts:
 2. Count thinking tokens inside the stream: past `thinkingTokens` (default **8192**, above the 6.5k that has worked) **stop
    the call** and **rewrite once without thinking** (`chatOrRedo`, used for both `json` and `text`), with one line in
    `pipeline.log`. The cut is on *thinking*, not the total, so the answer always keeps its full `maxOutputTokens`, and
-   a failure costs ~7.6 minutes instead of 11.3 minutes.
+   a failure costs less time.
    `length` then only means the **answer** is too long — a rewrite without thinking can't fix that — so `json` reports an error,
    `text` keeps the truncated version with a ⚠️ line.
 
-Real run on meeting 1 with this fix: thinking still did not converge (used all 12 288 tokens, 679 s) → the fallback pass produced **complete
-minutes in 47 s**, with a title and all 3 outline topics.
-Without it: no summary, both times.
+With this fix the meeting that had no summary, both times, got complete minutes from the fallback pass.
 
 ## Thinking off for the local model
 
-`llm.local.thinking` defaults to **false**. A/B measured on 2 meetings that have a "with thinking" version:
-
-| | with thinking | without thinking |
-|---|---|---|
-| Meeting 2 (18 minutes, thinking **finished**) | 414.7 s · 9 tasks, 4 groups, 12 points, 423 words, 21 timestamps | **140.1 s** · 7 tasks, 5 groups, 12 points, 447 words, 17 timestamps |
-| Meeting 1 (18 minutes, thinking **did not converge**) | 764.0 s (12 288 tokens discarded + fallback pass) · 3 tasks, 3 groups, 11 points, 390 words, 14 timestamps | **135.1 s** · 3 tasks, 4 groups, 14 points, 449 words, 17 timestamps |
-
-**3x** faster when thinking works, **5.7x** when it doesn't. Pass 3 (missed topics, `missingTopics`) still ran in both
-meetings and still caught 1 topic — i.e. the safety net in code carries exactly the part that thinking carries when it is on.
+`llm.local.thinking` defaults to **false**. Compared on two meetings, too few to publish figures: several times faster without it, with the same topics. Pass 3 (missed topics, `missingTopics`)
+still caught a topic, i.e. the safety net in code carries the part that thinking carries when it is on.
 With thinking off `maxInputTokens` = 28672 (1× reserve), single-pass budget **26 638** tokens (thinking on: 22 542).
 
-Content differences on meeting 2 (the meeting with both versions to compare): the no-thinking version **merges tasks more** (7 vs. 9), in line
-with the rule "one item = one deliverable" — e.g. it merges "finish X" + "send X" into one. But it is also
-**worse in places**: 2/7 tasks **lack a timestamp** (the thinking version has 9/9), and 1 task **has no assignee**, which the prompt says to keep only when clearly decided.
+Without thinking the model **merges tasks more**, in line with the rule "one item = one deliverable", but some tasks **lack a timestamp** or an assignee that the thinking version had.
 
-**F1 not scored yet** on the lab's answer set — these two meetings have no answer key. To do in the lab: score "Action items" of
+**Not scored yet.** To do in the lab: score "Action items" of
 Qwen3.5-9B with thinking on/off on a set with answers, and check whether the missing timestamps are a systematic flaw of the no-thinking version.
 To turn thinking on: `llm.local.thinking: true`; the budget and fallback pass from the section above apply.
 
 ## A smaller local model: Qwen3.5-4B is not good enough
 
 Tried for computers with 8 GB, where the RAM gate refuses the 9B (about 7.3 GiB free needed at 32k; the 4B about 4.6). Q4_K_M from unsloth, 2.7 GB, Apache-2.0.
-M1 16 GB, `summarize`, 12k context for both, three meetings (17, 18 and 24 minutes; two of them run twice per model), read against the transcripts by hand, no answer key:
-
-| | 9B | 4B |
-|---|---|---|
-| Time, 17–18 minutes, one pass | 87–106 s | 40–48 s |
-| Time, 24 minutes, three parts | 380–481 s | 176–189 s |
-| Who does what (18 minutes) | the lead and the helper of the main task right in 2 of 2 | wrong in 2 of 2: a third person named as the helper |
-| Urgent task (18 minutes) | there in 2 of 2 | missing in 2 of 2 |
-| Main topics (17 minutes) | all | one missing |
-| A decision, or who does a task, turned around | in 2 of 5 runs | in 4 of 5 runs, e.g. "use this material" → "leave it out" |
-
-The 4B also wrote amounts with a unit nobody said (both runs of the 24-minute meeting). Its text reads as well as the 9B's, so the reader has no hint that it is wrong: worse than no summary.
+Read by hand against the transcripts of a few meetings: about twice as fast as the 9B, but it more often got wrong who does what, missed an urgent task, turned decisions around and wrote amounts with a
+unit nobody said. Its text reads as well as the 9B's, so the reader has no hint that it is wrong: worse than no summary.
 **Not added**; on 8 GB the text model stays a service or "Decide later" ([app.md](app.md#the-ai-models-step)). The 9B is not free of these mistakes either.
 Not measured: the 4B's memory in use, its speed on a computer with 8 GB, the 4B with thinking on.
 
@@ -288,11 +240,11 @@ combined into a `<context>` block at the end of the system prompt of **every pas
 - `profile.about`: what users write about themselves and their work ("Settings" → "Profile" → "About you and your work", max 600 characters).
 - the meeting's `about` (context guessed while recording or chosen by the user, [language-layers.md](language-layers.md)).
 With neither, the prompt is exactly the base version. The examples in layer 4 are "ri pót"/"phít bách" (mishearings of "report"/"feedback"), not tied to any field.
-The measurements in this file are for a prompt that names one field; the domain-neutral prompt is **not measured yet** in gomnote-lab. `prompt --json` still prints the base prompt, without `<context>`.
+The domain-neutral prompt is **not measured yet** in gomnote-lab. `prompt --json` still prints the base prompt, without `<context>`.
 Not done: detecting the field with an LLM when the meeting has no terms (the summary passes read the whole transcript so they understand on their own;
 layer 4 only sees one window at a time, so it has the meeting's terms).
 
-The language of the summary (`auto` / `vi` / `en`): [language-layers.md](language-layers.md#summary-language). The measurements in this file are for Vietnamese notes.
+The language of the summary (`auto` / `vi` / `en`): [language-layers.md](language-layers.md#summary-language).
 
 ## Summary-only for gomnote-lab
 
@@ -313,13 +265,11 @@ The language of the summary (`auto` / `vi` / `en`): [language-layers.md](languag
 ## Scoring action items
 
 - Scoring "Action items" (scorer + hand-made answer key in the private lab repo): a match needs the timestamp
-  within a ±20s window **and** a keyword, paired 1–1. Scores (51-minute meeting, answer key 20 tasks): Sonnet F1 97%, Opus 95% (most accurate on who does what),
-  GPT-6.2 84% (padded with 6 status items).
-  F1 varies between runs by ±6 points (Sonnet 5.5, the 51-minute meeting, 3 runs per configuration): comparing a single run is not enough.
-  Opus's layer-4 transcript led to 1–2 content errors in the summary ("stack", "data") in all 7 runs; Sonnet's transcript had 0 errors.
+  within a ±20s window **and** a keyword, paired 1–1. The scores are not published: one meeting with an
+  answer key is too little, and they vary between runs of the same configuration. Comparing a single run is not enough.
 
   No separate "Action items" extraction pass per 10-minute window (JSON with quotes, checked by code, so a cheap model can catch up with Opus):
-  measured, recall went up but precision dropped sharply (counts status described as "will do" as tasks, short windows can't merge
-  tasks mentioned several times), F1 went down. Each API runs one pass.
+  tried, it finds more but counts far too much as a task (status described as "will do"; short windows can't merge
+  tasks mentioned several times). Each API runs one pass.
 
-  The Anthropic default is `claude-opus-5-6`, **not measured yet**: the Opus scores above were recorded before 5.6 was added to the app.
+  The Anthropic default, `claude-opus-5-6`, is **not scored yet**.

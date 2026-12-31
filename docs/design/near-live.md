@@ -2,7 +2,7 @@
 
 Transcript during the meeting: whisper near-live (latency valve), Soniox real-time.
 
-Design notes: how this part works, why, and the measurements so far.
+Design notes: how this part works and why.
 "Not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
 
 ## Near-live worker
@@ -44,7 +44,6 @@ is caught too.
   phrases newly added to the list apply to already-recorded sessions too. Each chunk line records `speechSec`, `retry`, `empty`
   (`no-output`/`filtered`), `dropped` to show why a chunk produced few words. Seen: a 29 s chunk came out empty, the batch version had ~95 words.
 - The processing queue does not run while recording: whisper belongs to the worker then.
-- Measured with the app + 150 s mock on M1: latency 7–29 s, post-processing 7.7 s instead of re-recognizing everything.
 
 ## Soniox real-time
 
@@ -57,8 +56,8 @@ is caught too.
   tested); written to `live.jsonl` as `chunk` lines with [start,end] = the part Soniox has finalized → the post-meeting pipeline **keeps the real-time version**
   and only recognizes (async) the uncovered part. Non-final tokens + unclosed finals = **partial text** (event `partial`, the app shows it faded/italic,
   not written to disk). Layer 3 is applied to text sent to the app, not to `live.jsonl`.
-  Soniox real-time throughput **fluctuates** (measured on the same 20 s of audio: 0.4× to 1.2× real time; upload to
-  Soniox 770 KB/s so it's not the network; at times the server stalls and then returns `408 request_timeout`). Valve: a track whose lag (sent −
+  Soniox real-time throughput **fluctuates**, below real time at times (it is not the network), and at times
+  the server stalls and then returns `408 request_timeout`. Valve: a track whose lag (sent −
   processed) > `rtMaxLagSec` (30 s) reconnects from the current point, the missed part is left for after the meeting. Connection lost → backoff 2–60 s, state
   `degraded` + banner. Reconnects only when there is audio (a socket that receives no audio is closed with "No audio received").
   The valve has 3 guards (`rtGuard`): reconnect only once the stream has been open ≥ `rtMaxLagSec`; a single file read yielding > max(`rtMaxLagSec`, 10 s)
@@ -66,7 +65,7 @@ is caught too.
   a new stream opens only once the dropped stream has closed (at most 3 s). Seen: on stop, the recorder backfilled a whole 66' meeting at once, the file grew
   ~100 s per read, each read counted as "Soniox lagging" and reconnected right away while the old stream was still open → 38 times in 15 s, Soniox returned 429
   `limit_exceeded` (concurrent stream limit), and the app waited for the worker on stop.
-  Measured on a 120 s clip played in real time: p50 3 s when Soniox is normal, p95 35 s when Soniox is slow. Cost: Soniox bills by **time the
+  Cost: Soniox bills by **time the
   stream is open** (including when only keepalives are sent), $0.12/hour real-time vs $0.10/hour async. The "Them" track streams for the whole meeting.
 
   The "Me" track goes through Silero VAD in the worker (`SpeechGate`): the stream closes after

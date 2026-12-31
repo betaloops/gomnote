@@ -2,7 +2,7 @@
 
 My notes, summary versions, transcript comparison, action items, playback, exporting recordings and PDF.
 
-Design notes: how this part works, why, and the measurements so far.
+Design notes: how this part works and why.
 "Not measured yet" / "not tried yet" mark open work. Settled decisions: [../decisions/](../decisions/).
 
 ## My notes
@@ -26,11 +26,10 @@ system prompt. Without notes the prompt is **identical** to the measured version
 discusses must be in the write-up (timestamp from the transcript); an action item in the notes → "Action items"; names/numbers the user typed win over a transcript
 mishearing when it is clearly the same thing; a point only in the notes gets "(theo ghi chú)" (per my notes), no timestamp. The app saves the notes before stopping /
 creating / summarizing again. Notes are sent to the API together with the transcript (Settings says so).
-**Measured** (sample meeting built with TTS voices): Qwen3.5-9B local (outline, no thinking), a 2.5-minute meeting +
-3 lines of notes, one line only in the notes ("Báo sếp kế hoạch trước thứ 6", "tell the boss the plan before Friday"): that line was **lost 7/7 times** (4 times without thinking,
-2 times with thinking, 3 times with a rewritten `NOTES_RULE`); "chỉ ghi điều có trong transcript" (only write what is in the transcript) of `SUMMARY_HEAD`/`outlineMessage`
-won. With `NOTES_REMINDER` after `</my_notes>` (the last sentence the model reads, only when there are notes): **3/3** had
-"Tôi · Báo sếp kế hoạch trước thứ 6 (theo ghi chú)" in Action items, other action items unchanged. Not measured again on the gomnote-lab sample set yet.
+**Why the reminder**: with Qwen3.5-9B a line that is only in the notes ("Báo sếp kế hoạch trước thứ 6", "tell the boss the plan before Friday") was **lost every time**, with or without thinking and with a
+rewritten `NOTES_RULE`: "chỉ ghi điều có trong transcript" (only write what is in the transcript) of `SUMMARY_HEAD`/`outlineMessage`
+won. With `NOTES_REMINDER` after `</my_notes>` (the last sentence the model reads, only when there are notes) it lands in Action items with "(theo ghi chú)", other action items unchanged.
+Tried on one made-up meeting, not scored in gomnote-lab yet.
 
 ## The first tab
 
@@ -69,8 +68,8 @@ manually); clicking a word = play from there; clicking a timestamp in the summar
 Highlight API, the segment's HTML is unchanged). Per-word times: `wt` in note.json = start time of each `/\S+/` token of the
 **final** text; `domain/output/word-times.ts` aligns the raw ASR words (DTW / Soniox tokens, kept per id before layer 3) with the text after layer
 3/4 by LCS on normalized words; a rewritten stretch ("cam pên" → "campaign") takes the time of the raw stretch it replaces. Parts split by speaker
-keep their own words. Notes without `wt` estimate by text length. The 17-minute
-sample file (small): 134/136 segments have `wt`; note.json 261 → 357 KB with `wt`. Files are served via the protocol `meeting-audio://local/<id>/<track>` (`electron/media.ts`,
+keep their own words. Notes without `wt` estimate by text length. Nearly every segment
+has `wt`; it makes note.json about a third larger. Files are served via the protocol `meeting-audio://local/<id>/<track>` (`electron/media.ts`,
 with Range: without 206 Chromium cannot seek and does not know the Ogg file's duration). One `<audio>` per track (me + them play
 together, the longest track leads, the other is pulled back when off by > 0.15 s); multi-part sessions are joined as in the pipeline
 (`<track>.joined.opus`, via a temp file); imported sessions play `source.*`. **Mandatory technical rule #2** (CLAUDE.md): while recording, main returns 423
@@ -228,10 +227,8 @@ Two more items in the grip's menu: **Check against the transcript** and **Make i
 - One question at a time; a new one ends the one before. A tick, or a line moved, does not lose the card; other changes to the line take it away.
 - **Local model**: runs under the app, loaded for each question and unloaded after it, through the RAM gate. Not while notes are being made, nor while whisper transcribes a
   recording; the processing queue waits for it. A recording that starts stops it first (the near-live worker would otherwise find the RAM taken and pause for 10 minutes).
-- Measured on M1 with Qwen3.5-9B, a made-up 7-minute meeting: loading 4–25 s, then 5–11 s a check, 1–3 s to shorten. 6 of 7 checks as expected (deadline changed later, wrong
-  owner, amount changed, never said, a spelling the transcript has wrong left alone); the miss was a report taken for a task. The "not a task" rule was reworded for it:
-  4 of 6 as expected on a second set, that case included. The other two: a right task got a needless correction, and a "not a task" came without a sentence, which is why the
-  line's own time now counts (not run again with the model). **Too few cases to call it a score**; long real meetings and the API models are not measured.
+- Tried with Qwen3.5-9B on a made-up meeting: a check takes some seconds once the model is loaded, and most came out as expected. Seen wrong: a report taken for a task, a needless correction of a right task.
+  **Not scored yet**; long real meetings and the API models are not tried.
 
 ## Note versions and comparison
 
@@ -261,4 +258,4 @@ Two more items in the grip's menu: **Check against the transcript** and **Make i
   `domain/output/diff.ts`: word diff (Myers O(ND), linear memory; 12k words with 30% different < 1 s), the whole meeting as 1 word sequence because ids and segment
   boundaries differ between runs. The comparison ignores case and punctuation at word edges, and **does** distinguish Vietnamese diacritics.
   Computed in main (`meetings:compare`), the renderer only highlights: yellow = the viewed version differs, a bar = only the other version has it, tooltip = what the other version says;
-  ↑/↓ jump between differences. While comparing, the doubtful-word underline is off. Measured: whisper small vs large-v3 on 90 s: 43 places / 22% of words.
+  ↑/↓ jump between differences. While comparing, the doubtful-word underline is off.

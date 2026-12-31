@@ -2,7 +2,7 @@
 
 Speaker separation by voice (CAM++), the voice library, provisional names while recording, names from the call app.
 
-Design notes: how this part works, why, and the measurements we have.
+Design notes: how this part works and why.
 "Not measured yet" / "not tried yet" marks open work. Settled decisions: [../decisions/](../decisions/).
 
 ## Clustering and the voice library
@@ -36,13 +36,11 @@ Design notes: how this part works, why, and the measurements we have.
   is nothing to play. Locked while recording (rule #2). Renaming: no clash with another person's name (case-insensitive, because `enroll` merges by name) and **also replaces the old
   name in the notes** that have that voice (`renameContactInNotes`: labels, summary, .md, like `nameSpeaker`), except meetings being recorded/
   processed. The centroid does not change. The job title shows in Contacts and the "Speakers" tab; not yet put into the LLM prompt.
-  Measured on the 17-minute sample file: 3 stable speakers with thresholds 0.55–0.7; clustering each half separately then comparing: same person 0.90–0.97,
-  different people ≤ 0.56; the second half produces all 3 names by itself (0.90–0.96). Embed ~19 ms/window, the whole step ~25 s for 17 minutes.
+  In our own meetings the same person scores far above the 0.7 threshold and different people below it, except for very similar voices (see "Clustering threshold" below).
   A whisper segment containing 2 speakers is cut by per-word timestamps (DTW, `Segment.words`, which only lives from ASR to this step; after that
   it becomes `wt` on the last word, see the player in [notes.md](notes.md)): each word takes the window with the nearest center; a part < 1.5 s or < 2 words or not covered by any window merges into the
   neighboring part (`splitBySpeaker`). Split parts get id `<id>.N`; the dataset `raw` is written after this step so every stage shares the ids.
-  Sample file: 6 cuts, re-embedding each part matches (0.63–0.94 with the assigned speaker, ≤ 0.45 with others); a 1 s threshold
-  adds 2 more cuts of ~1 s at segment starts, wrong/ambiguous (the first word of a segment gets an early timestamp).
+  A 1 s threshold adds cuts of ~1 s at segment starts that are wrong or ambiguous (the first word of a segment gets an early timestamp).
   Limits: a turn < 1.5 s ("dạ" (a short "yes") interjected) still goes with the neighboring speaker; a VAD region < 1 s gets no window.
 
   **Provisional names while recording, from saved voices** (`adapters/speaker/live.ts`): the live worker (whisper and
@@ -51,19 +49,15 @@ Design notes: how this part works, why, and the measurements we have.
   meeting, labels would jump between chunks) → only recognizes people who already have a voice; everyone else stays "Them" until the meeting ends. The name goes into
   `Segment.hint`, sent only to the app (like layer 3), **not** into `live.jsonl`, the note or the voice library; the app shows a "by voice" label
   (tooltip with % similarity). The voice library is read-only, reloaded when the file changes. Threshold `speakers.live`: cosine ≥ 0.62 **and** ahead of the second voice
-  by ≥ 0.15, segment with ≥ 1 s of speech. Measured on 3 meetings (ground truth = names after the meeting; voices saved from other meetings): 465/742 segments
-  named (77% of speech time), 0 wrong; segments from a person **without** a saved voice (that voice removed from the library) misassigned 3/390 (0.8%).
-  0.6 + 0.1 gives 6.4% misassigned (a voice saved from only 22 s pulls in other people). A 4-minute clip through the real worker: 29/41 segments named, all 29 correct;
-  the 12 unnamed are sentences < 1–2 s or with 2 speakers. The CAM++ model loads only when the library has voices; it does not go through the RAM gate (28 MB, CPU).
+  by ≥ 0.15, segment with ≥ 1 s of speech.
+  Set on our own meetings so that a wrong name is rare, also for people without a saved voice; a looser 0.6 + 0.1 pulled in other people, above all towards a voice saved from little speech.
+  What stays unnamed is mostly sentences < 1–2 s or with 2 speakers. The CAM++ model loads only when the library has voices; it does not go through the RAM gate (28 MB, CPU).
   `live.log` on stop: `speaker names: K/N segment(s) named (name count)`.
 
   **Clustering threshold 0.65, not 0.6.** Seen at 0.6: speaker B (no saved voice) was named as speaker A both live and after the meeting;
-  two similar voices. Cause: a 51-minute meeting clustered at 0.6 merged A 528 s + B 440 s into one cluster (the two people's
-  centers are 0.63 similar), that cluster was named A → the saved voice is the average of both, and B matches it at 0.84.
-  In another meeting, embedding each sentence ≥ 3 s and comparing to the two groups' centers: 96/96 separated correctly. Re-measuring clustering on
-  6 meetings (0.6 / 0.65 / 0.7 / 0.75): 0.65 separates both meetings with A + B; 2 meetings unchanged; 1 meeting gets 1 extra 138 s cluster
-  split off a cluster that was a weak match anyway (0.73); 1 meeting renames a small cluster between two saved voices that are 0.78 similar. From 0.7 on it starts
-  tearing one meeting into many 12–30 s clusters. **A voice saved from a cluster mixing 2 people cannot fix itself**: delete that voice, then name
+  two similar voices. Cause: clustered at 0.6, the two people (centers 0.63 similar) became one cluster, that cluster was named A → the saved voice is
+  the average of both, and B matches it. 0.65 separates them and changes our other meetings little; from 0.7 on it starts
+  tearing a meeting into many small clusters. **A voice saved from a cluster mixing 2 people cannot fix itself**: delete that voice, then name
   it again from a clean cluster (naming with the same name only blends more into the old center). Not built yet: a warning when naming a cluster that looks like it mixes
   2 people.
 
