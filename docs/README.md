@@ -48,5 +48,7 @@ Setting up the environment and review rules: [CONTRIBUTING.md](../.github/CONTRI
 - Proper names (companies, products, people) and telltale in-house terms taken from real meetings are replaced with made-up or
   neutral ones before going into docs or tests (SkyTalk, Nova Mobile, Lumen, onboarding…), also inside quoted prompt sentences.
   Measurements stay as they are.
+- Real meetings are named by length or kind ("a 51-minute meeting"), never by date, title or file name, and nothing said in them is quoted: in docs,
+  code comments and test data alike. An example sentence is made up.
 - Anything not tried/not measured yet is marked clearly "not tried yet" / "not measured yet", so readers don't assume it's done.
 - Changing a settled decision: update the ADR in `decisions/` to match the new decision, with the reason.
