@@ -116,7 +116,7 @@ the benchmark repo reads it).
 | 1 | `domain/lang/glossary.ts`, `pipeline/stages/prompt.ts` | A natural Vietnamese sentence containing the meeting's terms → whisper's `initial_prompt` (~224 tokens) |
 | 2 | `adapters/asr/`, `domain/asr/` | whisper large-v3, forced language (`vi` by default, or `en`), 25–30 s chunks cut by VAD |
 | 3 | `domain/lang/lexicon.ts` | Transcription table → term ("cam pên" → "campaign"), deterministic, only the meeting's terms |
-| 4 | `domain/lang/refine.ts` | LLM fixes the remaining terms; no paraphrasing/deleting, keeps length, timestamps, numbers, dates and negation (`meaning-guard.ts`) |
+| 4 | `domain/lang/refine.ts` | LLM fixes the remaining terms; no paraphrasing/deleting, keeps length, timestamps, numbers, dates, negation and diacritics (`meaning-guard.ts`) |
 
 A meeting's terms are in `session.json.terms` (a private copy, the glossary is not looked up again on each run).
 

@@ -2,7 +2,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { acceptEdit } from "../../src/domain/lang/refine.js";
-import { changedMeaning } from "../../src/domain/lang/meaning-guard.js";
+import { changedMarks, changedMeaning } from "../../src/domain/lang/meaning-guard.js";
 
 describe("changedMeaning: what layer 4 must not touch", () => {
   it.each([
@@ -39,11 +39,12 @@ describe("changedMeaning: what layer 4 must not touch", () => {
   it("every known mishearing may become its term", () => {
     const dir = path.resolve("data/lexicon");
     const refused: string[] = [];
+    const allowed = (from: string, to: string) => !changedMeaning(from, to) && !changedMarks(from, to);
     for (const f of fs.readdirSync(dir).filter((x) => x.endsWith(".json"))) {
       const { entries } = JSON.parse(fs.readFileSync(path.join(dir, f), "utf8")) as { entries: { term: string; variants: string[] }[] };
       expect(entries.length).toBeGreaterThan(0);
       for (const { term, variants } of entries)
-        for (const v of variants) if (changedMeaning(`mình xem ${v} nhé`, `mình xem ${term} nhé`)) refused.push(`${v} → ${term}`);
+        for (const v of variants) if (!allowed(`mình xem ${v} nhé`, `mình xem ${term} nhé`)) refused.push(`${v} → ${term}`);
     }
     expect(refused).toEqual([]);
   });
@@ -60,5 +61,35 @@ describe("changedMeaning: what layer 4 must not touch", () => {
       ["không, cái đét lai là 15 tỷ", "Không, cái deadline là 15 tỉ"],
     ] as const)
       expect([from, changedMeaning(from, to)]).toEqual([from, null]);
+  });
+});
+
+describe("changedMarks: a word changed only in its diacritics is another word", () => {
+  it.each([
+    ["bên mình bán cho khách rồi", "bên mình bàn cho khách rồi", "bán", "bàn"],
+    ["bên mình bán cho khách rồi", "bên mình ban cho khách rồi", "bán", "ban"],
+    ["anh Hưng sẽ gửi file", "anh Hứng sẽ gửi file", "hưng", "hứng"],
+    ["cái này đã xong", "cái này da xong", "đã", "da"],
+    // Next to a fixed term, and in a changed spot of another length.
+    ["mình bán ri pót này cho khách", "mình bàn report này cho khách", "bán", "bàn"],
+  ])("%s → %s", (from, to, x, y) => {
+    expect(changedMarks(from, to)).toEqual({ from: x, to: y });
+    expect(acceptEdit(from, to)).toEqual({ ok: false, reason: `changes only diacritics: ${x}→${y}` });
+  });
+
+  it("the meeting's terms may be restored, but only said in full", () => {
+    expect(acceptEdit("chi nhánh Đà Nặng báo lại", "chi nhánh Đà Nẵng báo lại", ["Đà Nẵng"]).ok).toBe(true);
+    expect(acceptEdit("tuần này bán giao cho khách", "tuần này bàn giao cho khách", ["bàn giao"]).ok).toBe(true);
+    expect(acceptEdit("tuần này bán hàng cho khách", "tuần này bàn hàng cho khách", ["bàn giao"]).ok).toBe(false);
+  });
+
+  it("an English word heard with a tone, and the other way to place a tone mark, pass", () => {
+    for (const [from, to] of [
+      ["nhắn vào nhóm chát nhé", "nhắn vào nhóm chat nhé"],
+      ["cái át sét này", "cái ad set này"],
+      ["bên đó hoà vốn rồi", "bên đó hòa vốn rồi"],
+      ["Gửi khách nhé", "gửi khách nhé"],
+    ] as const)
+      expect([from, changedMarks(from, to)]).toEqual([from, null]);
   });
 });

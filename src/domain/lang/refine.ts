@@ -6,11 +6,11 @@
  *  1. Only fix mis-heard terms. No paraphrase, no shortening, no deletion.
  *  2. Same segments, same timestamps. The LLM never sees or returns timestamps;
  *     it returns text per segment id and we validate every edit.
- *  3. Numbers, dates and negation stay as they were heard (meaning-guard.ts).
+ *  3. Numbers, dates and negation stay as they were heard, and no word changes only in its diacritics (meaning-guard.ts).
  * Runs over overlapping windows, never the whole meeting at once.
  */
 import { z } from "zod";
-import { changedMeaning } from "./meaning-guard.js";
+import { changedMarks, changedMeaning } from "./meaning-guard.js";
 import { levenshtein, norm } from "./normalize.js";
 import type { Effort, LLMProvider } from "../../core/llm.js";
 import type { Correction, Segment } from "../../core/types.js";
@@ -24,8 +24,8 @@ export const RefineOutput = z.object({
   segments: z.array(z.object({ id: z.string(), text: z.string() })),
 });
 
-/** Validation of one LLM edit. Exported for tests. */
-export function acceptEdit(original: string, edited: string): { ok: boolean; reason?: string } {
+/** Validation of one LLM edit; `terms`: the meeting's terms. Exported for tests. */
+export function acceptEdit(original: string, edited: string, terms: readonly string[] = []): { ok: boolean; reason?: string } {
   if (edited === original) return { ok: true };
   const a = norm(original);
   const b = norm(edited);
@@ -40,6 +40,8 @@ export function acceptEdit(original: string, edited: string): { ok: boolean; rea
   if (d / Math.max(1, a.length) > 0.3) return { ok: false, reason: `edit ratio ${(d / a.length).toFixed(2)}` };
   const meaning = changedMeaning(original, edited);
   if (meaning) return { ok: false, reason: `changes a ${meaning}` };
+  const marks = changedMarks(original, edited, terms);
+  if (marks) return { ok: false, reason: `changes only diacritics: ${marks.from}→${marks.to}` };
   return { ok: true };
 }
 
@@ -111,7 +113,7 @@ export async function refine(
       if (edited === undefined) continue; // missing → keep original
       const t = edited.trim();
       if (t === s.text) continue;
-      const v = acceptEdit(s.text, t);
+      const v = acceptEdit(s.text, t, o.sessionTerms);
       if (!v.ok) {
         rejected.push({ id: s.id, reason: v.reason! });
         continue;

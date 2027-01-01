@@ -9,9 +9,13 @@
  *    only a date word may ("gửi mai" → "gửi mail"), and never into a Vietnamese word;
  *  - a digit inside a term ("bê tu bê" → "B2B").
  * In doubt the edit is refused: a term left misheard costs less than a wrong number.
+ *
+ * Nor may a word change only in its diacritics ("bán" → "bàn"): that is another Vietnamese word, and the other checks compare
+ * without diacritics (changedMarks).
  */
 import { lcsPairs } from "../output/diff.js";
-import { levenshtein, norm } from "./normalize.js";
+import { levenshtein, norm, stripDiacritics } from "./normalize.js";
+import { maybeVietnamese } from "./term-hints.js";
 
 type Kind = "number" | "date" | "negation";
 interface Protected {
@@ -78,17 +82,66 @@ function changedIn(from: string[], to: string[]): Kind | null {
   return (lost.find((p, k) => p.key !== gained[k]?.key) ?? gained.find((p, k) => p.key !== lost[k]?.key))!.kind;
 }
 
+/** The changed spots: word ranges [from, to) of `a` and of `b` between the words both have. */
+function* changedSpots(a: string[], b: string[]): Generator<{ a: [number, number]; b: [number, number] }> {
+  let i = 0;
+  let j = 0;
+  for (const [x, y] of [...lcsPairs(a, b), [a.length, b.length] as const]) {
+    if (x > i || y > j) yield { a: [i, x], b: [j, y] };
+    i = x + 1;
+    j = y + 1;
+  }
+}
+
 /** The kind of protected word the edit changes, or null when it keeps them all. */
 export function changedMeaning(original: string, edited: string): Kind | null {
   const a = tokens(original);
   const b = tokens(edited);
-  let i = 0;
-  let j = 0;
-  for (const [x, y] of [...lcsPairs(a, b), [a.length, b.length] as const]) {
-    const kind = changedIn(a.slice(i, x), b.slice(j, y));
+  for (const spot of changedSpots(a, b)) {
+    const kind = changedIn(a.slice(...spot.a), b.slice(...spot.b));
     if (kind) return kind;
-    i = x + 1;
-    j = y + 1;
+  }
+  return null;
+}
+
+const TONES = /[\u0300\u0301\u0303\u0309\u0323]/g;
+/** The tone mark moved to the end: "hoà" and "hòa" are two spellings of one word. */
+const spelling = (word: string): string => {
+  const w = word.normalize("NFD");
+  return w.replace(TONES, "") + (w.match(TONES) ?? []).join("");
+};
+
+/** A word without diacritics that is not Vietnamese: a final p, t, c or ch always carries a tone mark there ("chat", "top"). */
+const isForeign = (word: string): boolean => /^\p{ASCII}+$/u.test(word) && (!maybeVietnamese(word) || /(?:[ptc]|ch)$/.test(word));
+
+/** The positions in `words` that belong to one of the terms, said in full. */
+function inTerms(words: string[], terms: readonly string[]): Set<number> {
+  const at = new Set<number>();
+  for (const term of terms) {
+    const t = tokens(term);
+    if (!t.length) continue;
+    for (let i = 0; i + t.length <= words.length; i++) {
+      if (t.every((w, k) => words[i + k] === w)) for (let k = 0; k < t.length; k++) at.add(i + k);
+    }
+  }
+  return at;
+}
+
+/**
+ * The first word the edit changes only in its diacritics, or null. Allowed: into one of the meeting's terms, and into an
+ * English word heard with a tone ("chát" → "chat").
+ */
+export function changedMarks(original: string, edited: string, terms: readonly string[] = []): { from: string; to: string } | null {
+  const a = tokens(original);
+  const b = tokens(edited);
+  const known = inTerms(b, terms);
+  for (const spot of changedSpots(a, b)) {
+    const from = a.slice(...spot.a);
+    const to = b.slice(...spot.b);
+    for (const [i, j] of lcsPairs(from.map(stripDiacritics), to.map(stripDiacritics))) {
+      const [x, y] = [from[i]!, to[j]!];
+      if (spelling(x) !== spelling(y) && !known.has(spot.b[0] + j) && !isForeign(y)) return { from: x, to: y };
+    }
   }
   return null;
 }

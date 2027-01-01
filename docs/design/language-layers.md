@@ -42,8 +42,12 @@ again" of an old meeting included.
 (Vietnamese and English).
 - Compared with diacritics: without them "năm" = "nam", "hai" = "hại".
 - English terms are often heard as number words ("ba cờ lóc" = "backlog"). Such a word may go when it is part of the term's sound. A test over `data/lexicon/` keeps every known variant → term accepted.
+- **A word may not change only in its diacritics** (`changedMarks`): "bán" → "bàn" is another word, and length and similarity are compared without diacritics, so they see no change at all. Allowed:
+  one of the meeting's terms said in full ("Đà Nặng" → "Đà Nẵng" when "Đà Nẵng" is a term), and an English word heard with a tone ("chát" → "chat": a Vietnamese word ending in p, t, c or ch always has a
+  tone mark). "hoà" and "hòa" count as the same word. The price: a name not among the terms that was heard with the wrong mark stays wrong.
+- One refused word refuses the whole segment's edit, so a right fix in the same segment is lost with it.
 - A refused edit keeps the layer 3 text, and is counted like the other refusals (`layer4Rejected`).
-- Not caught: other words that change the meaning, such as a person's name ("Hùng" → "Hương") or "bán" → "bàn". Names are among what layer 4 is there to fix.
+- Not caught: other words that change the meaning, such as a person's name ("Hùng" → "Hương"). Names are among what layer 4 is there to fix.
 
 ## Modules and layer 1 A/B
 
