@@ -8,8 +8,14 @@
 
 export type Track = "me" | "them";
 export type SegTrack = "me" | "them" | "mixed";
-export type Warn = "no-system-audio" | "device-changed" | "no-mic";
-export type Msg = { t: "pcm"; track: Track; ms: number; n: number } | { t: "level"; me: number; them: number } | { t: "warn"; code: Warn };
+/** From the capture (core/recorder.ts WarnCode); kept in session.json. */
+export type CaptureWarn = "no-system-audio" | "device-changed" | "no-mic";
+/** Shown while recording. `low-disk` is of the moment, never saved. */
+export type Warn = CaptureWarn | "low-disk";
+export type Msg =
+  | { t: "pcm"; track: Track; ms: number; n: number }
+  | { t: "level"; me: number; them: number }
+  | { t: "warn"; code: CaptureWarn };
 
 export type MeetingStatus = "recording" | "stopped" | "processing" | "done" | "failed";
 
@@ -144,7 +150,7 @@ export interface MeetingDetail extends MeetingItem {
   noteWarnings: string[];
   /** The sound of the speakers was taken out of the mic before transcribing. */
   echoRemoved: boolean;
-  captureWarnings: Warn[];
+  captureWarnings: CaptureWarn[];
   asrModel: string | null;
   llmModel: string | null;
   summaries: {

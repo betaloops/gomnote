@@ -16,7 +16,7 @@ import { emptyStats, type SessionMeta } from "../../core/data.js";
 import type { RecorderMessage, RecorderSink, RecorderTrack, WarnCode } from "../../core/recorder.js";
 import { closeOpenParts } from "./join.js";
 import { OpusTrackWriter, SAMPLE_RATE, TAG } from "./opus-writer.js";
-import { partFile, readSession, writeSession, stamp } from "../storage/sessions.js";
+import { hasSession, partFile, readSession, writeSession, stamp } from "../storage/sessions.js";
 
 export const TRACKS: RecorderTrack[] = ["me", "them"];
 
@@ -29,10 +29,13 @@ export class RecordingSession implements RecorderSink {
   private writers: Record<RecorderTrack, OpusTrackWriter>;
   private aligners: Record<RecorderTrack, TrackAligner>;
   private stopped = false;
+  private broken: Error | null = null;
   private lastWarn = new Map<WarnCode, number>();
 
   onLevel?: (me: number, them: number) => void;
   onWarn?: (code: WarnCode) => void;
+  /** The audio can no longer be written (`failure`); told once. Nothing more is recorded: stop the session. */
+  onFail?: (e: Error) => void;
 
   /** New session folder. */
   static create(
@@ -113,12 +116,22 @@ export class RecordingSession implements RecorderSink {
     return this.meta.terms ?? [];
   }
 
+  /** Why the audio stopped being written (disk full, drive unplugged); null = it is fine. */
+  get failure(): Error | null {
+    return this.broken;
+  }
+
   onMessage(msg: RecorderMessage, pcm?: Float32Array): void {
     if (this.stopped) return;
     switch (msg.t) {
       case "pcm":
-        if (!pcm) return;
-        this.aligners[msg.track].push(msg.ms, pcm);
+        if (!pcm || this.broken) return;
+        try {
+          this.aligners[msg.track].push(msg.ms, pcm);
+        } catch (e) {
+          this.broken = e as Error;
+          this.onFail?.(this.broken);
+        }
         return;
       case "level":
         this.onLevel?.(msg.me, msg.them);
@@ -129,7 +142,11 @@ export class RecordingSession implements RecorderSink {
         this.lastWarn.set(msg.code, now);
         if (now - last < 10_000) return; // same warning repeating
         this.meta.warnings.push({ code: msg.code, part: this.part, ms: now - this.startEpochMs });
-        writeSession(this.dir, this.meta);
+        try {
+          writeSession(this.dir, this.meta);
+        } catch {
+          /* goes with the next write of session.json */
+        }
         this.onWarn?.(msg.code);
         return;
       }
@@ -214,14 +231,23 @@ export class RecordingSession implements RecorderSink {
     writeSession(this.dir, this.meta);
   }
 
-  /** Close both files at the same meeting time and mark the session stopped. */
+  /**
+   * Close both files at the same meeting time and mark the session stopped. When the audio could not be written to the
+   * end (`failure`), the part ends where its audio does. Both files are closed even if session.json cannot be written (throws): see `saveStopped`.
+   */
   stop(now = Date.now()): SessionMeta {
     if (this.stopped) return this.meta;
     this.stopped = true;
     const ms = now - this.startEpochMs;
     for (const t of TRACKS) {
-      this.aligners[t].padTo(ms);
-      this.writers[t].close();
+      try {
+        if (this.broken) throw this.broken;
+        this.aligners[t].padTo(ms);
+        this.writers[t].close();
+      } catch (e) {
+        this.broken ??= e as Error;
+        this.writers[t].abort();
+      }
       const a = this.meta.align[t];
       const s = this.aligners[t].stats;
       a.pads += s.pads;
@@ -229,10 +255,15 @@ export class RecordingSession implements RecorderSink {
       a.drops += s.drops;
       a.dropSamples += s.dropSamples;
     }
-    const p = this.meta.parts.find((x) => x.n === this.part)!;
-    p.endEpochMs = now;
+    if (this.broken) this.meta.parts = closeOpenParts(this.dir, this.meta.parts);
+    else this.meta.parts.find((x) => x.n === this.part)!.endEpochMs = now;
     this.meta.status = "stopped";
     writeSession(this.dir, this.meta);
     return this.meta;
+  }
+
+  /** `stop` could not write session.json: try again. Nothing to do (no throw) once someone else has changed or deleted the meeting. */
+  saveStopped(): void {
+    if (hasSession(this.dir) && readSession(this.dir).status === "recording") writeSession(this.dir, this.meta);
   }
 }

@@ -168,7 +168,7 @@
       this.streams[track] = stream;
     }
 
-    private warn(code: Warn): void {
+    private warn(code: CaptureWarn): void {
       window.bridge.send({ t: "warn", code });
     }
 

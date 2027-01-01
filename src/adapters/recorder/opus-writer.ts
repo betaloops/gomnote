@@ -38,6 +38,8 @@ export class OggOpusFile {
   private pendingSegs = 0;
   private pendingSamples = 0;
   private closed = false;
+  /** Bytes of whole pages in the file. */
+  private size = 0;
   private syncedAt = 0;
   private readonly pageSamples48: number;
   private readonly doFsync: boolean;
@@ -49,8 +51,13 @@ export class OggOpusFile {
     this.pageSamples48 = o.pageSamples48 ?? 48000;
     this.doFsync = o.fsync ?? true;
     this.fd = fs.openSync(file, "w");
-    this.writePage(PAGE_BOS, 0n, [opusHeadPacket({ channels: 1, preSkip: o.preSkip, inputSampleRate: o.inputSampleRate })]);
-    this.writePage(0, 0n, [opusTagsPacket(APP.id, o.tags)]);
+    try {
+      this.writePage(PAGE_BOS, 0n, [opusHeadPacket({ channels: 1, preSkip: o.preSkip, inputSampleRate: o.inputSampleRate })]);
+      this.writePage(0, 0n, [opusTagsPacket(APP.id, o.tags)]);
+    } catch (e) {
+      this.abort();
+      throw e;
+    }
   }
 
   /** Granule position (48 kHz samples, including pre-skip) after the last packet written. */
@@ -88,19 +95,44 @@ export class OggOpusFile {
     this.closed = true;
   }
 
+  /** Close the file as it is, writing nothing: after a failed write it ends at its last whole page, like after a crash. */
+  abort(): void {
+    if (this.closed) return;
+    this.closed = true;
+    try {
+      fs.closeSync(this.fd);
+    } catch {
+      /* the drive is gone */
+    }
+  }
+
   /**
    * fsync at most twice per wall-clock second (and always for the first and last page): while recording (one page
    * per second of audio, arriving in real time) that is every page, as before. A long gap padded at once is
    * thousands of pages in a row; one fsync each (~5 ms) took ~19 s per hour of padding. Still ~1 s lost on a crash.
+   *
+   * Throws when the page cannot be written whole (disk full): half a page is cut off again. The file must then be left
+   * alone (`abort`): with a page missing in the middle, everything after it would be heard too early.
    */
   private writePage(flags: number, granule: bigint, packets: Buffer[]): void {
     const page = oggPage({ flags, granule, serial: this.serial, seq: this.seq++, packets });
-    fs.writeSync(this.fd, page);
     const now = Date.now();
-    if (this.doFsync && (flags !== 0 || now - this.syncedAt >= 500)) {
-      fs.fsyncSync(this.fd);
-      this.syncedAt = now;
+    try {
+      // A nearly full disk takes part of it, without an error.
+      for (let done = 0; done < page.length; ) done += fs.writeSync(this.fd, page, done);
+      if (this.doFsync && (flags !== 0 || now - this.syncedAt >= 500)) {
+        fs.fsyncSync(this.fd);
+        this.syncedAt = now;
+      }
+    } catch (e) {
+      try {
+        fs.ftruncateSync(this.fd, this.size);
+      } catch {
+        /* the drive is gone */
+      }
+      throw e;
     }
+    this.size += page.length;
     this.pending = [];
     this.pendingSegs = 0;
     this.pendingSamples = 0;
@@ -170,6 +202,12 @@ export class OpusTrackWriter {
       this.encodeFrame();
     }
     this.ogg.close(end);
+    this.enc.delete();
+  }
+
+  /** After a failed write: see OggOpusFile.abort. */
+  abort(): void {
+    this.ogg.abort();
     this.enc.delete();
   }
 

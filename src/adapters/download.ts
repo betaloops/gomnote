@@ -30,6 +30,13 @@ export interface DownloadOptions {
   freeBytes?: (dir: string) => number;
 }
 
+/** `dir` may not exist yet: the nearest folder above it that does, on the same volume. */
+export function existingAncestor(dir: string): string {
+  let d = path.resolve(dir);
+  while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d);
+  return d;
+}
+
 export function freeDiskBytes(dir: string): number {
   const s = fs.statfsSync(dir);
   return s.bavail * s.bsize;

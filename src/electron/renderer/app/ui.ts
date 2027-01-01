@@ -220,6 +220,7 @@ export const WARN_TEXT: Record<Warn, string> = {
   "no-mic": tr(
     "No microphone signal (the “Me” side). Usually the MacBook lid is closed (the built-in mic is off): use your headset mic. Or the Microphone permission is missing.",
   ),
+  "low-disk": tr("The disk is almost full. Free up some space now: the recording stops by itself when there is none left."),
   "device-changed": tr("The audio device changed; recording followed it. The switch-over is recorded as silence."),
 };
 

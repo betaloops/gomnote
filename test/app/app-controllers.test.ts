@@ -448,7 +448,7 @@ describe("RecordingController", () => {
     return s;
   };
 
-  const make = (src = source()) => {
+  const make = (src = source(), o: { free?: () => number; diskMs?: number } = {}) => {
     const { store } = counted();
     store.state.folders = [{ id: "f1", name: "Vận hành" }];
     const calls: string[] = [];
@@ -462,8 +462,11 @@ describe("RecordingController", () => {
       meetingsChanged: () => {},
       started: () => calls.push("started"),
       stopped: () => calls.push("stopped"),
+      cutShort: (id, message) => calls.push(`cut:${id}:${message}`),
+      freeBytes: () => o.free?.() ?? 1e12,
       log: () => {},
       tickMs: 60_000,
+      diskMs: o.diskMs ?? 60_000,
     });
     return { c, store, calls, src };
   };
@@ -528,6 +531,78 @@ describe("RecordingController", () => {
     const [dir] = fs.readdirSync(tmp);
     expect(readSession(path.join(tmp, dir!))).toMatchObject({ status: "failed", error: "no capture" });
     expect(calls).toContain("live:stop");
+  });
+
+  describe("disk full", () => {
+    afterEach(() => vi.restoreAllMocks());
+    const MB = 1024 * 1024;
+    const full = () => Object.assign(new Error("ENOSPC: no space left on device, write"), { code: "ENOSPC" });
+    const second = (c: RecordingController, s: number) => {
+      for (const track of ["me", "them"] as const)
+        c.onMessage({ t: "pcm", track, ms: s * 1000, n: 16000 }, new Float32Array(16000).fill(0.1));
+    };
+
+    it("does not start with almost no space, and says how much there is", async () => {
+      const { c, store, src } = make(source(), { free: () => 100 * MB });
+      expect(await c.start()).toMatchObject({ ok: false });
+      expect(store.state.lastError).toMatch(/100 MB/);
+      expect(store.state).toMatchObject({ recording: null, busy: null });
+      expect(src.started).toBe(0);
+      expect(fs.readdirSync(tmp)).toEqual([]);
+    });
+
+    it("warns while space is low, no longer once there is some, and stops before there is none", async () => {
+      let free = 300 * MB;
+      const { c, store, calls } = make(source(), { free: () => free, diskMs: 5 });
+      const r = await c.start();
+      const dir = c.session!.dir;
+      expect(store.state.recording!.warnings).toEqual(["low-disk"]);
+      free = 900 * MB;
+      await vi.waitFor(() => expect(store.state.recording!.warnings).toEqual([]));
+      free = 10 * MB;
+      await vi.waitFor(() => expect(store.state).toMatchObject({ recording: null, busy: null, stopped: r.id }));
+      expect(calls.at(-1)).toMatch(new RegExp(`^cut:${r.id}:The disk is full`));
+      expect(readSession(dir)).toMatchObject({ status: "stopped", warnings: [] });
+    });
+
+    it("a write that fails stops the recording, keeps what was there, and the app records again", async () => {
+      const { c, store, calls } = make();
+      const r = await c.start();
+      const dir = c.session!.dir;
+      for (let s = 0; s < 3; s++) second(c, s);
+      const write = vi.spyOn(fs, "writeSync").mockImplementation(() => {
+        throw full();
+      });
+      second(c, 3);
+      second(c, 4); // still coming in while it stops
+      await vi.waitFor(() => expect(store.state).toMatchObject({ recording: null, busy: null, stopped: r.id }));
+      expect(calls.filter((x) => x.startsWith("cut:"))).toEqual([expect.stringContaining("The disk is full")]);
+      const { status, parts } = readSession(dir);
+      expect(status).toBe("stopped");
+      const sec = (parts[0]!.endEpochMs! - parts[0]!.startEpochMs) / 1000;
+      expect(sec).toBeGreaterThan(1.9); // at most the last second is lost
+      expect(sec).toBeLessThanOrEqual(3);
+      write.mockRestore();
+      expect(await c.start({ resumeDir: dir })).toEqual({ ok: true, id: r.id });
+      expect(await c.stop()).toBe(dir);
+    });
+
+    it("session.json cannot be written at the end: not stuck, the user is told, and it is saved once there is room", async () => {
+      const { c, store, calls } = make(source(), { diskMs: 5 });
+      const r = await c.start();
+      const dir = c.session!.dir;
+      const write = vi.spyOn(fs, "writeFileSync").mockImplementation(() => {
+        throw full();
+      });
+      await c.stop();
+      expect(store.state).toMatchObject({ recording: null, busy: null });
+      expect(calls.at(-1)).toMatch(/The disk is full/);
+      expect(readSession(dir).status).toBe("recording");
+      write.mockRestore();
+      await vi.waitFor(() => expect(readSession(dir).status).toBe("stopped"));
+      expect(await c.start({ resumeDir: dir })).toEqual({ ok: true, id: r.id });
+      await c.stop();
+    });
   });
 });
 

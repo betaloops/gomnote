@@ -23,7 +23,7 @@ import type { Config } from "../core/config.js";
 import { t } from "../core/i18n/index.js";
 import { asrModels } from "../adapters/asr/engine.js";
 import { heldModel, ramNeed } from "../adapters/models/ram.js";
-import { freeDiskBytes } from "../adapters/download.js";
+import { existingAncestor, freeDiskBytes } from "../adapters/download.js";
 import { findModel, MODELS, modelName, pullModel, type ModelEntry } from "../adapters/models/registry.js";
 import { HttpError } from "../core/errors.js";
 import type { DownloadSummary, ModelItem, ModelsView, Result } from "../electron/ipc/views.js";
@@ -103,13 +103,6 @@ function sizeOf(p: string): number {
   } catch {
     return 0;
   }
-}
-
-/** The models folder may not exist yet: measure the volume it will be on. */
-function existingAncestor(dir: string): string {
-  let d = path.resolve(dir);
-  while (!fs.existsSync(d) && path.dirname(d) !== d) d = path.dirname(d);
-  return d;
 }
 
 export class ModelManager {

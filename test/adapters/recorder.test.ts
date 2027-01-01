@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { decodeOggOpusTo48k } from "../../src/adapters/audio/decode.js";
 import { oggPackets } from "../../src/adapters/audio/ogg.js";
 import { oggCrc } from "../../src/adapters/audio/ogg-mux.js";
@@ -106,6 +106,25 @@ describe("OpusTrackWriter", () => {
     expect(rms(out, tone + 48000 + 4800, tone + 3 * 48000 - 4800)).toBeLessThan(0.01);
     expect(rms(out, tone + 3 * 48000 + 4800, out.length - 4800)).toBeGreaterThan(0.2);
   }, 30_000); // decoding the hour back takes ~3 s on an M1, more on a busy machine; the limit that matters is the 2 s above
+
+  it("disk full in the middle of a page: the file ends at the last whole page", () => {
+    const f = path.join(tmp, "full.opus");
+    const w = new OpusTrackWriter(f, {}, { fsync: false });
+    w.write(sine(16000 * 2, 440));
+    const size = fs.statSync(f).size;
+    const real = fs.writeSync.bind(fs) as (fd: number, b: Buffer, o: number, n: number) => number;
+    let calls = 0;
+    const spy = vi.spyOn(fs, "writeSync").mockImplementation(((fd: number, b: Buffer, o: number) => {
+      if (calls++) throw Object.assign(new Error("ENOSPC"), { code: "ENOSPC" });
+      return real(fd, b, o, 100); // a short write first, as on a real full disk
+    }) as typeof fs.writeSync);
+    expect(() => w.write(sine(16000, 440))).toThrow("ENOSPC");
+    spy.mockRestore();
+    w.abort();
+    expect(calls).toBe(2);
+    expect(fs.statSync(f).size).toBe(size);
+    expect(pages(fs.readFileSync(f)).every((p) => p.crcOk)).toBe(true);
+  });
 
   it("a file cut mid-write (crash) still decodes up to the last flushed page", () => {
     const f = path.join(tmp, "c.opus");

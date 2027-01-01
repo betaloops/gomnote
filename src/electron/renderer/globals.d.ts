@@ -6,6 +6,7 @@
 type Track = import("../ipc/views.js").Track;
 type SegTrack = import("../ipc/views.js").SegTrack;
 type Warn = import("../ipc/views.js").Warn;
+type CaptureWarn = import("../ipc/views.js").CaptureWarn;
 type Msg = import("../ipc/views.js").Msg;
 type MeetingStatus = import("../ipc/views.js").MeetingStatus;
 type MeetingItem = import("../ipc/views.js").MeetingItem;

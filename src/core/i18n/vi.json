@@ -1191,5 +1191,10 @@
   "No model matches “{q}”.": "Không có model nào khớp “{q}”.",
   "{model} spent its whole output limit thinking and never finished the answer. Choose another model.": "{model} dùng hết giới hạn đầu ra cho phần suy nghĩ, chưa viết xong câu trả lời. Hãy chọn model khác.",
   "The answer of {model} hit the output limit ({n} tokens). Try again, or choose another model.": "Câu trả lời của {model} chạm giới hạn đầu ra ({n} token). Hãy thử lại hoặc chọn model khác.",
+  "the disk is almost full ({mb} MB left). Free up some space first.": "ổ đĩa gần đầy (còn {mb} MB). Hãy giải phóng bớt dung lượng trước.",
+  "The disk is almost full. Free up some space now: the recording stops by itself when there is none left.": "Ổ đĩa gần đầy. Hãy giải phóng bớt dung lượng ngay: hết chỗ thì bản ghi tự dừng.",
+  "The disk is full. What was recorded is kept: free up some space, then continue the recording.": "Ổ đĩa đã đầy. Phần đã ghi vẫn còn: hãy giải phóng bớt dung lượng rồi ghi tiếp.",
+  "The recording could not be written ({error}). What was recorded until then is kept.": "Không lưu được bản ghi ({error}). Phần đã ghi trước đó vẫn còn.",
+  "Recording stopped": "Đã dừng ghi",
   "what the meeting said about this.": "những gì cuộc họp bàn về nhóm này."
 }

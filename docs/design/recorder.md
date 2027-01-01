@@ -41,6 +41,17 @@ Design notes: how this part works and why.
 - A part without an end (a crash) gets it from its audio (`closeOpenParts`), or the meeting would look shorter than it is.
 - If continuing fails (no mic), the meeting stays `stopped` with what it had.
 
+## Disk full
+
+- Both tracks take about 30 MB an hour. `RecordingController` (`app/recording.ts`) looks at the free space of the recordings folder: under 200 MB a recording does not start, under 500 MB a banner
+  warns (`low-disk`: only in `AppState`, never in `session.json`), under 50 MB the recording stops by itself, checked every 10 s. It stops while there is still room to close the files and write `session.json`.
+- A write that fails anyway (the disk fills within seconds, the drive is unplugged) stops the recording too. `OggOpusFile` cuts the half-written page off and nothing is written after it: with a page missing in the
+  middle, every later timestamp would be wrong. The part ends where its audio does (`closeOpenParts`), like after a crash.
+- The meeting is then `stopped`: "Continue recording" works once there is space. The user is told by a silent notification and in the window.
+- If even `session.json` cannot be written, it keeps saying `recording`: tried again every 10 s until there is room (`saveLater`), and the next launch asks about it, like after a crash. The app itself can
+  always record again.
+- Tried on a small disk image filled by another program while recording (macOS).
+
 ## audio-mock
 
 **audio-mock.** `MockFileSource` (`adapters/recorder/mock/mock-source.ts`) implements `RecorderSource` and plays a WAV/Opus/m4a file instead of a device:

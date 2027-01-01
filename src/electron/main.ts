@@ -630,6 +630,10 @@ const recording = new RecordingController({
     detect.recordingStarted();
   },
   stopped: () => detect.recordingStopped(),
+  cutShort: (id, message) => {
+    send("toast", message);
+    notify(t("Recording stopped"), message, () => showWindow({ view: "meeting", id }));
+  },
   log,
 });
 
