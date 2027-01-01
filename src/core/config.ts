@@ -102,7 +102,7 @@ export interface Config {
     /**
      * Guess the meeting's context from the transcript so far and the user's notes (up to 5 LLM calls in the first 15
      * minutes, until the user picks; API only during a meeting: RAM rule) and put it in the whisper prompt
-     * (app/live-context.ts). Sends that transcript and the notes to the API provider.
+     * (app/live-context.ts). Sends that transcript and the notes to the chosen LLM; with a local one there is no guess.
      */
     autoContext: boolean;
     enabled: boolean;

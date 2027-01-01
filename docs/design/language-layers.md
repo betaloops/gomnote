@@ -98,7 +98,8 @@ again" of an old meeting included.
   The near-live worker re-reads it within ≤ 2 s → from the next chunk, sentence = `"Cuộc họp {topic}. Bàn về {heardTerms, rồi thuật
   ngữ còn lại của buổi}."`. The user picks an option (below) → no more guessing; a model answer arriving after the user has
   picked is dropped. Only **API** models (`liveLlm`: `resolveLlm` resolves to
-  Anthropic/OpenAI; local LLM → no guessing, RAM rule: whisper is loaded), key obtained like other commands (`ai.childEnv`).
+  Anthropic/OpenAI or another service off this computer; never a local model, RAM rule: whisper is loaded). With the local LLM chosen there is no guess, **even when an API key is saved**:
+  whoever chose it expects that nothing is sent. The key is obtained like other commands (`ai.childEnv`).
   The transcript so far (at most ~15 minutes) and the notes go to that API during the meeting (just as the summary sends the whole meeting afterwards). Off: `live.autoContext: false`; no
   prompt sent (Soniox, layer 1 off, no near-live) → no guessing, no context line. State `AppState.recording.context`
   (`waiting | guessing | done | off` + `no-api | disabled | no-prompt | gave-up`) → short text on that line, in full when open.

@@ -59,7 +59,7 @@ export interface LiveContextDeps {
   lexiconFiles: () => string[];
   /** Off: live.autoContext false, or no whisper prompt is sent (Soniox, tầng 1 off, no near-live). */
   enabled: () => "on" | "disabled" | "no-prompt";
-  /** An API model (null: none, or the LLM is local). Made per call: the user may add a key mid-meeting. */
+  /** The chosen model, off this computer (null: the LLM is local, or cannot run). Made per call: the user may choose another mid-meeting. */
   llm: () => LLMProvider | null;
   /** The meeting's folder name (a hint for the model) and the user's own words about their work. */
   folder: () => string;
@@ -80,21 +80,17 @@ export interface LiveContextDeps {
 }
 
 /**
- * The model a guess may use during a meeting: the chosen LLM when it runs off this machine (an API, Claude Code), else the first API with a key
- * (Anthropic → OpenAI), even when notes are summarized locally. Null: no key. A local model never: whisper is loaded (RAM rule).
+ * The model a guess may use during a meeting: the chosen LLM, when it runs off this machine (an API, Claude Code…). With one on
+ * this computer chosen: null, even when an API key is saved. The user chose it so that nothing is sent, and it cannot run now
+ * (whisper is loaded, RAM rule).
  */
 export function liveLlm(cfg: Config, env: NodeJS.ProcessEnv): LLMProvider | null {
-  const pick = (c: Config) => {
-    try {
-      return resolveLlm(c, env);
-    } catch {
-      return null; // "local" without its model: not usable here anyway
-    }
-  };
-  let choice = pick(cfg);
-  if (!choice || !isRemoteLlm(choice)) choice = pick({ ...cfg, llm: { ...cfg.llm, provider: "auto" } });
-  if (!choice || !isRemoteLlm(choice)) return null;
-  return createProvider(cfg, choice, env);
+  try {
+    const choice = resolveLlm(cfg, env);
+    return isRemoteLlm(choice) ? createProvider(cfg, choice, env) : null;
+  } catch {
+    return null; // a model config.json names that does not exist
+  }
 }
 
 export class LiveContextGuesser {
@@ -149,6 +145,7 @@ export class LiveContextGuesser {
   private initial(): LiveContextState {
     const on = this.d.enabled();
     if (on !== "on") return { state: "off", reason: on };
+    if (!this.d.llm()) return { state: "off", reason: "no-api" }; // said at once; looked at again when it is time to guess
     return { state: "waiting" };
   }
 

@@ -140,7 +140,10 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - model đã tải: `~/Library/Application Support/gomnote/models/`;
   - API key (nếu có nhập): mã hoá bằng keychain của hệ thống.
 - Dữ liệu chỉ rời máy **khi chính bạn chọn dịch vụ đám mây hoặc đăng nhập**:
-  - LLM đám mây (Anthropic hoặc OpenAI bằng API key của bạn, Claude Code của bạn, hoặc dịch vụ bạn tự nhập base URL): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính, tóm tắt, và khi bạn nhờ AI kiểm hay viết gọn một dòng tóm tắt;
+  - LLM đám mây (Anthropic hoặc OpenAI bằng API key của bạn, Claude Code của bạn, hoặc dịch vụ bạn tự nhập base URL): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính, tóm tắt, và khi bạn nhờ AI kiểm hay viết gọn một dòng tóm tắt. Phần "Về bạn và công việc" được gửi kèm;
+  - **ngay trong lúc họp**, từ phút thứ 4 đến phút 15, app gửi tối đa 5 lần phần transcript đã có, "Ghi chú của tôi", tên thư mục và phần "Về bạn và công việc" tới LLM đám mây để đoán cuộc họp nói về gì, nhờ đó nhận dạng đúng thuật ngữ hơn.
+    Nếu bạn chọn LLM trên máy thì bước này không chạy và không gửi gì, kể cả khi có lưu API key.
+    Tắt bằng `"live": { "autoContext": false }` trong `config.json`;
   - Gomnote AI (Pro, chỉ khi bạn chọn): nếu chọn làm Text model, cũng phần chữ đó được gửi tới server của chúng tôi; nếu chọn làm Speech model, **âm thanh** cuộc họp và thuật ngữ của nó được gửi. Server chuyển tiếp
     cho các dịch vụ AI bên ngoài, liệt kê ở [gomnote.app/privacy](https://gomnote.app/privacy). Phần này không mã hoá đầu cuối nên server đọc được, nhưng không lưu lại:
     chỉ giữ thời điểm, model, lượng chữ hoặc âm thanh, chi phí và lỗi (nếu có) của mỗi lần gọi, trong 400 ngày;

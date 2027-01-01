@@ -114,7 +114,10 @@ function contextLine(r: NonNullable<AppState["recording"]>): Html {
     : c.state === "guessing"
       ? [tr("guessing…"), tr("Guessing what the meeting is about…")]
       : c.reason === "no-api"
-        ? [tr("needs an API key"), tr("Guessing it needs an Anthropic or OpenAI key (Settings → Preferences)")]
+        ? [
+            tr("not guessed"),
+            tr("Guessing it needs a text model in the cloud. With the text model on this computer, nothing is sent for it."),
+          ]
         : c.reason === "gave-up"
           ? [tr("not clear enough"), tr("Not clear enough to guess: the hint sentence uses the terms heard")]
           : c.tries

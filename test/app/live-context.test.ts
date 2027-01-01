@@ -278,9 +278,17 @@ describe("LiveContextGuesser", () => {
   it("off without an API model, or when no prompt is sent; a context already there is kept", async () => {
     hasApi = false;
     const g = guesser();
+    expect(context()).toEqual({ state: "off", reason: "no-api" }); // from the start, not after four minutes
     g.push(until(GUESS_AT_SEC + 5));
     await g.tryGuess();
     expect(context()).toEqual({ state: "off", reason: "no-api" });
+    const later = guesser();
+    hasApi = true; // another model chosen during the meeting
+    replies.push(reply(["Review dự án"]));
+    later.push(until(GUESS_AT_SEC + 5));
+    await later.tryGuess();
+    expect(asked).toHaveLength(1);
+    rec.setAbout(undefined, false, []);
     enabled = "no-prompt";
     guesser();
     expect(context()).toEqual({ state: "off", reason: "no-prompt" });
@@ -303,10 +311,15 @@ describe("LiveContextGuesser", () => {
 });
 
 describe("liveLlm", () => {
-  it("an API with a key even when notes are summarized locally; never a local model", () => {
+  it("only the chosen model, and only off this computer: with the local one nothing is sent, whatever keys are saved", () => {
     const cfg = defaultConfig();
     cfg.llm.provider = "local";
     expect(liveLlm(cfg, {})).toBeNull();
+    expect(liveLlm(cfg, { ANTHROPIC_API_KEY: "k", OPENAI_API_KEY: "k" })).toBeNull();
+    cfg.llm.provider = "custom";
+    cfg.llm.custom = { ...cfg.llm.custom, baseUrl: "http://localhost:11434/v1", model: "m" };
+    expect(liveLlm(cfg, { ANTHROPIC_API_KEY: "k" })).toBeNull();
+    cfg.llm.provider = "anthropic";
     expect(liveLlm(cfg, { ANTHROPIC_API_KEY: "k" })?.name).toBe("anthropic");
     cfg.llm.provider = "openai";
     expect(liveLlm(cfg, { OPENAI_API_KEY: "k" })?.name).toBe("openai");

@@ -142,7 +142,10 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - downloaded models: `~/Library/Application Support/gomnote/models/`;
   - API keys (if you add any): encrypted with the system keychain.
 - Data leaves your computer **only when you choose a cloud service or sign in yourself**:
-  - a cloud LLM (Anthropic or OpenAI with your API key, your own Claude Code, or a service whose base URL you enter): the transcript and "My notes" (not audio) are sent for proofreading and summarizing, and when you ask the AI about a line of the summary;
+  - a cloud LLM (Anthropic or OpenAI with your API key, your own Claude Code, or a service whose base URL you enter): the transcript and "My notes" (not audio) are sent for proofreading and summarizing, and when you ask the AI about a line of the summary. "About you and your work" goes along;
+  - **during the meeting**, between minutes 4 and 15, the app sends the transcript so far, "My notes", the folder's name and "About you and your work" to the cloud LLM, at most 5 times, to guess what the meeting is about, so that terms are recognized better.
+    With the on-device LLM this step does not run and nothing is sent, even if an API key is saved.
+    Turn it off with `"live": { "autoContext": false }` in `config.json`;
   - Gomnote AI (Pro, only when you choose it): as the text model, the same text goes to our server; as the speech model, the **audio** of the meeting and its terms do. Our server passes
     them on to outside AI services, listed on [gomnote.app/privacy](https://gomnote.app/privacy). This is not end-to-end encrypted, so our server could read it, but keeps none of it:
     only the time, model, amount of text or audio, cost and any error of each request, for 400 days;

@@ -16,7 +16,7 @@ Gomnote records meetings, so most of its data is sensitive. By default everythin
 | Data | Where | Leaves the machine when |
 |---|---|---|
 | Audio (`me.opus`, `them.opus`) | `~/Library/Application Support/gomnote/recordings/` | Only when you choose a cloud ASR engine (Soniox, OpenAI-compatible, or Gomnote AI: through our server, which can read it and keeps none of it) |
-| Transcript, "My notes" | `.md` / `.note.json` / `notes.md` | Sent to the chosen LLM (Anthropic, OpenAI, your own Claude Code) for refine and summary; not if you choose the "On-device" LLM. With Gomnote AI: through our server, which can read it and keeps none of it. With sync on: to our server, end-to-end encrypted |
+| Transcript, "My notes" | `.md` / `.note.json` / `notes.md` | Sent to the chosen LLM (Anthropic, OpenAI, your own Claude Code) for refine and summary, and during the meeting (minutes 4 to 15, at most 5 times, with the folder's name and "About you and your work") to guess its context. The guess can be turned off with `live.autoContext: false`. With the "On-device" LLM nothing is sent, even if an API key is saved. With Gomnote AI: through our server, which can read it and keeps none of it. With sync on: to our server, end-to-end encrypted |
 | Voice features (`voices.json`) | `data/`, mode 0600, no audio | Only with sync on, end-to-end encrypted (biometric data; not included in the dataset) |
 | Dataset (audio + transcript of each layer) | `dataset/`, **off by default** (enable with `--dataset`) | Never |
 | API keys | `secrets.json` (0600), encrypted with the Keychain via `safeStorage` | Only to that provider itself |
