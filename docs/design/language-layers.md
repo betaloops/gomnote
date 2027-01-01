@@ -35,6 +35,16 @@ again" of an old meeting included.
 - Tried on 2 made-up meetings of 1.5–2.5 minutes with Claude Opus 5.6 (English → English, Vietnamese → Vietnamese, and each into the other): right language, headings and owners in all 4.
   **Not tried** with the local model or on a real meeting; quality of English notes not measured.
 
+## Layer 4: what an edit may not change
+
+`acceptEdit` (`domain/lang/refine.ts`) checks every edit in code, whatever the prompt says. Length, word count and similarity stop shortening and paraphrasing, but not one small word that turns the sentence around:
+"không đồng ý" → "đồng ý", "15 triệu" → "50 triệu". So `changedMeaning` (`domain/lang/meaning-guard.ts`) also refuses an edit that changes, drops, adds or reorders a number, a date or time word, or a negation
+(Vietnamese and English).
+- Compared with diacritics: without them "năm" = "nam", "hai" = "hại".
+- English terms are often heard as number words ("ba cờ lóc" = "backlog"). Such a word may go when it is part of the term's sound. A test over `data/lexicon/` keeps every known variant → term accepted.
+- A refused edit keeps the layer 3 text, and is counted like the other refusals (`layer4Rejected`).
+- Not caught: other words that change the meaning, such as a person's name ("Hùng" → "Hương") or "bán" → "bàn". Names are among what layer 4 is there to fix.
+
 ## Modules and layer 1 A/B
 
 - `src/domain/lang/` layer 1 (glossary), layer 3 (lexicon), layer 4 (refine), normalize.

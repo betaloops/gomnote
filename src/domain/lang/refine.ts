@@ -6,9 +6,11 @@
  *  1. Only fix mis-heard terms. No paraphrase, no shortening, no deletion.
  *  2. Same segments, same timestamps. The LLM never sees or returns timestamps;
  *     it returns text per segment id and we validate every edit.
+ *  3. Numbers, dates and negation stay as they were heard (meaning-guard.ts).
  * Runs over overlapping windows, never the whole meeting at once.
  */
 import { z } from "zod";
+import { changedMeaning } from "./meaning-guard.js";
 import { levenshtein, norm } from "./normalize.js";
 import type { Effort, LLMProvider } from "../../core/llm.js";
 import type { Correction, Segment } from "../../core/types.js";
@@ -36,6 +38,8 @@ export function acceptEdit(original: string, edited: string): { ok: boolean; rea
   if (wb < wa * 0.85 - 1 || wb > wa * 1.15 + 1) return { ok: false, reason: `word count ${wa}→${wb}` };
   const d = levenshtein(a, b);
   if (d / Math.max(1, a.length) > 0.3) return { ok: false, reason: `edit ratio ${(d / a.length).toFixed(2)}` };
+  const meaning = changedMeaning(original, edited);
+  if (meaning) return { ok: false, reason: `changes a ${meaning}` };
   return { ok: true };
 }
 
