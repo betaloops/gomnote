@@ -6,7 +6,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { appSupportDir, env, exe } from "./app.js";
+import { INSTALLED, appSupportDir, env, exe } from "./app.js";
 import type { AsrEngineId, MeetingLanguage } from "./asr.js";
 import type { SummaryLanguage } from "./llm.js";
 import { ConfigSchema, fixConfigFile } from "./schema/config.js";
@@ -606,8 +606,9 @@ function merge<T>(base: T, over: DeepPartial<T> | undefined): T {
 /**
  * Defaults ← config.json (after CONFIG_FIXES) ← overrides (CLI flags), then validated
  * (core/schema/config.ts). A wrong value is a DataFileError naming the field, not a failure later on.
+ * An installed app runs only the programs it came with, whatever config.json says: they get its microphone permission (app.ts `env`).
  */
-export function loadConfig(file?: string, overrides?: DeepPartial<Config>): Config {
+export function loadConfig(file?: string, overrides?: DeepPartial<Config>, installed = INSTALLED): Config {
   let cfg = defaultConfig();
   if (file) {
     const raw = readJsonFile(file);
@@ -615,6 +616,10 @@ export function loadConfig(file?: string, overrides?: DeepPartial<Config>): Conf
     cfg = merge(cfg, fixConfigFile(raw as Record<string, unknown>) as DeepPartial<Config>);
   }
   cfg = merge(cfg, overrides);
+  if (installed) {
+    const { whisperServer, llamaServer, micWatch } = defaultConfig().paths;
+    cfg = merge(cfg, { paths: { whisperServer, llamaServer, micWatch } });
+  }
   return parseWith(ConfigSchema, cfg, file ?? "config");
 }
 

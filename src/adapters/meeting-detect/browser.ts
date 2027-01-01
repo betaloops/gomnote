@@ -62,6 +62,9 @@ export function tabsScript(appId: string): string {
  */
 export type TabsResult = { ok: true; urls: string[]; activeOnly?: boolean } | { ok: false; denied: boolean; error: string };
 
+/** By full path: a PATH set by whoever starts the app must not choose what runs with its permissions. */
+const OSASCRIPT = "/usr/bin/osascript";
+
 /** osascript's message for an error, and whether it is the Automation permission (-1743). */
 export function tabsError(stderr: string): { denied: boolean; error: string } {
   const msg = stderr.trim().split("\n").at(-1) ?? "";
@@ -70,7 +73,7 @@ export function tabsError(stderr: string): { denied: boolean; error: string } {
 
 export function readTabs(appId: string, timeoutMs = 5000): Promise<TabsResult> {
   return new Promise((resolve) => {
-    execFile("osascript", ["-e", tabsScript(appId)], { timeout: timeoutMs }, (err, stdout, stderr) => {
+    execFile(OSASCRIPT, ["-e", tabsScript(appId)], { timeout: timeoutMs }, (err, stdout, stderr) => {
       if (err) resolve({ ok: false, ...tabsError(stderr || err.message) });
       else
         resolve({
@@ -88,7 +91,7 @@ export function readTabs(appId: string, timeoutMs = 5000): Promise<TabsResult> {
 export function appRunning(appId: string, timeoutMs = 5000): Promise<boolean> {
   if (!/^[\w.-]+$/.test(appId)) throw new Error(`bad bundle id: ${appId}`);
   return new Promise((resolve) => {
-    execFile("osascript", ["-e", `return application id "${appId}" is running`], { timeout: timeoutMs }, (err, stdout) =>
+    execFile(OSASCRIPT, ["-e", `return application id "${appId}" is running`], { timeout: timeoutMs }, (err, stdout) =>
       resolve(!err && stdout.trim() === "true"),
     );
   });

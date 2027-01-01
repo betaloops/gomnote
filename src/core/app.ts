@@ -5,6 +5,7 @@
  */
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 export const APP = {
   /** Display name (UI, README, markdown footer). */
@@ -34,7 +35,38 @@ export const UPGRADE_URL = `https://${APP.domain}/pro`;
 /** What leaves the computer, and every company that may get it. The app itself does not name the ones behind the project's own models. */
 export const PRIVACY_URL = `https://${APP.domain}/privacy`;
 
-export function env(name: string): string | undefined {
+/**
+ * `file` (a module of ours, two folders deep) is in an installer's copy of the app: <resources>/app/dist/… (scripts/stage-app.mjs).
+ * From the place of the code, so the CLI children, which have no Electron `app`, know it too.
+ */
+export function inInstalledApp(file: string): boolean {
+  const root = path.resolve(path.dirname(file), "../..");
+  return path.basename(root) === "app" && path.basename(path.dirname(root)).toLowerCase() === "resources";
+}
+
+/** Same answer as electron/main/installed.ts. */
+export const INSTALLED = inInstalledApp(fileURLToPath(import.meta.url));
+
+/**
+ * The variables an installed app listens to: where its folders are, another latest.json (what it offers must still carry our signature),
+ * and what the app hands its own CLI children. Every other one is for development. Whoever starts the app sets its environment, and the system
+ * grants the app's microphone permission to what it does then: recording by itself (SELFTEST), running another program
+ * (WHISPER_SERVER, MIC_WATCH…). See docs/design/release.md "Fuses".
+ */
+const INSTALLED_ENV: ReadonlySet<string> = new Set([
+  "HOME_DIR",
+  "MODELS_DIR",
+  "OUTPUT_DIR",
+  "RECORDINGS_DIR",
+  "DATASET_DIR",
+  "VOICES_FILE",
+  "UPDATE_URL",
+  "UI_LANG",
+]);
+
+/** <PREFIX>_<name>. Read ours through here; only what the app itself sets for its children (keys, RELAY_ENV) is read directly. */
+export function env(name: string, installed = INSTALLED): string | undefined {
+  if (installed && !INSTALLED_ENV.has(name)) return undefined;
   return process.env[`${APP.envPrefix}_${name}`];
 }
 

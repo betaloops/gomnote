@@ -38,6 +38,8 @@ uploads no file, it only streams.
 - **IPC:** every command checks the calling window and validates its parameters with zod (`src/electron/ipc/`).
 - **Audio for the player** is served through a custom protocol (`meeting-audio://`): the meeting id and track name are checked against a pattern; paths are not accepted.
 - **Downloaded models** are verified with SHA-256 (`src/adapters/models/registry.ts`).
+- **Installed app:** ignores the development variables (`GOMNOTE_SELFTEST`…) and program paths in `config.json`, so that another program cannot use them to borrow its microphone permission
+  ([details and limits](../docs/design/release.md#fuses)).
 - **System permissions:** Microphone, System Audio Recording; optionally Automation (reading the browser tab URL to recognize Google Meet). Meeting
   detection reads *which process is using the mic* through CoreAudio; it does not open the mic.
 

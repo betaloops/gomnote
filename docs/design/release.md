@@ -68,7 +68,11 @@ Gomnote. The script reads the fuses back, and stops when a new Electron has one 
 - Chromium's own switches have no fuse: with `--remote-debugging-port` another program could drive the app's windows. On macOS the installed app exits when started with any
   switch (`electron/main/launch-switches.ts`), also harmless ones like `--disable-gpu`. Not on Windows: its microphone permission is one for all desktop programs, so there is
   nothing to borrow, and Windows itself may add arguments.
-- Not covered: a program that may change the files inside the app.
+- **Development variables and program paths.** Whoever starts the app also sets its environment: `<PREFIX>_SELFTEST` would make it record by itself, `<PREFIX>_MIC_WATCH` or `paths.micWatch` in
+  `config.json` would run another program with its permissions. An installed app ignores them, on macOS and Windows: `env()` (`core/app.ts`) lets only the folders, `UPDATE_URL` and `UI_LANG` through,
+  `loadConfig` puts the paths of whisper-server, llama-server and mic-watch back to the ones it came with. System tools are called by full path on macOS, not through `PATH`. So the self-test, screenshots and
+  audio-mock work only from source; an update can still be tried on an installed app (`UPDATE_URL`).
+- Not covered: a program that may change the files inside the app, and Claude Code, which is the user's own program: the app starts the one `llm.claudeCode.command` names, or the newest it finds.
 - Tried on an ad-hoc build: the first and the last are blocked; near-live, notes with the local models, quitting and a crash halfway work. A Developer ID build starts, updates itself and keeps its permissions. **Not tried yet**: Windows.
 
 ## Signature

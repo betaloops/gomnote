@@ -50,12 +50,12 @@ export function availableBytes(vm: ReturnType<typeof parseVmStat>): number {
 function systemAvailableBytes(): number {
   if (process.platform === "win32") return os.freemem();
   try {
-    const pct = Number(execFileSync("sysctl", ["-n", "kern.memorystatus_level"], { encoding: "utf8" }).trim());
+    const pct = Number(execFileSync("/usr/sbin/sysctl", ["-n", "kern.memorystatus_level"], { encoding: "utf8" }).trim());
     if (pct > 0 && pct <= 100) return Math.round((pct / 100) * os.totalmem());
   } catch {
     /* fall back to vm_stat */
   }
-  return availableBytes(parseVmStat(execFileSync("vm_stat", { encoding: "utf8" })));
+  return availableBytes(parseVmStat(execFileSync("/usr/bin/vm_stat", { encoding: "utf8" })));
 }
 
 const MB = 1024 * 1024;
@@ -123,7 +123,7 @@ function runs(pid: number, bin: string): boolean {
     const out =
       process.platform === "win32"
         ? execFileSync("tasklist", ["/FI", `PID eq ${pid}`, "/FO", "CSV", "/NH"], { encoding: "utf8", windowsHide: true })
-        : execFileSync("ps", ["-o", "comm=", "-p", String(pid)], { encoding: "utf8" });
+        : execFileSync("/bin/ps", ["-o", "comm=", "-p", String(pid)], { encoding: "utf8" });
     return out.includes(path.basename(bin));
   } catch {
     return false; // ps: no such process
