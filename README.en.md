@@ -141,7 +141,7 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - saved voices (numbers only, no audio), term library, settings: `~/Library/Application Support/gomnote/data/` and `config.json`;
   - downloaded models: `~/Library/Application Support/gomnote/models/`;
   - API keys (if you add any): encrypted with the system keychain.
-- Data leaves your computer **only when you choose a cloud service or sign in yourself**:
+- Data leaves your computer **only when you choose a cloud service, sign in or send feedback yourself**:
   - a cloud LLM (Anthropic or OpenAI with your API key, your own Claude Code, or a service whose base URL you enter): the transcript and "My notes" (not audio) are sent for proofreading and summarizing, and when you ask the AI about a line of the summary. "About you and your work" goes along;
   - **during the meeting**, between minutes 4 and 15, the app sends the transcript so far, "My notes", the folder's name and "About you and your work" to the cloud LLM, at most 5 times, to guess what the meeting is about, so that terms are recognized better.
     With the on-device LLM this step does not run and nothing is sent, even if an API key is saved.
@@ -152,7 +152,9 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
   - a cloud recognition engine (Soniox, or a service whose base URL you enter): audio **is sent** to that service.
     With Soniox, the app deletes the file and result on Soniox right after fetching them.
   - an account (optional, sign in with Google): our server stores your email, Google account ID, name and "About you and your work".
-    Signed out, the app only asks that server whether there is a new version.
+    Signed out, the app only asks that server whether there is a new version, and sends feedback when you write some.
+  - feedback (only when you choose "Send feedback…" in the profile menu and send it): our server stores what you write, your email if you leave one, the versions of the app and your system, and the app's language, for 400 days.
+    Nothing from your meetings, no log and no account goes along.
   - sync between your computers (Pro, off until you turn it on): transcripts, summaries, "My notes", folders, terms, templates and contacts,
     including voice data. "My notes", terms, templates and contacts can each be left out in Settings → Sync. Your API keys only sync if you turn that on there. All of it is **encrypted on your computer first**, and we have no key to read it. Recordings are never sent.
     The server does see your account, the number and size of meetings, and when they change. If you lose the recovery code and every computer

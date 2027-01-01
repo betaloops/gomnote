@@ -26,6 +26,7 @@ import { installRich } from "./app/rich.js";
 import { go, installActions, loadDetail, loadMeetings } from "./app/actions.js";
 import { installLockDialog, lockChanged } from "./app/lock.js";
 import { installPdfDialog } from "./app/pdf-dialog.js";
+import { installFeedback } from "./app/feedback.js";
 import { installSync, offerSync, syncChanged } from "./app/sync.js";
 import { installOnboarding, onboardAccountChanged, openOnboard, renderOnboard } from "./app/onboarding.js";
 
@@ -41,6 +42,7 @@ installLineDrag();
 installAiModels();
 installLockDialog();
 installPdfDialog();
+installFeedback();
 installSync();
 installOnboarding();
 

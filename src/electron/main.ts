@@ -95,6 +95,7 @@ import { ProcessingQueue } from "../app/queue.js";
 import { RecordingController } from "../app/recording.js";
 import { Store } from "../app/store.js";
 import { AccountService, MemorySlot } from "../app/account.js";
+import { FeedbackService } from "../app/feedback.js";
 import { SyncService } from "../app/sync.js";
 import { SyncEngine } from "../app/sync-engine.js";
 import { SyncedKeys } from "../app/sync-keys.js";
@@ -148,6 +149,7 @@ const prefs = new PrefsFile(path.join(appSupportDir(), "app-state.json"), isolat
 const store = new Store({
   appName: APP.name,
   appVersion: app.getVersion(),
+  system: `${process.platform === "win32" ? "Windows" : "macOS"} ${process.getSystemVersion()} (${process.arch})`,
   recording: null,
   stopped: null,
   busy: null,
@@ -282,7 +284,13 @@ state.account = cloud?.account.view ?? null;
 state.features = cloud?.account.features ?? null;
 state.sync = cloud?.view() ?? null;
 
-function createCloud(origin: string): { account: AccountService; sync: SyncService; engine: SyncEngine; view: () => SyncView } {
+function createCloud(origin: string): {
+  account: AccountService;
+  feedback: FeedbackService;
+  sync: SyncService;
+  engine: SyncEngine;
+  view: () => SyncView;
+} {
   const client = new HttpCloudClient(origin, { version: app.getVersion() });
   const slot = (field: string) =>
     isolated && !env("HOME_DIR") ? new MemorySlot() : new KeyStore(path.join(appSupportDir(), "secrets.json"), safeStorage, field);
@@ -385,7 +393,12 @@ function createCloud(origin: string): { account: AccountService; sync: SyncServi
     state.sync = view();
     store.changed();
   });
-  return { account, sync, engine, view };
+  const feedback = new FeedbackService({
+    client,
+    about: () => ({ app: `${APP.name} ${app.getVersion()}`, os: state.system, lang: lang() }),
+    log,
+  });
+  return { account, feedback, sync, engine, view };
 }
 
 /**
@@ -1144,6 +1157,7 @@ if (!app.requestSingleInstanceLock()) {
       update,
       cloudLlm,
       account: cloud?.account ?? null,
+      feedback: cloud?.feedback ?? null,
       sync: cloud?.sync ?? null,
       syncEngine: cloud?.engine ?? null,
       notesFocus: (id) => {

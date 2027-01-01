@@ -346,10 +346,14 @@ export type SyncStep =
   | { step: "done" }
   | { step: "failed"; error: string };
 
+export type FeedbackKind = "bug" | "idea" | "other";
+
 export interface AppState {
   appName: string;
   /** This build, x.y.z. */
   appVersion: string;
+  /** System, its version and the processor: "macOS 26.6 (arm64)". */
+  system: string;
   recording: {
     id: string;
     /** Clock time at which the meeting's 0:00 lies: breaks taken before (stop, continue) are left out. */

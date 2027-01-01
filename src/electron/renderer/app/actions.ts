@@ -59,6 +59,7 @@ import { liveTermAct, pickAbout } from "./live.js";
 import { loadSettings } from "./settings.js";
 import { aiAct } from "./ai-models.js";
 import { closeLockDialog, openLockDialog } from "./lock.js";
+import { closeFeedback, openFeedback, sendFeedback, setFeedbackKind } from "./feedback.js";
 import { closePdfDialog, exportPdf, openPdfDialog } from "./pdf-dialog.js";
 import {
   closeSync,
@@ -470,6 +471,15 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return B.openUpgrade(el.dataset.k === "pro" ? null : (el.dataset.k as FeatureId));
     case "openPrivacyPage":
       return B.openPrivacyPage();
+    case "openFeedback":
+      closeMenu();
+      return openFeedback();
+    case "feedbackKind":
+      return setFeedbackKind(el.dataset.k as FeedbackKind);
+    case "sendFeedback":
+      return sendFeedback();
+    case "closeFeedback":
+      return closeFeedback();
     case "syncPane":
       S.setPane = "sync";
       return go({ view: "settings" });

@@ -5,6 +5,10 @@ versioning follows [SemVer](https://semver.org/). Before 1.0, a minor release ma
 
 ## [Unreleased]
 
+### Features
+- "Send feedback…" in the profile menu: report a problem or suggest something from inside the app, with or without an account. It sends what you write, your email if you want an answer,
+  and the versions of the app and your system. Nothing from your meetings.
+
 ### Changed
 - Electron 45.8.3, with the fixes Chromium published since 45.2.3.
 

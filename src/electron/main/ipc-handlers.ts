@@ -36,6 +36,7 @@ import { writeMeetingDetect, writeSyncKind, writeUiLanguage } from "../../app/se
 import { API_PROVIDERS } from "../../adapters/llm/apis.js";
 import { CLAUDE_CODE_SETUP_URL } from "../../adapters/llm/claude-code/claude-code.js";
 import type { AccountService } from "../../app/account.js";
+import type { FeedbackService } from "../../app/feedback.js";
 import type { SyncService } from "../../app/sync.js";
 import type { SyncEngine } from "../../app/sync-engine.js";
 import type { AiSettingsService } from "../../app/ai-settings.js";
@@ -84,6 +85,7 @@ export interface IpcContext {
   general: GeneralService;
   update: UpdateService;
   account: AccountService | null;
+  feedback: FeedbackService | null;
   sync: SyncService | null;
   syncEngine: SyncEngine | null;
   /** The meeting whose "My notes" has the cursor. */
@@ -328,6 +330,11 @@ export function installIpc(c: IpcContext): void {
     await shell.openExternal(feature ? `${UPGRADE_URL}?feature=${feature}` : UPGRADE_URL);
   });
   handle("openPrivacyPage", () => shell.openExternal(PRIVACY_URL));
+  handle("sendFeedback", async (f) => {
+    if (!c.feedback) throw new Error("no server in this build");
+    const error = await c.feedback.send(f);
+    return error ? { ok: false, error } : { ok: true };
+  });
   const sync = () => {
     if (!c.sync) throw new Error("no server in this build");
     return c.sync;

@@ -139,7 +139,7 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - giọng đã lưu (dãy số, không có âm thanh), kho thuật ngữ, cài đặt: `~/Library/Application Support/gomnote/data/` và `config.json`;
   - model đã tải: `~/Library/Application Support/gomnote/models/`;
   - API key (nếu có nhập): mã hoá bằng keychain của hệ thống.
-- Dữ liệu chỉ rời máy **khi chính bạn chọn dịch vụ đám mây hoặc đăng nhập**:
+- Dữ liệu chỉ rời máy **khi chính bạn chọn dịch vụ đám mây, đăng nhập hoặc gửi góp ý**:
   - LLM đám mây (Anthropic hoặc OpenAI bằng API key của bạn, Claude Code của bạn, hoặc dịch vụ bạn tự nhập base URL): gửi transcript và "Ghi chú của tôi" (không gửi audio) để hiệu đính, tóm tắt, và khi bạn nhờ AI kiểm hay viết gọn một dòng tóm tắt. Phần "Về bạn và công việc" được gửi kèm;
   - **ngay trong lúc họp**, từ phút thứ 4 đến phút 15, app gửi tối đa 5 lần phần transcript đã có, "Ghi chú của tôi", tên thư mục và phần "Về bạn và công việc" tới LLM đám mây để đoán cuộc họp nói về gì, nhờ đó nhận dạng đúng thuật ngữ hơn.
     Nếu bạn chọn LLM trên máy thì bước này không chạy và không gửi gì, kể cả khi có lưu API key.
@@ -150,7 +150,9 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
   - engine nhận dạng đám mây (Soniox, hoặc dịch vụ bạn tự nhập base URL): audio **được gửi** tới dịch vụ đó.
     Với Soniox, app xoá file và kết quả trên Soniox ngay sau khi lấy về.
   - tài khoản (không bắt buộc, đăng nhập bằng Google): server của chúng tôi lưu email, mã tài khoản Google, tên và phần "Về bạn và công việc".
-    Không đăng nhập thì app chỉ hỏi server này xem có bản mới không.
+    Không đăng nhập thì app chỉ hỏi server này xem có bản mới không, và gửi góp ý khi bạn tự viết.
+  - góp ý (chỉ khi bạn bấm "Gửi góp ý…" trong menu hồ sơ rồi gửi): server của chúng tôi lưu nội dung bạn viết, email nếu bạn để lại, phiên bản app, hệ điều hành và ngôn ngữ của app, trong 400 ngày.
+    Không kèm gì từ cuộc họp, file log hay tài khoản.
   - đồng bộ giữa các máy của bạn (Pro, chỉ chạy khi bạn bật): transcript, tóm tắt, "Ghi chú của tôi", thư mục, thuật ngữ, mẫu tóm tắt và danh bạ,
     kể cả đặc trưng giọng nói. "Ghi chú của tôi", thuật ngữ, mẫu tóm tắt và danh bạ có thể tắt riêng trong Cài đặt → Đồng bộ. API key chỉ đồng bộ khi bạn bật mục đó. Tất cả được **mã hoá trên máy bạn trước khi gửi**, chúng tôi không có khoá để đọc. File ghi âm không bao giờ được gửi.
     Server vẫn thấy tài khoản, số cuộc họp, dung lượng và thời điểm thay đổi. Nếu mất mã khôi phục và không còn máy nào đã bật đồng bộ,

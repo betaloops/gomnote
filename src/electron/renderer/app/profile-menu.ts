@@ -1,6 +1,6 @@
 /**
  * The profile button at the bottom of the sidebar and the card it opens: who is using the app, their plan, and the ways into
- * Settings. Email, plan and sign-in only in builds with a server (docs/design/pro.md); without one it is the name alone.
+ * Settings. Email, plan, feedback and sign-in only in builds with a server (docs/design/pro.md); without one it is the name alone.
  */
 import { $, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
@@ -64,6 +64,7 @@ function card(): Html {
     ${item("prefs", ICON.gear, tr("Settings"), html`<kbd>${tr("⌘,")}</kbd>`)}
     ${item("models", ICON.chip, tr("AI models"), html`<span class="pm-end${bad ? " warn" : ""}" title="${model}">${model}</span>`)}
     ${pending ? item("terms", ICON.tag, tr("Suggested terms"), html`<span class="badge">${pending}</span>`) : ""}
+    ${a ? html`<button data-action="openFeedback">${ICON.feedback}<span class="pm-label">${tr("Send feedback…")}</span></button>` : ""}
     ${
       !a
         ? ""

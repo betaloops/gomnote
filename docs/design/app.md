@@ -46,7 +46,7 @@ and fail once installed. A utility process is not quite a Node child; `cli/host.
   only through `setHtml`/`replaceHtml`; `trusted()` only for code-generated markup (icons, `markdown.ts` escapes first, then adds tags).)
   The app window is an **ES module without a bundler** (`<script type="module">`, relative imports `./x.js`, imports nothing outside
   `renderer/`): `app.ts` = entry (calls each module's `install…()` in order, receives events from main, first render), `app/` = one
-  module per view (`home`, `meeting`, `transcript`, `peek` + `passage` (what was said around a timestamp), `player`, `live`, `settings`, `ai-models`, `ai-connect`, `pdf-dialog`, `onboarding`, `shell`, `profile-menu`, `markdown`, `line-edit`, `line-ask`, `line-drag`, `marks`, `bullets`, `rich`, `notes-edit`, `actions`
+  module per view (`home`, `meeting`, `transcript`, `peek` + `passage` (what was said around a timestamp), `player`, `live`, `settings`, `ai-models`, `ai-connect`, `pdf-dialog`, `feedback`, `onboarding`, `shell`, `profile-menu`, `markdown`, `line-edit`, `line-ask`, `line-drag`, `marks`, `bullets`, `rich`, `notes-edit`, `actions`
   = every user action) + `state.ts` (shared state = **one object `S`**; no module-level `let` anywhere else) +
   `ui.ts` (`tr`, time formatting, icons, toast) + `search.ts` (every search box ignores case and finds marked Vietnamese typed
   without marks; in the transcript, a query typed with marks finds only those marks, so "gặp" does not bring up "gấp"). Modules only declare; DOM listeners live in `install…()`.
@@ -78,11 +78,22 @@ created, model download, no summary model, the account's email, the summary mode
 The state of sync is not in it: it is in the small grey row below ([sync.md](sync.md#what-the-user-sees)), at the left, with the version of the app (`AppState.appVersion`) at the right.
 
 A click opens a card above the button: name with the plan as a small tag ([pro.md](pro.md#entitlements)), email, Upgrade to Pro (not with Pro), Edit profile, Settings (Preferences), AI models with the
-model in use, Suggested terms when some wait, Sign in / Sign out.
+model in use, Suggested terms when some wait, [Send feedback](#feedback), Sign in / Sign out.
 
 - Each entry opens one pane; the button never picks a pane by itself. ⌘, still opens Settings directly.
-- Email, plan and sign-in show only in a build with a server; without one the card says "Only on this computer".
+- Email, plan, feedback and sign-in show only in a build with a server; without one the card says "Only on this computer".
 - "Sign in…" opens Settings → Profile, not the browser: that page says what the server stores and that the account's profile replaces this computer's.
+
+### Feedback
+
+"Send feedback…" in the profile card opens a dialog (`renderer/app/feedback.ts`): problem, idea or other, a text of at most 4,000 characters, and an email for those who want an answer.
+`app/feedback.ts` sends it to `POST /v1/feedback` of the project's server; we read it on the server's admin pages.
+
+- No account is needed, and none goes along: no token is sent. Signed in, the email field starts with the account's address; the user can change or empty it. So the server cannot know that an address is really the sender's.
+- Sent along: name and version of the app, system with version and processor, UI language. The dialog names all of it. No log, no settings, nothing about a meeting: a log can hold file names and words of a meeting.
+- What is typed stays when the dialog is closed or sending fails, until it is sent or the app quits. It is never written to disk or to the log, and nothing is sent later by itself.
+- A feedback sent again unchanged keeps its `id`, and the server keeps it once: the answer to the first try may have been lost.
+- The server takes 5 a minute per IP address and 500 a day from everybody (429 `rate_limited`), deletes each after 400 days, and deletes those with the address of an account together with that account.
 
 ## IPC
 

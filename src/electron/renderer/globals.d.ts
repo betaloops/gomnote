@@ -41,6 +41,7 @@ type PromptView = import("../ipc/views.js").PromptView;
 type GeneralSwitch = import("../ipc/views.js").GeneralSwitch;
 type MeetingDetectState = import("../ipc/views.js").MeetingDetectState;
 type FeatureId = import("../ipc/views.js").FeatureId;
+type FeedbackKind = import("../ipc/views.js").FeedbackKind;
 type FeatureState = import("../ipc/views.js").FeatureState;
 type SyncKind = import("../ipc/views.js").SyncKind;
 type SyncView = import("../ipc/views.js").SyncView;

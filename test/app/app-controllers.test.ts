@@ -29,6 +29,7 @@ import type { Prompt } from "../../src/domain/meeting-detect/prompt.js";
 const initial = (): AppState => ({
   appName: "X",
   appVersion: "1.0.0",
+  system: "",
   recording: null,
   stopped: null,
   busy: null,

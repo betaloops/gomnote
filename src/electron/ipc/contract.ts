@@ -18,6 +18,7 @@ import type {
   AppState,
   BrowserAccess,
   FeatureId,
+  FeedbackKind,
   Folder,
   LangPref,
   LineProposal,
@@ -228,6 +229,8 @@ export interface IpcMethods {
   openUpgrade: M<[feature: FeatureId | null], void>;
   /** The privacy page, in the browser. */
   openPrivacyPage: M<[], void>;
+  /** `error`: what to tell the user; none = sent. */
+  sendFeedback: M<[f: { kind: FeedbackKind; text: string; email: string }], Result>;
   /** The question after signing in was shown. */
   syncAsked: M<[], void>;
   /** The notice on Home that sync has stopped was closed. */
@@ -369,6 +372,7 @@ export const IPC_CHANNELS = {
   signOut: "account:signOut",
   openUpgrade: "account:openUpgrade",
   openPrivacyPage: "account:openPrivacyPage",
+  sendFeedback: "feedback:send",
   syncAsked: "sync:asked",
   syncDismiss: "sync:dismiss",
   setSyncKind: "sync:setKind",

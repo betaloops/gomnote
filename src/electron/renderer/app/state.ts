@@ -117,6 +117,8 @@ export interface State {
   lockDlg: FeatureId | "pro" | null;
   /** The "Export PDF" dialog (pdf-dialog.ts) and its meeting, null = closed. */
   pdfDlg: { id: string } | null;
+  /** Feedback being written (feedback.ts), null = none. Stays while its dialog is closed. */
+  feedback: { kind: FeedbackKind; text: string; email: string } | null;
   /** The dialog that turns sync on or shows its code (sync.ts), null = closed. */
   syncDlg: {
     step: "intro" | "new-code" | "enter-code" | "start-over" | "show" | "deleted";
@@ -329,6 +331,7 @@ export const S: State = {
   aiError: {},
   lockDlg: null,
   pdfDlg: null,
+  feedback: null,
   syncDlg: null,
   syncPc: { list: null, error: null, busy: false, n: 0, at: 0 },
   syncBusyAt: 0,

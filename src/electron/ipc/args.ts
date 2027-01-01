@@ -161,6 +161,7 @@ export const IPC_ARGS = {
   signOut: none,
   openUpgrade: z.tuple([z.enum(FEATURES).nullable()]),
   openPrivacyPage: none,
+  sendFeedback: z.tuple([z.strictObject({ kind: z.enum(["bug", "idea", "other"]), text: str, email: z.string().max(1000) })]),
   syncAsked: none,
   syncDismiss: none,
   setSyncKind: z.tuple([z.enum(SYNC_KINDS), z.boolean()]),

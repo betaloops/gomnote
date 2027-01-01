@@ -89,7 +89,7 @@ Google only. The first sign-in creates the user and their personal workspace; th
   A session has one access token: each refresh ends the one before. So requests at the same time (at launch: models, sync) share one refresh, and one
   refused because its token was replaced under way goes again with the new one.
 - Sign out: the session is deleted here first, then on the server if it can be reached. Meetings on the device are untouched.
-- Signed out, the app only asks the server for the newest version (["Update notice"](app.md#update-notice)); that request never carries the account.
+- Signed out, the app only asks the server for the newest version (["Update notice"](app.md#update-notice)) and sends [feedback](app.md#feedback) when the user writes some. Neither request ever carries the account.
 - Dev runs (self-test, screenshots) keep their session in memory, never the user's, unless `GOMNOTE_HOME_DIR` is set.
 
 Try it without a Google client: `npm run dev:fake` in `gomnote-cloud` (a fake Google that approves at once), then
@@ -140,11 +140,12 @@ Cloudflare Workers + D1, where the domain and the website already are. Five part
 - **features**: one module each. Asks entitlements before every request that uses the feature; never asks billing. Reading and deleting what is
   already stored needs only the account.
 
-- **admin** (`/admin`): accounts, Pro by hand, sign-ups and active accounts per day, the keys, usage and cost of [Gomnote AI](cloud-llm.md#server). For the Google addresses in the `ADMIN_EMAILS` secret only.
+- **feedback**: what users write to us from the app, with or without an account ([app.md](app.md#feedback)). Belongs to no workspace.
+- **admin** (`/admin`): feedback, accounts, Pro by hand, sign-ups and active accounts per day, the keys, usage and cost of [Gomnote AI](cloud-llm.md#server). For the Google addresses in the `ADMIN_EMAILS` secret only.
   An account is active on a day it signed in or refreshed its session. The server keeps the number per day and each account's last day, never who
   was active on which day.
 
-Everything stored belongs to a `workspaceId`, not a user (except the profile). A personal account is a workspace of one, so teams can come later without moving data.
+Everything stored belongs to a `workspaceId`, not a user (except the profile and feedback). A personal account is a workspace of one, so teams can come later without moving data.
 
 ### Storage
 

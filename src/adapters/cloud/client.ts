@@ -6,6 +6,7 @@ import type {
   CloudModel,
   CloudSession,
   CloudUser,
+  Feedback,
   FetchedParts,
   ItemOp,
   PartWrite,
@@ -60,6 +61,10 @@ export class HttpCloudClient implements CloudClient {
 
   async signOut(refreshToken: string): Promise<void> {
     await this.post("/v1/auth/signout", { refreshToken });
+  }
+
+  async sendFeedback(f: Feedback): Promise<void> {
+    await this.send("POST", "/v1/feedback", f);
   }
 
   async updateProfile(accessToken: string, p: Partial<Profile>): Promise<CloudUser> {

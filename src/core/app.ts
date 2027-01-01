@@ -21,7 +21,7 @@ export const APP = {
 
 /**
  * The project's own server, for the optional account (docs/design/pro.md). Signed out, the app only asks it for
- * the newest version (UPDATE_URL).
+ * the newest version (UPDATE_URL), and sends feedback when the user writes some.
  * <PREFIX>_CLOUD_URL overrides it (development); set but empty = a build without a server: no account in Settings.
  */
 export const CLOUD_URL = `https://notes.${APP.domain}`;

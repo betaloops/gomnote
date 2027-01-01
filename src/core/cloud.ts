@@ -1,4 +1,4 @@
-/** The project's own server (docs/design/pro.md): optional, and nothing here is called while signed out. */
+/** The project's own server (docs/design/pro.md): optional. Signed out, only `sendFeedback` is called, when the user sends some. */
 import { APP } from "./app.js";
 import type { AsrSegment } from "./asr.js";
 
@@ -118,6 +118,22 @@ export interface CloudForm {
   body: Uint8Array;
 }
 
+/** What the user writes to us ("Send feedback…"). No account goes with it: `email` is what they typed to get an answer, "" = none. */
+export interface Feedback {
+  /** The same id again is the same feedback: for when the answer was lost. */
+  id: string;
+  kind: "bug" | "idea" | "other";
+  text: string;
+  email: string;
+  /** Name and version of the app. */
+  app: string;
+  os: string;
+  /** Of the UI. */
+  lang: string;
+}
+/** Characters; the server refuses more. */
+export const FEEDBACK_TEXT_MAX = 4000;
+
 export type ItemOp = "delete" | "restore" | "keep" | "release";
 
 export interface CloudClient {
@@ -126,6 +142,8 @@ export interface CloudClient {
   exchangeCode(code: string, verifier: string): Promise<CloudSession>;
   refresh(refreshToken: string): Promise<CloudSession>;
   signOut(refreshToken: string): Promise<void>;
+  /** Needs no account. HttpError 429: too much of it. */
+  sendFeedback(f: Feedback): Promise<void>;
   /** Changes only the fields given. */
   updateProfile(accessToken: string, p: Partial<Profile>): Promise<CloudUser>;
   syncOverview(accessToken: string): Promise<SyncOverview>;

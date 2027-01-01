@@ -23,6 +23,7 @@ import { emptyStore, enroll } from "../../src/domain/speaker/voices.js";
 const state = (): AppState => ({
   appName: "X",
   appVersion: "1.0.0",
+  system: "",
   recording: null,
   stopped: null,
   busy: null,
