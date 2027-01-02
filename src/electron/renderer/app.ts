@@ -90,10 +90,15 @@ B.on("state", (s) => {
   // termsPending: the count on the profile button, and Cài đặt → Thuật ngữ reloads its queue.
   if (statusChanged || prev?.termsPending !== s.termsPending || JSON.stringify(prev?.folders) !== JSON.stringify(s.folders)) {
     renderSidebar();
-    void loadDetail().then(() => renderMain());
+    S.reloading = true;
+    void loadDetail().finally(() => {
+      S.reloading = false;
+      renderMain();
+    });
   } else {
     renderFoot();
-    renderMain();
+    // Main often pushes twice in a row (a recording stops, downloads go on): not the old meeting under the new state.
+    if (!S.reloading) renderMain();
   }
 });
 

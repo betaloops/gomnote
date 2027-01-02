@@ -1,6 +1,7 @@
 /** Helpers every view uses: i18n (`tr`), time formats, icons, toasts. */
 import { $, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
+import { statusIn } from "./status.js";
 
 export const pad = (n: number) => String(n).padStart(2, "0");
 
@@ -263,13 +264,8 @@ export const HEADPHONE = /tai nghe|headphones/i;
 
 export const banner = (text: string) => html`<div class="banner">${ICON.warn}<span>${text}</span></div>`;
 
-/** Effective status, including the queue (main knows; session.json says "stopped"). */
-export function statusOf(m: { id: string; status: MeetingStatus }): MeetingStatus | "queued" {
-  if (S.st?.recording?.id === m.id) return "recording";
-  if (S.st?.processing?.id === m.id) return "processing";
-  if (S.st?.queue.includes(m.id)) return "queued";
-  return m.status;
-}
+/** Effective status of a meeting now (status.ts). */
+export const statusOf = (m: { id: string; status: MeetingStatus }): MeetingStatus | "queued" => statusIn(m, S.st);
 
 /** DOM listeners and setup of this module; app.ts calls it once, in order. */
 export function installUi(): void {

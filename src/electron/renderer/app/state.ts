@@ -68,6 +68,8 @@ export interface State {
   starting: boolean;
   /** The meeting startNew opened while its devices were still opening (home.ts openStarted). */
   opened: string | null;
+  /** The meeting on screen is being read again after a change of state (app.ts): it is drawn then, not before. */
+  reloading: boolean;
   renderedKey: string;
   /** Near-live transcript of the meeting being recorded. */
   liveSegs: Seg[];
@@ -314,6 +316,7 @@ export const S: State = {
   addingFolder: false,
   starting: false,
   opened: null,
+  reloading: false,
   renderedKey: "",
   liveSegs: [],
   livePartials: {},
