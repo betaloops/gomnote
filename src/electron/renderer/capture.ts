@@ -128,7 +128,7 @@
             : Date.now() - ctx.currentTime * 1000;
         this.running = true;
 
-        // Side by side: loopback takes about a second to open, and the user's first words must not wait for it.
+        // Side by side: neither side's first words wait for the other device.
         // Loopback first: getDisplayMedia needs the user activation of this call, which does not last.
         await Promise.all([this.attachSystem(), this.attachMic()]);
         navigator.mediaDevices.ondevicechange = () => this.onDeviceChange();
@@ -182,6 +182,7 @@
       if (this.running) return "granted";
       let stream: MediaStream;
       try {
+        // 1 frame a second: it resolves after a second, time for a refusal to end the track (not tried faster).
         stream = await navigator.mediaDevices.getDisplayMedia({ audio: true, video: { width: 16, height: 16, frameRate: 1 } });
       } catch (e) {
         console.warn("probe: getDisplayMedia failed", e);
@@ -201,9 +202,11 @@
     private async attachSystem(): Promise<void> {
       let stream: MediaStream;
       try {
+        // It resolves with the first frame, one frame interval later, and the sound waits for that: at 1 frame a second
+        // the other side's first second was lost.
         stream = await navigator.mediaDevices.getDisplayMedia({
           audio: true,
-          video: { width: 16, height: 16, frameRate: 1 },
+          video: { width: 16, height: 16, frameRate: 5 },
         });
       } catch (e) {
         console.warn("getDisplayMedia failed", e);

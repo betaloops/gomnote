@@ -31,8 +31,11 @@ Design notes: how this part works and why.
 
 ## Opening the devices
 
-- System audio (loopback) takes about a second to open, the mic about a tenth (measured on an M1). `capture.ts` opens them **side by side**: one after the other, the user's first second of speech was silence
-  in the file. The other side's first second is still missing. `getDisplayMedia` is called first: it needs the user activation that `executeJavaScript(…, true)` gives, which does not last.
+- `capture.ts` opens system audio (loopback) and the mic **side by side**: one after the other, the second one's first words were silence in the file. `getDisplayMedia` is called first: it needs the
+  user activation that `executeJavaScript(…, true)` gives, which does not last.
+- `getDisplayMedia` must be given a video too (16×16, unused) and resolves with its first frame, one frame interval later; the sound waits for that. Asked for 1 frame a second, loopback took a full second to
+  open and the other side's first second was lost; at 5 it takes about 30 ms, with the same CPU use (measured on an M1). Do not lower it.
+- The permission check (`probeSystemAudio`) stays at 1 frame a second: a refusal shows as a track that ends, and that second gives it time to. Not tried faster.
 - `RecordingController.start` tells the window of the meeting before the devices are open (`recording` set, `busy: "starting"`), so the recording screen opens at once and says "Opening the mic…" until
   both are. If they cannot be opened, the window goes back to where the user was and says why.
 - Not tried yet: a Bluetooth headset, whose output changes when its mic opens.

@@ -151,7 +151,7 @@ function homeStats(): Html {
 /**
  * "Ghi âm mới" (button, ⌘N, tray): record right away, into the folder open in the sidebar.
  * Title and folder are set on the live screen; its terms are the backend's business (main.ts startRecording).
- * The live screen opens as soon as main has the meeting (openStarted), not when the devices are open, over a second later.
+ * The live screen opens as soon as main has the meeting (openStarted), not when the devices are open.
  */
 export async function startNew(): Promise<void> {
   if (S.st?.recording) return go({ view: "meeting", id: S.st.recording.id });
