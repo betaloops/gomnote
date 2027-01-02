@@ -493,6 +493,23 @@ describe("RecordingController", () => {
     expect(await c.stop()).toBeNull();
   });
 
+  it("the window hears of the meeting before the devices are open, and that they are not open yet", async () => {
+    const src = source();
+    let open = () => {};
+    src.start = () => new Promise<void>((r) => (open = r));
+    const { c, store } = make(src);
+    const seen: { id?: string; busy: AppState["busy"] }[] = [];
+    store.subscribe((s) => seen.push({ id: s.recording?.id, busy: s.busy }));
+    const started = c.start();
+    await vi.waitFor(() => expect(seen.at(-1)).toEqual({ id: c.session?.id, busy: "starting" }));
+    expect(seen.at(-1)!.id).toBeTruthy();
+    expect(await c.stop()).toBeNull(); // not while it starts
+    open();
+    const { id } = await started;
+    expect(seen.at(-1)).toEqual({ id, busy: null });
+    await c.stop();
+  });
+
   it("an unknown folder is dropped", async () => {
     const { c } = make();
     await c.start({ folder: "gone" });

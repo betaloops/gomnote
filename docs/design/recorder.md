@@ -29,6 +29,14 @@ Design notes: how this part works and why.
   `OggOpusFile` fsyncs at most 2 times per real-clock second (during normal recording still every page). Measured (M1, 1 track, 3944 s of silence): 0.06 s.
   Encoding every frame + fsync on every page took 55 s (fsync ~19 s): pressing Stop **froze the app for ~2 minutes**.
 
+## Opening the devices
+
+- System audio (loopback) takes about a second to open, the mic about a tenth (measured on an M1). `capture.ts` opens them **side by side**: one after the other, the user's first second of speech was silence
+  in the file. The other side's first second is still missing. `getDisplayMedia` is called first: it needs the user activation that `executeJavaScript(…, true)` gives, which does not last.
+- `RecordingController.start` tells the window of the meeting before the devices are open (`recording` set, `busy: "starting"`), so the recording screen opens at once and says "Opening the mic…" until
+  both are. If they cannot be opened, the window goes back to where the user was and says why.
+- Not tried yet: a Bluetooth headset, whose output changes when its mic opens.
+
 ## Stop, continue
 
 - Stop only stops: the mic is released, the files are closed, `session.json` is `stopped`. Nothing is made of it until the user presses "Create notes",

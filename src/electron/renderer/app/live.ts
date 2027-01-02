@@ -202,8 +202,12 @@ export function stoppedTemplate(d: MeetingDetail): Html {
     : html`<button class="rec-tpl" data-action="createMenu" aria-haspopup="menu" title="${tr("Create notes with template")}">${templateIcon(id)}<span><b>${name}</b>${d.autoTemplate ? html` · ${tr("template picked from what was said")}` : ""}</span>${ICON.caret}</button>`;
 }
 
-/** Time, level, stop. The bars move with the sound of either side (patchLevels); a side that is not heard has its own warning. */
+/**
+ * Time, level, stop. The bars move with the sound of either side (patchLevels); a side that is not heard has its own warning.
+ * Until the devices are open it says so instead: a running clock would mean "you are being recorded".
+ */
 function recorder(): Html {
+  if (S.st?.busy === "starting") return html`<div class="rec-slot wait" id="recBar" role="status">${tr("Opening the mic…")}</div>`;
   const t = clock((Date.now() - S.st!.recording!.startedAt) / 1000);
   const stopping = S.st?.busy === "stopping";
   return html`<div class="rec-slot" id="recBar"><b id="timer">${t}</b><span class="lv" id="recLevel" title="${stopping ? tr("Stopping…") : tr("Sound being recorded, yours and theirs")}">${METER}</span><button class="round stop" data-action="stop" ${S.st?.busy ? "disabled" : ""} aria-label="${tr("Stop recording")}" title="${tr("Stop: you can continue later, or create the notes")}">${ICON.stop}</button></div>`;
@@ -212,6 +216,8 @@ function recorder(): Html {
 function liveAside(): Html {
   const r = S.st!.recording!;
   const l = r.live;
+  // Devices opening, then the worker: not known yet whether there will be a live transcript, so nothing is said about it.
+  const waiting = l.mode === "off" && !l.reason;
   const foot =
     l.mode === "realtime"
       ? html`<span class="gdot"></span><span>${tr("Live")}${lagText(l)} · ${tr("transcribing {where}", { where: asrWhere(l.asr) })}</span>`
@@ -221,15 +227,19 @@ function liveAside(): Html {
           ? html`<span class="gdot warn"></span><span>${tr("Live transcript paused · still recording")}</span>`
           : l.reason === "models"
             ? html`<span class="gdot off"></span><span>${tr("Transcript comes once the models are downloaded")}</span>`
-            : html`<span class="gdot off"></span><span>${tr("Transcript comes with the notes")}</span>`;
+            : waiting
+              ? EMPTY
+              : html`<span class="gdot off"></span><span>${tr("Transcript comes with the notes")}</span>`;
   const body =
-    l.mode === "off"
+    l.mode === "off" && !(waiting && S.liveSegs.length)
       ? html`<div class="tx-empty">${
           l.reason === "models"
             ? tr(
                 "Recording normally. The speech recognition model is not downloaded yet (the download waits while you record, to keep your call smooth): the transcript and summary are made when you create the notes, once it is downloaded.",
               )
-            : tr("The transcript and summary come when you create the notes.")
+            : waiting
+              ? ""
+              : tr("The transcript and summary come when you create the notes.")
         }</div>`
       : html`<div id="txList" class="${listClass(r)}">${liveRows()}</div>`;
   return html`<aside class="tx">${txHead(tr("Live transcript"))}${contextLine(r)}

@@ -13,7 +13,7 @@ import { installUi, toast } from "./app/ui.js";
 import { renderMain, renderRestartBar, renderSidebar, tick } from "./app/shell.js";
 import { renderFoot } from "./app/profile-menu.js";
 import { installAiModels, patchModelProgress } from "./app/ai-models.js";
-import { startNew } from "./app/home.js";
+import { openStarted, startNew } from "./app/home.js";
 import { cmpTargets, loadCompare, requestStop, stopPlaying } from "./app/meeting.js";
 import { closePlayer, ensurePlayer, master, playerDur, seekPlayer } from "./app/player.js";
 import { closePeek, installPeek } from "./app/peek.js";
@@ -79,6 +79,7 @@ B.on("state", (s) => {
         S.livePartials = p;
         renderMain(true);
       });
+    openStarted();
   }
   if (prev && (prev.features?.llm !== s.features?.llm || prev.account?.state !== s.account?.state)) onboardAccountChanged();
   if (s.onboarding && !S.ob) openOnboard();

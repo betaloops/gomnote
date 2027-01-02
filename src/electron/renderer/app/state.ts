@@ -66,6 +66,8 @@ export interface State {
   addingFolder: boolean;
   /** "Ghi âm mới" pressed, waiting for main to open the mic (one start at a time). */
   starting: boolean;
+  /** The meeting startNew opened while its devices were still opening (home.ts openStarted). */
+  opened: string | null;
   renderedKey: string;
   /** Near-live transcript of the meeting being recorded. */
   liveSegs: Seg[];
@@ -311,6 +313,7 @@ export const S: State = {
   folderSel: null,
   addingFolder: false,
   starting: false,
+  opened: null,
   renderedKey: "",
   liveSegs: [],
   livePartials: {},

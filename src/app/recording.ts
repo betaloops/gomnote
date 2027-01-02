@@ -113,6 +113,7 @@ export class RecordingController {
       rec.onLevel = (me, them) => this.d.levels(me, them);
       this.source = this.d.makeSource();
       this.d.log(`recording → ${rec.dir} (part ${rec.part}, source ${this.source.label})`);
+      this.d.store.changed(); // the window opens the meeting now (busy: "starting"): opening the devices takes over a second
       await this.source.start(rec, rec.startEpochMs);
       if (rec.failure) throw rec.failure;
       this.d.live.start(rec.dir, rec.part);

@@ -149,24 +149,38 @@ function homeStats(): Html {
 // ───────────────────────── new meeting ─────────────────────────
 
 /**
- * "Ghi âm mới" (button, ⌘N, tray): record right away, into the folder open in the sidebar, with
+ * "Ghi âm mới" (button, ⌘N, tray): record right away, into the folder open in the sidebar.
  * Title and folder are set on the live screen; its terms are the backend's business (main.ts startRecording).
+ * The live screen opens as soon as main has the meeting (openStarted), not when the devices are open, over a second later.
  */
 export async function startNew(): Promise<void> {
   if (S.st?.recording) return go({ view: "meeting", id: S.st.recording.id });
   if (S.st?.busy || S.starting) return;
   S.starting = true;
+  S.opened = null;
+  const from = S.route;
   renderMain(true);
   try {
     const folder = selFolder()?.id ?? "";
     const r = await B.start({ title: "", folder: folder || null });
     if (r.ok && r.id) {
       await loadMeetings();
-      return go({ view: "meeting", id: r.id });
+      if (S.opened !== r.id) await go({ view: "meeting", id: r.id });
+      return;
     }
+    // Back to where it was pressed, unless the user has gone elsewhere.
+    if (S.route.view === "meeting" && S.route.id === S.opened) await go(from);
     toast(S.st?.lastError ?? tr("Could not start recording: {error}", { error: r.error ?? tr("unknown error") }), 6000);
   } finally {
     S.starting = false;
     renderMain(true);
   }
+}
+
+/** Main has a meeting being recorded: the one startNew asked for opens, once (the user may leave it while the devices open). */
+export function openStarted(): void {
+  const id = S.st?.recording?.id;
+  if (!S.starting || !id || S.opened === id) return;
+  S.opened = id;
+  void go({ view: "meeting", id });
 }

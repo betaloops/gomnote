@@ -163,7 +163,7 @@ only changes context on the next stream it opens (context off by default). Alrea
 
 **New recording**: the button, ⌘N and the tray start
 recording **immediately** (`startNew` in the renderer): folder = the folder open in the sidebar, terms = empty (the app adds them while recording, [terms.md](terms.md));
-terms are not carried over from the previous meeting, because there is no form to check them. Recording screen: date and
+terms are not carried over from the previous meeting, because there is no form to check them. The recording screen opens as soon as main has the meeting (`openStarted`), with "Opening the mic…" in the recorder's frame until the devices are open ([recorder.md](recorder.md#opening-the-devices)). Recording screen: date and
 folder as pills under the title, the same as on a finished meeting (`metaOf`; without a folder only the "add to a folder" icon), and the **context** line at the top of the transcript (no input field; it shows the guess in use, click to open the options; closes after a pick): after ~4 minutes the LLM offers 1–3 options with scores,
 the highest-scoring one is used right away and guessed again until minute 15 unless the user picks; "My notes" are read too; click another or "None of these" (IPC `chooseAbout`), the sentence sent to whisper shows below them
 (details: [language-layers.md](language-layers.md); screenshot `GOMNOTE_SCREENSHOT_VIEW=live:context`). The recorder (`#recBar`) is a frame of fixed size at the right end of the row under the title: time, one small level meter

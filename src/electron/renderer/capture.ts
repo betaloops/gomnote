@@ -128,8 +128,9 @@
             : Date.now() - ctx.currentTime * 1000;
         this.running = true;
 
-        await this.attachSystem();
-        await this.attachMic();
+        // Side by side: loopback takes about a second to open, and the user's first words must not wait for it.
+        // Loopback first: getDisplayMedia needs the user activation of this call, which does not last.
+        await Promise.all([this.attachSystem(), this.attachMic()]);
         navigator.mediaDevices.ondevicechange = () => this.onDeviceChange();
         return { ok: true };
       } catch (e) {
