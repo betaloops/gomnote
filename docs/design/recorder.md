@@ -35,6 +35,9 @@ Design notes: how this part works and why.
   user activation that `executeJavaScript(…, true)` gives, which does not last.
 - `getDisplayMedia` must be given a video too (16×16, unused) and resolves with its first frame, one frame interval later; the sound waits for that. Asked for 1 frame a second, loopback took a full second to
   open and the other side's first second was lost; at 5 it takes about 30 ms, with the same CPU use (measured on an M1). Do not lower it.
+- System audio is opened with Chromium's default processing (echo cancellation, noise suppression, gain control all on), unlike the mic. It changes the level a lot: a quiet far side is made as loud as
+  a normal one. Turned off, tried on one synthetic passage: recognition the same at normal level, slightly worse when quiet (the gain helps whisper), echo removal after the meeting the same. So it stays on.
+  Not measured yet on real calls.
 - The permission check (`probeSystemAudio`) stays at 1 frame a second: a refusal shows as a track that ends, and that second gives it time to. Not tried faster.
 - `RecordingController.start` tells the window of the meeting before the devices are open (`recording` set, `busy: "starting"`), so the recording screen opens at once and says "Opening the mic…" until
   both are. If they cannot be opened, the window goes back to where the user was and says why.
