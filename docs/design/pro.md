@@ -97,7 +97,7 @@ With Google or Microsoft, chosen on a page of the server: the app has one button
 
 1. The app listens on `http://127.0.0.1:<random port>/callback` and opens `/v1/auth/start` in the system browser, with a PKCE challenge and
    a random `state`. No password is typed in the app, and no URL scheme has to be registered.
-2. That page has a link for each provider the server has a client for; with one only, it is skipped. The server sends the browser to the one chosen (its own PKCE, `state` and `nonce`; a cookie ties the answer to that browser, and only that provider can finish it), then back to the app's
+2. That page has a link for each provider the server has a client for, also when that is one. The server sends the browser to the one chosen (its own PKCE, `state` and `nonce`; a cookie ties the answer to that browser, and only that provider can finish it), then back to the app's
    listener with a one-time code (60 s). It redirects to `127.0.0.1` only.
 3. The app exchanges the code and its PKCE verifier at `POST /v1/auth/token`. Tokens never pass through the browser.
 
