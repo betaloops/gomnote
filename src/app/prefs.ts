@@ -60,6 +60,12 @@ export class PrefsFile {
   }
 }
 
+/** The app window while the browser signs in: small, at the top right of its screen, mostly clear of the page behind it. */
+export function cornerBounds(wa: Area): Bounds {
+  const [width, height, gap] = [Math.min(340, wa.width), Math.min(480, wa.height), 16];
+  return { x: wa.x + Math.max(0, wa.width - width - gap), y: wa.y + Math.min(gap, wa.height - height), width, height };
+}
+
 /**
  * Saved bounds if they still sit on a connected display (monitors change); otherwise a compact
  * window from the primary screen's height: 78% of it (600–760 px), width 1.4× that (900–1080 px).

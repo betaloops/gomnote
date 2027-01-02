@@ -158,6 +158,7 @@ export const IPC_ARGS = {
   dismissUpdate: none,
   signIn: none,
   cancelSignIn: none,
+  greeted: none,
   signOut: none,
   openUpgrade: z.tuple([z.enum(FEATURES).nullable()]),
   openPrivacyPage: none,

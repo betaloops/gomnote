@@ -304,8 +304,9 @@ function createCloud(origin: string): {
     onChange: (v, finished) => {
       state.account = v;
       state.features = account.features;
+      // Both tell the windows. Sync first: the dialog after a sign-in includes the offer to turn it on.
+      sync.accountChanged();
       llm.accountChanged();
-      sync.accountChanged(); // also tells the windows
       if (finished) showWindow();
     },
     log,
@@ -437,6 +438,8 @@ const windowOptions = { dir: here, prefs, isolated, quitting: () => quitting, lo
 const appWindow = new AppWindow(windowOptions);
 const send = appWindow.send;
 const showWindow = (nav?: Nav) => appWindow.show(nav);
+// The page it shows meanwhile, with the same condition: renderer/app/account.ts.
+store.subscribe((s) => appWindow.corner(s.account?.state === "signing-in" && !s.recording && !s.busy));
 let termsRef: TermService | null = null;
 let termsTimer: NodeJS.Timeout | null = null;
 /** Meetings changed on disk: the window reloads them. */

@@ -10,7 +10,7 @@ import { APP } from "../../core/app.js";
 import { promptView, type Prompt } from "../../domain/meeting-detect/prompt.js";
 import type { IpcEvent, IpcEvents } from "../ipc/contract.js";
 import type { PromptUi } from "../../app/meeting-detect.js";
-import { BOUNDS_V, windowBounds, type PrefsFile } from "../../app/prefs.js";
+import { BOUNDS_V, cornerBounds, windowBounds, type PrefsFile } from "../../app/prefs.js";
 import { appUserModelId, isInstalled } from "./installed.js";
 
 /** Push an event of the IPC contract (ipc/contract.ts IpcEvents) to the app window. */
@@ -49,8 +49,12 @@ const WIN = process.platform === "win32";
 /** Windows: icon of the title bar and the taskbar (scripts/make-ico.mjs). macOS takes the bundle's. */
 const windowsIcon = (dir: string) => path.join(dir, "..", "..", "assets", "icon.ico");
 
+const MIN_SIZE = { minWidth: 760, minHeight: 500 };
+
 export class AppWindow {
   private win: BrowserWindow | null = null;
+  /** In the corner: what to go back to. */
+  private before: { bounds: Electron.Rectangle; maximized: boolean } | null = null;
 
   constructor(private readonly o: WindowOptions) {}
 
@@ -74,6 +78,30 @@ export class AppWindow {
     if (nav) this.send("nav", nav);
   }
 
+  /**
+   * Small, in the corner and above the browser, while the user signs in there; then back as it was. A full-screen window stays:
+   * macOS does not resize one, and the browser opens in another space anyway.
+   */
+  corner(on: boolean): void {
+    const w = this.get();
+    if (!w || on === !!this.before) return;
+    if (on) {
+      if (w.isFullScreen() || !w.isVisible() || w.isMinimized()) return;
+      this.before = { bounds: w.getNormalBounds(), maximized: WIN && w.isMaximized() };
+      if (this.before.maximized) w.unmaximize();
+      const b = cornerBounds(screen.getDisplayMatching(w.getBounds()).workArea);
+      w.setMinimumSize(b.width, b.height);
+      w.setBounds(b);
+    } else {
+      const { bounds, maximized } = this.before!;
+      w.setMinimumSize(MIN_SIZE.minWidth, MIN_SIZE.minHeight);
+      w.setBounds(bounds);
+      if (maximized) w.maximize();
+      this.before = null;
+    }
+    w.setAlwaysOnTop(on, "floating");
+  }
+
   /** `show: false` = made, but not shown yet. */
   create({ show = true } = {}): BrowserWindow {
     const { prefs, isolated } = this.o;
@@ -83,8 +111,7 @@ export class AppWindow {
         { workAreaOf: (b) => screen.getDisplayMatching(b).workArea, primary: screen.getPrimaryDisplay().workArea },
         !isolated,
       ),
-      minWidth: 760,
-      minHeight: 500,
+      ...MIN_SIZE,
       show: false,
       title: APP.name,
       ...(WIN ? { icon: windowsIcon(this.o.dir) } : {}),
@@ -93,6 +120,7 @@ export class AppWindow {
       webPreferences: webPrefs(this.o.dir),
     });
     this.win = w;
+    this.before = null;
     // Pinned to the taskbar: opens this app again, not Electron without one (run from source, the app is an argument).
     if (WIN)
       w.setAppDetails({
@@ -105,7 +133,7 @@ export class AppWindow {
     let saveTimer: NodeJS.Timeout | undefined;
     const saveBounds = () => {
       clearTimeout(saveTimer);
-      if (!w.isDestroyed() && !w.isFullScreen()) prefs.write({ bounds: w.getNormalBounds(), boundsV: BOUNDS_V });
+      if (!w.isDestroyed() && !w.isFullScreen() && !this.before) prefs.write({ bounds: w.getNormalBounds(), boundsV: BOUNDS_V });
     };
     const saveSoon = () => {
       clearTimeout(saveTimer);

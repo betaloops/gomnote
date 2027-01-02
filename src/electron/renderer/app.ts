@@ -27,6 +27,7 @@ import { go, installActions, loadDetail, loadMeetings } from "./app/actions.js";
 import { installLockDialog, lockChanged } from "./app/lock.js";
 import { installPdfDialog } from "./app/pdf-dialog.js";
 import { installFeedback } from "./app/feedback.js";
+import { greetSignedIn, renderSigningIn } from "./app/account.js";
 import { installSync, offerSync, syncChanged } from "./app/sync.js";
 import { installOnboarding, onboardAccountChanged, openOnboard, renderOnboard } from "./app/onboarding.js";
 
@@ -57,9 +58,11 @@ B.on("state", (s) => {
       S.settings = x;
       renderMain();
     });
+  greetSignedIn(); // before the offer of sync, which it includes
   offerSync();
   syncChanged(prev);
   renderRestartBar();
+  renderSigningIn();
   const statusChanged =
     prev?.recording?.id !== s.recording?.id || prev?.processing?.id !== s.processing?.id || prev?.queue.join() !== s.queue.join();
   if (prev?.recording?.id !== s.recording?.id) {

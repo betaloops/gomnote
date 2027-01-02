@@ -5,7 +5,7 @@
 import { $, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
 import { closeMenu, showMenu } from "./actions.js";
-import { ownModelText, plan, planTag } from "./lock.js";
+import { ownModelText, plan, planTag, planTagText } from "./lock.js";
 import { renderSideSync } from "./sync.js";
 import { ICON, downloadTitle, etaText, initials, tr } from "./ui.js";
 
@@ -96,7 +96,11 @@ export function renderFoot(): void {
   badge.title = pending ? tr("{n} suggested terms waiting for review", { n: pending }) : "";
   setHtml($("#footAvatar")!, avatar());
   $("#footName")!.textContent = who();
-  $("#footPro")!.hidden = plan()?.state !== "available";
+  const pro = $("#footPro")!;
+  const tag = planTagText(true);
+  pro.hidden = plan()?.state !== "available";
+  pro.textContent = tag?.text ?? "";
+  pro.title = tag?.title ?? "";
   const version = $("#sideVersion")!;
   version.textContent = st ? `v${st.appVersion}` : "";
   version.title = st ? tr("Version {version}", { version: st.appVersion }) : "";

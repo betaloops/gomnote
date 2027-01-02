@@ -225,6 +225,8 @@ export interface IpcMethods {
   // account (app/account.ts); the outcome is in AppState.account
   signIn: M<[], void>;
   cancelSignIn: M<[], void>;
+  /** The popup after a sign-in was shown. */
+  greeted: M<[], void>;
   signOut: M<[], void>;
   openUpgrade: M<[feature: FeatureId | null], void>;
   /** The privacy page, in the browser. */
@@ -369,6 +371,7 @@ export const IPC_CHANNELS = {
   dismissUpdate: "update:dismiss",
   signIn: "account:signIn",
   cancelSignIn: "account:cancelSignIn",
+  greeted: "account:greeted",
   signOut: "account:signOut",
   openUpgrade: "account:openUpgrade",
   openPrivacyPage: "account:openPrivacyPage",

@@ -1037,6 +1037,28 @@ h1.h1.title-input { margin: 0 0 10px -4px; }
 .link { color: var(--accent-text); font: inherit; padding: 0; text-decoration: underline; text-decoration-color: var(--faint); text-underline-offset: 2px; }
 .link:hover { text-decoration-color: currentColor; }
 
+/* signing in: over everything, in a window made small (AppWindow.corner) or, full screen, as it is */
+.signing { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px; padding: 24px; background: var(--bg); text-align: center; }
+.signing[hidden] { display: none; }
+.signing-top { position: absolute; top: 0; left: 0; right: 0; display: flex; padding: 48px 14px 8px; }
+[data-titlebar="system"] .signing-top { padding-top: 12px; }
+.signing-logo { width: 60px; height: 60px; border-radius: 16px; overflow: hidden; box-shadow: var(--shadow); }
+.signing-logo svg { display: block; width: 100%; height: 100%; stroke: none; stroke-linecap: butt; }
+.sprite { position: absolute; width: 0; height: 0; overflow: hidden; }
+.signing-text { max-width: 270px; }
+.signing-text h1 { margin: 0 0 10px; font-family: var(--title); font-size: 23px; font-weight: 500; line-height: 1.25; letter-spacing: -0.01em; color: var(--fg); text-wrap: balance; }
+.signing-text p { margin: 0 0 20px; font-size: 13.5px; line-height: 1.55; color: var(--muted-2); text-wrap: balance; }
+.signing-text .link { font-size: 12.5px; }
+
+/* just signed in: what the account has (app/account.ts) */
+.greet { width: 400px; padding: 26px 26px 22px; text-align: center; }
+.greet .signing-logo { display: inline-block; width: 52px; height: 52px; border-radius: 14px; margin-bottom: 12px; }
+.greet h2 { font-family: var(--title); font-size: 21px; font-weight: 500; line-height: 1.25; letter-spacing: -0.01em; text-wrap: balance; }
+.greet p b { font-weight: 600; color: var(--fg); overflow-wrap: anywhere; }
+.greet .pro-list { margin: 14px 0 4px; text-align: left; }
+.greet .dlg-foot { flex-direction: column; }
+.greet .dlg-foot .btn { width: 100%; }
+
 /* onboarding (first launch): full-window layer above everything, one card per step */
 .onboard { position: fixed; inset: 0; z-index: 40; display: flex; align-items: center; justify-content: center; padding: 40px 16px 16px; background: var(--side); }
 .onboard[hidden] { display: none; }

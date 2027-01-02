@@ -269,8 +269,17 @@ export type ProcessingPhase = "echo" | "asr" | "speakers" | "lexicon" | "llm" | 
 export type AccountView =
   | { state: "signed-out"; error: string | null }
   | { state: "signing-in"; error: null }
-  /** `unsynced`: profile edits the server could not be given yet. */
-  | { state: "signed-in"; email: string; unsynced: boolean; error: string | null };
+  | {
+      state: "signed-in";
+      email: string;
+      /** Profile edits the server could not be given yet. */
+      unsynced: boolean;
+      error: string | null;
+      /** When Pro ends, ISO time; null = no Pro, or no end. */
+      proUntil: string | null;
+      /** Just signed in, and the user has not been told yet. `trialDays`: Pro to try started with it; null = it did not. */
+      greet: { trialDays: number | null } | null;
+    };
 
 /** Pro features (core/cloud.ts FEATURES) and what the account may do with each (domain/account/features.ts). */
 export type FeatureId = "sync" | "llm";

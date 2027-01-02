@@ -18,6 +18,7 @@ import {
   toast,
   tr,
 } from "./ui.js";
+import { closeGreet } from "./account.js";
 import { dropDraft, renderMain, renderSidebar } from "./shell.js";
 import { startNew } from "./home.js";
 import {
@@ -450,6 +451,11 @@ export async function act(action: string, el: HTMLElement): Promise<void> {
       return B.signIn();
     case "cancelSignIn":
       return B.cancelSignIn();
+    case "closeGreet":
+      return closeGreet();
+    case "greetSync":
+      closeGreet();
+      return openSync("intro");
     case "signOut":
       closeMenu();
       return B.signOut();

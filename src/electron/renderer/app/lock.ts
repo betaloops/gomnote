@@ -2,9 +2,10 @@
  * The Pro plan and the features the account cannot use (docs/design/pro.md "The lock"): one button with a lock and one dialog,
  * about the whole plan. Only display: the server refuses anyway. The dialog opens on a click, never on its own.
  */
+import { daysLeft } from "./days-left.js";
 import { $, S } from "./state.js";
 import { EMPTY, html, setHtml, type Html } from "./html.js";
-import { ICON, tr } from "./ui.js";
+import { ICON, LOCALE, tr } from "./ui.js";
 
 const TEXT: Record<FeatureId, () => { icon: Html; name: string; what: string }> = {
   sync: () => ({
@@ -54,12 +55,42 @@ export function plan(): { state: FeatureState; title: string } | null {
   return { state, title };
 }
 
-/** The plan as a small tag beside the user's name: its name only. */
-export function planTag(): Html {
+/** The last day Pro works; null = no end, or no Pro. An end at midnight belongs to the day before. */
+export function proDay(): string | null {
+  const a = S.st?.account;
+  if (a?.state !== "signed-in" || !a.proUntil) return null;
+  const day = new Date(Date.parse(a.proUntil) - 1).toLocaleDateString(LOCALE, { day: "numeric", month: "long", year: "numeric" });
+  return day.replaceAll(" ", "\u00a0"); // never broken over two lines
+}
+
+/**
+ * The plan in the small tag beside the user's name: its name only, and in the last days of Pro how many are left.
+ * `short`: for the narrow sidebar, those days without the plan's name, which the title still has.
+ */
+export function planTagText(short = false): { text: string; title: string } | null {
   const p = plan();
-  if (!p) return EMPTY;
-  const text = p.state === "available" ? tr("Pro") : p.state === "expired" ? tr("Expired") : tr("Free");
-  return html`<span class="pro-tag${p.state === "available" ? "" : " off"}" title="${p.title}">${text}</span>`;
+  if (!p) return null;
+  if (p.state !== "available") return { text: p.state === "expired" ? tr("Expired") : tr("Free"), title: p.title };
+  const a = S.st?.account;
+  const days = a?.state === "signed-in" ? daysLeft(a.proUntil, Date.now()) : null;
+  const day = proDay();
+  return {
+    text: !days
+      ? tr("Pro")
+      : days === 1
+        ? short
+          ? tr("Last day")
+          : tr("Pro · last day")
+        : short
+          ? tr("{n} days left", { n: days })
+          : tr("Pro · {n} days left", { n: days }),
+    title: day ? `${p.title} · ${tr("Until {date}", { date: day })}` : p.title,
+  };
+}
+
+export function planTag(): Html {
+  const t = planTagText();
+  return t ? html`<span class="pro-tag${plan()?.state === "available" ? "" : " off"}" title="${t.title}">${t.text}</span>` : EMPTY;
 }
 
 /** Opens the dialog about the plan as a whole. Nothing to offer with Pro. */
@@ -67,6 +98,15 @@ export function planButton(): Html {
   const p = plan();
   if (!p || p.state === "available") return EMPTY;
   return html`<button class="btn primary" data-action="openLock" data-k="pro">${p.state === "expired" ? tr("Renew") : tr("Upgrade")}</button>`;
+}
+
+/** Everything in the plan, `first` on top. */
+export function proList(first: FeatureId | "pro" = "pro"): Html {
+  const ids = (Object.keys(S.st?.features ?? {}) as FeatureId[]).sort((a, b) => Number(b === first) - Number(a === first));
+  return html`<ul class="pro-list">${ids.map((id) => {
+    const { icon, name, what } = featureText(id);
+    return html`<li>${icon}<span><b>${name}</b><small>${what}</small></span></li>`;
+  })}</ul>`;
 }
 
 /** About the plan, never one feature alone: `from` = the locked feature that was clicked (named first), "pro" = the plan itself. In the onboarding it only tells: signing in and upgrading come after it, in Settings. */
@@ -85,15 +125,11 @@ export function openLockDialog(from: FeatureId | "pro"): void {
       : ended
         ? tr("Your access to this feature has ended. Everything on this computer is still here.")
         : tr("{feature} is part of the Pro plan, together with everything else in it:", { feature: featureText(from).name });
-  const ids = (Object.keys(features) as FeatureId[]).sort((a, b) => Number(b === from) - Number(a === from));
   setHtml(
     d,
     html`<h2 id="lockTitle">${tr("Pro plan")}</h2>
     <p>${lead}</p>
-    <ul class="pro-list">${ids.map((id) => {
-      const { icon, name, what } = featureText(id);
-      return html`<li>${icon}<span><b>${name}</b><small>${what}</small></span></li>`;
-    })}</ul>
+    ${proList(from)}
     <small>${tr("More Pro features are on the way. Everything that runs on your computer stays free.")}</small>
     ${
       S.ob

@@ -1,6 +1,7 @@
 /** The project's own server (docs/design/pro.md): optional. Signed out, only `sendFeedback` is called, when the user sends some. */
 import { APP } from "./app.js";
 import type { AsrSegment } from "./asr.js";
+import type { UiLang } from "./i18n/translate.js";
 
 /** Settings → Profile. "" = not set. */
 export interface Profile {
@@ -8,7 +9,7 @@ export interface Profile {
   about: string;
 }
 
-/** The profile is the account's: its name is Google's at the first sign-in, then whatever the user makes it. */
+/** The profile is the account's: its name is Google's or Microsoft's at the first sign-in, then whatever the user makes it. */
 export interface CloudUser extends Profile {
   id: string;
   email: string;
@@ -30,6 +31,8 @@ export interface CloudSession {
   refreshToken: string;
   user: CloudUser;
   entitlements: Entitlements;
+  /** Only after a sign-in that started Pro to try, for an account that never had it. `until`: ISO time. */
+  trialStarted?: { days: number; until: string };
 }
 
 /** Sync of the user's private workspace, as the server knows it. Keys and names are encrypted by the app. */
@@ -137,8 +140,8 @@ export const FEEDBACK_TEXT_MAX = 4000;
 export type ItemOp = "delete" | "restore" | "keep" | "release";
 
 export interface CloudClient {
-  /** Page to open in the browser; it ends at `redirectUri` with `state` and a one-time code, or an error. */
-  signInUrl(o: { redirectUri: string; challenge: string; state: string }): string;
+  /** Page to open in the browser, where the user chooses how to sign in; it ends at `redirectUri` with `state` and a one-time code, or an error. */
+  signInUrl(o: { redirectUri: string; challenge: string; state: string; lang: UiLang }): string;
   exchangeCode(code: string, verifier: string): Promise<CloudSession>;
   refresh(refreshToken: string): Promise<CloudSession>;
   signOut(refreshToken: string): Promise<void>;

@@ -11,3 +11,11 @@ export function featureState(id: FeatureId, e: Entitlements | null, now: number)
 export function featureStates(e: Entitlements | null, now: number): Record<FeatureId, FeatureState> {
   return Object.fromEntries(FEATURES.map((id) => [id, featureState(id, e, now)])) as Record<FeatureId, FeatureState>;
 }
+
+/** When the first of the features that work now ends (ISO time); null = none works, or none ends. */
+export function proUntil(e: Entitlements | null, now: number): string | null {
+  const ends = FEATURES.filter((id) => featureState(id, e, now) === "available").flatMap(
+    (id) => e?.features.find((f) => f.id === id)?.until ?? [],
+  );
+  return ends.sort((a, b) => Date.parse(a) - Date.parse(b))[0] ?? null;
+}

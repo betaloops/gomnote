@@ -151,7 +151,7 @@ If you denied them by mistake: System Settings → Privacy & Security → turn t
     only the time, model, amount of text or audio, cost and any error of each request, for 400 days;
   - a cloud recognition engine (Soniox, or a service whose base URL you enter): audio **is sent** to that service.
     With Soniox, the app deletes the file and result on Soniox right after fetching them.
-  - an account (optional, sign in with Google): our server stores your email, Google account ID, name and "About you and your work".
+  - an account (optional, sign in with Google or Microsoft): our server stores your email, the ID of your Google or Microsoft account, name and "About you and your work".
     Signed out, the app only asks that server whether there is a new version, and sends feedback when you write some.
   - feedback (only when you choose "Send feedback…" in the profile menu and send it): our server stores what you write, your email if you leave one, the versions of the app and your system, and the app's language, for 400 days.
     Nothing from your meetings, no log and no account goes along.

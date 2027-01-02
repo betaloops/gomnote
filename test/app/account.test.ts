@@ -84,7 +84,7 @@ const waitFor = async (ok: () => boolean) => {
   for (let i = 0; i < 200 && !ok(); i++) await new Promise((r) => setTimeout(r, 5));
   expect(ok()).toBe(true);
 };
-const signedIn = { state: "signed-in", email: USER.email, unsynced: false, error: null };
+const signedIn = { state: "signed-in", email: USER.email, unsynced: false, error: null, proUntil: null, greet: { trialDays: null } };
 
 describe("sign in", () => {
   it("goes through the browser and proves with PKCE that this app started it", async () => {
@@ -98,6 +98,47 @@ describe("sign in", () => {
     expect(createHash("sha256").update(codeVerifier!).digest("base64url")).toBe(s.opened[0]!.searchParams.get("code_challenge"));
     expect(JSON.parse(s.slot.get()!)).toEqual({ origin: s.origin, refreshToken: "r1", user: USER, entitlements: { features: [] } });
     expect(s.logs.join()).not.toMatch(/r1|c1|an@/);
+  });
+
+  it("opens the page where the user chooses how, in the app's language", async () => {
+    const s = await setup();
+    await s.a.signIn();
+    expect(s.opened.map((u) => [u.pathname, u.searchParams.get("lang")])).toEqual([["/v1/auth/start", "en"]]);
+  });
+
+  it("asked again while the browser is open: starts over, and only the new one counts", async () => {
+    const s = await setup({ browser: async () => {} });
+    const first = s.a.signIn();
+    await waitFor(() => s.opened.length === 1);
+    const second = s.a.signIn();
+    await waitFor(() => s.opened.length === 2);
+    await first;
+    expect(s.a.view.state).toBe("signing-in");
+    await expect(approve(s.opened[0]!)).rejects.toThrow();
+    await approve(s.opened[1]!);
+    await second;
+    expect(s.a.view).toEqual(signedIn);
+    expect(s.views.slice(0, -1).every((v) => v.state === "signing-in")).toBe(true);
+  });
+
+  it("says once that Pro to try started, and when it ends; not again at the next launch", async () => {
+    const until = "2099-01-09T17:00:00.000Z";
+    const features = ["sync", "llm"].map((id) => ({ id, until }));
+    const s = await setup({
+      reply: (path) => {
+        const body = { accessToken: "a", refreshToken: "r", user: USER, entitlements: { features } };
+        return { status: 200, body: path === "/v1/auth/token" ? { ...body, trialStarted: { days: 7, until } } : body };
+      },
+    });
+    await s.a.signIn();
+    expect(s.a.view).toEqual({ ...signedIn, proUntil: until, greet: { trialDays: 7 } });
+    await s.a.sync();
+    expect(s.a.view).toMatchObject({ greet: { trialDays: 7 } }); // not told yet: a meeting is being recorded
+    s.a.greeted();
+    expect(s.views.at(-1)).toEqual({ ...signedIn, proUntil: until, greet: null });
+    const next = s.make();
+    await next.restore();
+    expect(next.view).toEqual({ ...signedIn, proUntil: until, greet: null });
   });
 
   it("ignores a callback with another state, then closes its port after the right one", async () => {
@@ -185,7 +226,10 @@ describe("saved session", () => {
     const s = await setup();
     save(s);
     await s.a.restore();
-    expect(s.views).toEqual([signedIn, signedIn]);
+    expect(s.views).toEqual([
+      { ...signedIn, greet: null },
+      { ...signedIn, greet: null },
+    ]);
     expect(s.local).toEqual({ name: "An", about: "" });
     expect(s.calls).toEqual([{ path: "/v1/auth/refresh", body: { refreshToken: "old" } }]);
     expect(JSON.parse(s.slot.get()!).refreshToken).toBe("r1");
@@ -285,7 +329,7 @@ describe("profile", () => {
     await again.restore();
     expect(s.user.name).toBe("Ánh");
     expect(s.local.name).toBe("Ánh");
-    expect(again.view).toEqual(signedIn);
+    expect(again.view).toEqual({ ...signedIn, greet: null });
   });
 
   it("edited again while being sent: the later value stays and is sent too", async () => {

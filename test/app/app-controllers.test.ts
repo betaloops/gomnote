@@ -20,7 +20,7 @@ import { CliRunner, type CliProcess } from "../../src/app/cli-runner.js";
 import { MeetingDetectController, type Watch } from "../../src/app/meeting-detect.js";
 import { LiveWorker, type WorkerProcess } from "../../src/app/live.js";
 import { clock, trayMenuTemplate, trayTitle } from "../../src/electron/main/menus.js";
-import { BOUNDS_V, PrefsFile, windowBounds } from "../../src/app/prefs.js";
+import { BOUNDS_V, cornerBounds, PrefsFile, windowBounds } from "../../src/app/prefs.js";
 import { ProcessingQueue } from "../../src/app/queue.js";
 import { RecordingController } from "../../src/app/recording.js";
 import { Store } from "../../src/app/store.js";
@@ -111,6 +111,10 @@ describe("prefs (app-state.json) and window bounds", () => {
     expect(windowBounds({ bounds: { x: 5000, y: 100, width: 900, height: 600 }, boundsV: BOUNDS_V }, screens)).toEqual(def);
     expect(windowBounds({ bounds: { x: 100, y: 100, width: 900, height: 600 }, boundsV: 1 }, screens)).toEqual(def);
     expect(windowBounds({ bounds: { x: 100, y: 100, width: 900, height: 600 }, boundsV: BOUNDS_V }, screens, false)).toEqual(def);
+  });
+  it("signing in: small at the top right of that screen, never larger than it", () => {
+    expect(cornerBounds({ x: -1440, y: 25, width: 1440, height: 875 })).toEqual({ x: -356, y: 41, width: 340, height: 480 });
+    expect(cornerBounds({ x: 0, y: 0, width: 300, height: 400 })).toEqual({ x: 0, y: 0, width: 300, height: 400 });
   });
 });
 

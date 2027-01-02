@@ -2,9 +2,11 @@
 
 Account, entitlements, the lock in the UI, and where a Pro feature plugs in. Decision: [ADR 0014](../decisions/0014-pro-server-side.md).
 
-**Built:** the account (sign in with Google, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides; two Pro
+**Built:** the account (sign in with Google or Microsoft, stay signed in, sign out), its profile, entitlements (granted by hand) and the lock, on both sides; two Pro
 features, [sync](sync.md#building-it) and [Gomnote AI](cloud-llm.md). The server is live at `https://notes.<APP.domain>`, with Google sign-in, and in use on two computers.
-**Not built yet:** billing. Until then, Pro comes from [a free place](#free-places) or by hand, on the admin pages.
+**Not live yet:** sign in with Microsoft. It is built and tested against a fake Microsoft; the server still needs its client ([below](#microsoft)), and does not offer it
+until then. An app that opens `/v1/auth/start` is released only after the server has that page.
+**Not built yet:** billing. Until then, Pro comes from [the first sign-in](#pro-to-try), [a free place](#free-places) or by hand, on the admin pages.
 
 `CLOUD_URL` (`core/app.ts`) points every build at the server, so the lock offers what is in `FEATURES` to everyone: a feature goes in there only once it is ready
 for release, with "Privacy" in both READMEs and `gomnote.app/privacy` updated in the same go. `GOMNOTE_CLOUD_URL=` (empty) runs the app without a server: no account, plan or lock.
@@ -67,19 +69,43 @@ Gomnote Early Access, `<server>/early-access` (server module `trial`), gives Pro
 
 - Signing in there makes the same account as signing in in the app, so the app needs nothing: it gets the entitlements at its next sign-in or refresh.
   With Google instead of an email form, the address is checked and is the one the account has.
+- Google only, not Microsoft: with both, one person could take two places.
 - A place is taken by a sign-in, once per account. The check and the row are one SQL statement, so there are never more than there are places.
 - It never shortens Pro the account already has, and somebody who has Pro takes no place.
 
+### Pro to try
+
+An account that never had Pro gets 7 days of it at its first sign-in **in the app**, without a card (server: `trial/welcome.ts`; the days, or 0 for off, on the admin pages).
+
+- Once per account. Not after a place of Early Access or Pro given by hand, also when that has ended. Somebody trying Pro can still take a place, and gets all its days.
+- Nothing to cancel: without billing there is nothing to charge, and at the end the features are `expired` as for anybody else.
+- `/v1/auth/token` says so with `trialStarted` (days and end), only in the answer of the sign-in that started it. Older apps ignore the field; the account has Pro there too.
+- One person can have several accounts, so several trials. What bounds the cost is the limits of [Gomnote AI](cloud-llm.md#server), for each account and for all together. We do not identify computers to prevent it.
+
+### After a sign-in
+
+A dialog says whose account it is and what it may use (`greetSignedIn` in `renderer/app/account.ts`): that Pro to try has started, until when and that no card is needed; or the plan the account has.
+
+- Once per sign-in, not at launch. While a meeting is recorded it waits until the end. No sound.
+- With an account that can sync, it has "Turn on sync…", and counts as the one offer of [sync](sync.md): never two dialogs in a row.
+- The account card shows the last day of Pro as well. In the last 3 days the tag beside the user's name counts them ("Pro · 2 days left", "Pro · last day", in the narrow sidebar "2 days left"; `renderer/app/days-left.ts`), on the calendar of this computer.
+  No dialog or notification: Pro that ends takes nothing away from this computer.
+
 ## Sign-in
 
-Google only. The first sign-in creates the user and their personal workspace; there is no separate registration.
+With Google or Microsoft, chosen on a page of the server: the app has one button, "Sign in", and a new way to sign in needs no new app. The first sign-in creates the user and their personal workspace; there is no separate registration.
 
-1. The app listens on `http://127.0.0.1:<random port>/callback` and opens `/v1/auth/google/start` in the system browser, with a PKCE challenge and
+1. The app listens on `http://127.0.0.1:<random port>/callback` and opens `/v1/auth/start` in the system browser, with a PKCE challenge and
    a random `state`. No password is typed in the app, and no URL scheme has to be registered.
-2. The server sends the browser to Google (its own PKCE, `state` and `nonce`; a cookie ties the answer to that browser), then back to the app's
+2. That page has a link for each provider the server has a client for; with one only, it is skipped. The server sends the browser to the one chosen (its own PKCE, `state` and `nonce`; a cookie ties the answer to that browser, and only that provider can finish it), then back to the app's
    listener with a one-time code (60 s). It redirects to `127.0.0.1` only.
 3. The app exchanges the code and its PKCE verifier at `POST /v1/auth/token`. Tokens never pass through the browser.
 
+- **The two are never joined**: the same email at Google and at Microsoft is two accounts, each with its own profile, Pro and synced meetings. Joining by email would
+  let somebody who can put your address on their Microsoft account into yours. The page says so under the buttons. Linking them on purpose, from inside an account, is not built.
+- While the browser is open, the app's window is small, at the top right of its screen and above the browser (`AppWindow.corner`), with "Back" and "Open the browser again". Signed in,
+  cancelled or too late: back as it was, in size and place. Not while recording (the way to stop stays in sight), nor in full screen: the window then stays as it is.
+- `/v1/auth/google/start` stays for the apps that open it themselves.
 - The refresh token and the user (email, profile) are saved encrypted in `secrets.json` (`KeyStore`, field `cloudSession`), with the server they belong
   to: a session is never sent to another server. The token is never sent to the renderer (which gets the email), the CLI child process or the log.
 - At launch the app shows the saved user at once, then calls `/v1/auth/refresh`. Offline or 5xx: still signed in. 401: signed out, with a message.
@@ -92,18 +118,32 @@ Google only. The first sign-in creates the user and their personal workspace; th
 - Signed out, the app only asks the server for the newest version (["Update notice"](app.md#update-notice)) and sends [feedback](app.md#feedback) when the user writes some. Neither request ever carries the account.
 - Dev runs (self-test, screenshots) keep their session in memory, never the user's, unless `GOMNOTE_HOME_DIR` is set.
 
-Try it without a Google client: `npm run dev:fake` in `gomnote-cloud` (a fake Google that approves at once), then
+Try it without any client: `npm run dev:fake` in `gomnote-cloud` (a fake Google and a fake Microsoft that approve at once), then
 `GOMNOTE_CLOUD_URL=http://localhost:8787 npm run app`. Screenshot: `GOMNOTE_SCREENSHOT_VIEW=settings:profile`.
 
 Not built yet: deleting an account from the app. Not tried yet: Windows.
+
+### Microsoft
+
+What is not the same as with Google (`identity/microsoft.ts` on the server):
+
+- Work, school and personal accounts (the `common` endpoint), asking only for `openid email profile`.
+- The identity is the tenant and the user in it (`tid` + `oid`), not `sub`, which changes with the client ID.
+- The email proves nothing: whoever runs a tenant can set it, and Microsoft does not say whether it was checked. It is shown, and used for nothing else. So `/admin`, which goes by email,
+  takes Google only.
+- A work account without a mailbox has no `email`: the sign-in name is shown instead. An account with only a phone number cannot sign in.
+- Some companies let their people use a new app only after their IT has approved it. Microsoft shows that; the app only learns that the sign-in did not go through.
+- The client secret ends after a time chosen when it is made. Then sign-in with Microsoft fails (people already signed in stay so) until a new one is set.
+
+Not tried yet: the real Microsoft, with a work and with a personal account.
 
 ## Profile
 
 Settings → Profile is one page: the account card (only in builds with a server), then the name and "About you and your work". Signed in, these
 two belong to the account (`users.name`, `users.about`); `config.json` keeps the copy the app and the CLI read.
 
-- The account's name is Google's at the first sign-in. After that it is the user's: editing it in the app changes the account, and later
-  sign-ins do not bring Google's back.
+- The account's name is Google's or Microsoft's at the first sign-in. After that it is the user's: editing it in the app changes the account, and later
+  sign-ins do not bring theirs back.
 - At sign-in the account's values replace this computer's. A field that is empty in the account takes this computer's value instead. The page
   says so before signing in.
 - An edit is saved here first, then sent. Not sent (offline, server down): kept in `cloudSession.pending`, shown as not synced, and sent at the
@@ -123,7 +163,7 @@ two belong to the account (`users.name`, `users.about`); `config.json` keeps the
 - The dialog is about the Pro plan as a whole, never one feature alone: it lists every id in `FEATURES`, the clicked one first, and says that more will come and that what runs
   on the device stays free. Opened from the plan ("Upgrade" in the profile), it starts from no feature.
 - "Upgrade" and "Renew" open `UPGRADE_URL` (`https://<APP.domain>/pro?feature=<id>`, without `feature` when opened from the plan) in the browser. The app handles no payment data.
-- The dialog opens only on a click, never on its own, and never plays a sound.
+- The dialog opens only on a click, never on its own, and never plays a sound. (The one [after a sign-in](#after-a-sign-in) is another: it has nothing to sell.)
 - A page of Settings that is a Pro feature as a whole (Sync) also has a lock at the right end of its menu entry, in both states (`lockMark`). A click opens the page as usual.
   AI models has none: it works without Pro, and the lock is on the service inside it.
 - One shared lock component and one dialog, given a `FeatureId` or "pro"; features do not draw their own (`lockButton`, `openLockDialog` in
@@ -135,7 +175,7 @@ Cloudflare Workers + D1, where the domain and the website already are. Five part
 
 - **identity**: users, sessions, tokens.
 - **billing**: payment providers and their webhooks. Writes entitlements; nothing else reads billing.
-- **entitlements**: which workspace may use which feature, until when. Granted by a [free place](#free-places) or by hand (admin pages, or `npm run grant`) until billing exists. `requireFeature` answers
+- **entitlements**: which workspace may use which feature, until when. Granted by the [first sign-in](#pro-to-try), a [free place](#free-places) or by hand (admin pages, or `npm run grant`) until billing exists. `requireFeature` answers
   the workspace the request may touch, or 403 `feature_required`.
 - **features**: one module each. Asks entitlements before every request that uses the feature; never asks billing. Reading and deleting what is
   already stored needs only the account.
@@ -192,7 +232,7 @@ What follows from it:
 - Anything that reads content runs in the app: search, summaries, questions across meetings, merging two edits of the same note. The server only
   stores and passes on.
 - File names, R2 paths, logs and error messages never carry content.
-- Google sign-in proves who the user is but gives no key: signing in on a new computer is not enough to read the content. The key has to come from
+- Signing in proves who the user is but gives no key: signing in on a new computer is not enough to read the content. The key has to come from
   another device or from a recovery method.
 - Someone who loses every device and the recovery method loses what is on the server. We cannot restore it, and the app must say so before the
   first upload. Files on a device stay readable without the key.

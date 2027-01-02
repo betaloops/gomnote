@@ -13,6 +13,7 @@ export const cloudSessionSchema: z.ZodType<CloudSession> = z.object({
   refreshToken: z.string().min(1),
   user,
   entitlements,
+  trialStarted: z.object({ days: z.number().int().positive(), until: z.iso.datetime() }).optional(),
 });
 
 export const cloudUserSchema = z.object({ user });

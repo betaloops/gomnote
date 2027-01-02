@@ -159,7 +159,7 @@ function stoppedText(why: SyncStopped): { text: string; button: Html } {
         button:
           S.st?.account?.state === "signing-in"
             ? html`<button class="btn" data-action="cancelSignIn">${tr("Cancel")}</button>`
-            : html`<button class="btn" data-action="signIn">${tr("Continue with Google")}</button>`,
+            : html`<button class="btn" data-action="signIn">${tr("Sign in")}</button>`,
       };
   }
 }

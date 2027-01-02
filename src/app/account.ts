@@ -1,5 +1,5 @@
 /**
- * The optional account on the project's server (docs/design/pro.md): sign in with Google through the browser, stay
+ * The optional account on the project's server (docs/design/pro.md): sign in with Google or Microsoft through the browser, stay
  * signed in, sign out, keep the profile (Settings → Profile) the same as the account's, and know which Pro features the
  * account may use. The refresh token stays here and in secrets.json (encrypted): never in the log, the renderer or the
  * CLI. Only Pro features depend on being signed in.
@@ -7,8 +7,8 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { CloudClient, CloudSession, CloudUser, Entitlements, FeatureId, FeatureState, Profile } from "../core/cloud.js";
 import { HttpError } from "../core/errors.js";
-import { t } from "../core/i18n/index.js";
-import { featureStates } from "../domain/account/features.js";
+import { lang, t } from "../core/i18n/index.js";
+import { featureStates, proUntil } from "../domain/account/features.js";
 import type { Loopback } from "../adapters/cloud/loopback.js";
 import type { AccountView } from "../electron/ipc/views.js";
 
@@ -66,6 +66,8 @@ export class AccountService {
   /** Good for an hour; only in memory. */
   private access: string | null = null;
   private error: string | null = null;
+  /** What the window still has to say about the sign-in that just ended. */
+  private greet: { trialDays: number | null } | null = null;
   /** The server refused the last session. */
   private ended = false;
   /** Ends the sign-in waiting for the browser. */
@@ -84,7 +86,14 @@ export class AccountService {
   get view(): AccountView {
     if (this.cancel) return { state: "signing-in", error: null };
     return this.user
-      ? { state: "signed-in", email: this.user.email, unsynced: this.unsynced, error: this.error }
+      ? {
+          state: "signed-in",
+          email: this.user.email,
+          unsynced: this.unsynced,
+          error: this.error,
+          proUntil: proUntil(this.entitlements, Date.now()),
+          greet: this.greet,
+        }
       : { state: "signed-out", error: this.error };
   }
 
@@ -223,7 +232,7 @@ export class AccountService {
     }
   }
 
-  /** Opens the browser and waits for it. Never throws: the outcome is in `view`. */
+  /** Opens the browser and waits for it; called again meanwhile, starts over. Never throws: the outcome is in `view`. */
   async signIn(): Promise<void> {
     if (this.user) return;
     this.cancel?.();
@@ -244,7 +253,7 @@ export class AccountService {
         ok ? t("You can close this tab and go back to the app.") : t("Not signed in. Go back to the app to try again."),
       );
       const challenge = createHash("sha256").update(verifier).digest("base64url");
-      await this.d.openBrowser(this.d.client.signInUrl({ redirectUri: loop.redirectUri, challenge, state }));
+      await this.d.openBrowser(this.d.client.signInUrl({ redirectUri: loop.redirectUri, challenge, state, lang: lang() }));
       const timeout = new Promise<{ error: string }>((r) => {
         timer = setTimeout(() => r({ error: "timeout" }), this.d.timeoutMs ?? SIGN_IN_TIMEOUT_MS);
       });
@@ -265,6 +274,7 @@ export class AccountService {
         // The account's profile wins; what it does not have yet comes from this computer.
         const own = Object.entries(this.d.profile.value).filter(([k, v]) => v && !s.user[k as keyof Profile]);
         this.save(s, Object.fromEntries(own));
+        this.greet = { trialDays: s.trialStarted?.days ?? null };
         this.takeProfile();
         if (own.length) void this.sync();
         this.d.log("account: signed in");
@@ -281,6 +291,13 @@ export class AccountService {
         this.changed(answered);
       }
     }
+  }
+
+  /** The window told the user. */
+  greeted(): void {
+    if (!this.greet) return;
+    this.greet = null;
+    this.changed();
   }
 
   cancelSignIn(): void {
@@ -333,6 +350,7 @@ export class AccountService {
 
   private forget(): void {
     this.user = null;
+    this.greet = null;
     this.ended = false;
     this.entitlements = null;
     this.access = null;

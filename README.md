@@ -149,7 +149,7 @@ Nếu lỡ từ chối: Cài đặt hệ thống → Quyền riêng tư & Bảo 
     chỉ giữ thời điểm, model, lượng chữ hoặc âm thanh, chi phí và lỗi (nếu có) của mỗi lần gọi, trong 400 ngày;
   - engine nhận dạng đám mây (Soniox, hoặc dịch vụ bạn tự nhập base URL): audio **được gửi** tới dịch vụ đó.
     Với Soniox, app xoá file và kết quả trên Soniox ngay sau khi lấy về.
-  - tài khoản (không bắt buộc, đăng nhập bằng Google): server của chúng tôi lưu email, mã tài khoản Google, tên và phần "Về bạn và công việc".
+  - tài khoản (không bắt buộc, đăng nhập bằng Google hoặc Microsoft): server của chúng tôi lưu email, mã tài khoản Google hoặc Microsoft, tên và phần "Về bạn và công việc".
     Không đăng nhập thì app chỉ hỏi server này xem có bản mới không, và gửi góp ý khi bạn tự viết.
   - góp ý (chỉ khi bạn bấm "Gửi góp ý…" trong menu hồ sơ rồi gửi): server của chúng tôi lưu nội dung bạn viết, email nếu bạn để lại, phiên bản app, hệ điều hành và ngôn ngữ của app, trong 400 ngày.
     Không kèm gì từ cuộc họp, file log hay tài khoản.

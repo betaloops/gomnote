@@ -324,6 +324,7 @@ export function installIpc(c: IpcContext): void {
   handle("dismissUpdate", () => c.update.dismiss());
   handle("signIn", () => c.account?.signIn());
   handle("cancelSignIn", () => c.account?.cancelSignIn());
+  handle("greeted", () => c.account?.greeted());
   handle("signOut", () => c.account?.signOut());
   handle("openUpgrade", async (feature) => {
     c.account?.upgradeOpened();

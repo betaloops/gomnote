@@ -46,9 +46,9 @@ export class HttpCloudClient implements CloudClient {
     private readonly o: { version: string; timeoutMs?: number },
   ) {}
 
-  signInUrl(o: { redirectUri: string; challenge: string; state: string }): string {
-    const q = new URLSearchParams({ redirect_uri: o.redirectUri, code_challenge: o.challenge, state: o.state });
-    return `${this.origin}/v1/auth/google/start?${q}`;
+  signInUrl(o: Parameters<CloudClient["signInUrl"]>[0]): string {
+    const q = new URLSearchParams({ redirect_uri: o.redirectUri, code_challenge: o.challenge, state: o.state, lang: o.lang });
+    return `${this.origin}/v1/auth/start?${q}`;
   }
 
   async exchangeCode(code: string, verifier: string): Promise<CloudSession> {
